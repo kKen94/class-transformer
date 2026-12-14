@@ -70,8 +70,9 @@ See [Migrating from 0.5](#migrating-from-05) below.
 
 #### Migrating from 0.5
 
-1. Install the fork and, if other libraries declare class-transformer `^0.5` as a peer dependency, override it, as
-   the README describes in [Installation](README.md#installation).
+1. Install `@kken94/class-transformer` in place of `class-transformer`, and change your imports from
+   `class-transformer` to `@kken94/class-transformer`. Libraries built on the original package keep using it: see
+   [Installation](README.md#installation).
 2. Replace the removed functions:
 
    | 0.5                                      | 1.0                                                                                   |
@@ -85,7 +86,7 @@ See [Migrating from 0.5](#migrating-from-05) below.
    | `classToPlainFromExist(object, plain)`   | `Object.assign(plain, instanceToPlain(object))`                                       |
    | `classToClassFromExist(object, target)`  | `Object.assign(target, instanceToInstance(object))`                                   |
 
-3. Import everything from the package root: `import { defaultMetadataStorage } from 'class-transformer'` replaces
+3. Import everything from the package root: `import { defaultMetadataStorage } from '@kken94/class-transformer'` replaces
    `require('class-transformer/cjs/storage')`, and the `classTransformerMetadataStorage` global.
 4. Replace reverse lookups of `TransformationType`, such as `TransformationType[type]`, with comparisons to its
    values.

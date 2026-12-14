@@ -8,7 +8,7 @@ renamed, converted or left out.
 
 > This is a maintained fork of [typestack/class-transformer](https://github.com/typestack/class-transformer), whose
 > last release is 0.5.1 (2021). Version 1.0.0 brings it to current TypeScript and Node.js: standard decorators, ESM
-> and CommonJS builds, and the removal of the APIs deprecated in 0.5. See the [changelog](CHANGELOG.md) for the
+> and CommonJS builds, and the removal of the APIs deprecated in 0.5. See the [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md) for the
 > changes and how to migrate from 0.5.
 >
 > It is published on npm as [`@kken94/class-transformer`](https://www.npmjs.com/package/@kken94/class-transformer).
@@ -88,7 +88,7 @@ Typing the response as `User[]` does not make its elements users: they are plain
 fails. class-transformer creates the instances for you, nested objects included:
 
 ```typescript
-import { plainToInstance } from 'class-transformer';
+import { plainToInstance } from '@kken94/class-transformer';
 
 const response = await fetch('/api/users');
 const users = plainToInstance(User, (await response.json()) as unknown[]);
@@ -99,29 +99,16 @@ The decorators also control what your models expose, which makes the library use
 
 ## Installation
 
-With an npm alias the package keeps the `class-transformer` name, so your imports and the libraries that use
-class-transformer get this fork:
-
-```bash
-npm install class-transformer@npm:@kken94/class-transformer
-```
-
-Libraries that declare class-transformer `^0.5` as a peer dependency, such as routing-controllers 0.11 and
-class-validator-jsonschema 5, need an override in your `package.json`, because 1.0.0 is outside that range:
-
-```json
-{
-  "overrides": {
-    "class-transformer": "$class-transformer"
-  }
-}
-```
-
-You can also install it under its own name and import from `@kken94/class-transformer`:
-
 ```bash
 npm install @kken94/class-transformer
 ```
+
+Coming from class-transformer 0.5, change your imports from `class-transformer` to `@kken94/class-transformer`: the
+[migration guide](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md#migrating-from-05) lists the other changes.
+
+Libraries built on the original package, such as routing-controllers 0.11 and class-validator-jsonschema 5, depend on
+it by name: npm installs it next to this one, and the two packages keep their metadata apart. Do not use those libraries
+together with this package.
 
 ### Requirements
 
@@ -179,7 +166,7 @@ plain object lacks is still an own property, holding `undefined` or its initiali
 Transforms a plain object into an instance of a class, or an array of plain objects into an array of instances.
 
 ```typescript
-import { plainToInstance } from 'class-transformer';
+import { plainToInstance } from '@kken94/class-transformer';
 
 const user = plainToInstance(User, userJson);
 const users = plainToInstance(User, usersJson);
@@ -190,7 +177,7 @@ missing from the plain object, or one whose plain value is `undefined`, becomes 
 `exposeDefaultValues` option keeps the initializer in those cases too:
 
 ```typescript
-import { Expose, plainToInstance } from 'class-transformer';
+import { Expose, plainToInstance } from '@kken94/class-transformer';
 
 class User {
   @Expose()
@@ -206,7 +193,7 @@ plainToInstance(User, {}, { exposeDefaultValues: true }).role; // 'user'
 Transforms an instance into a plain object, ready for `JSON.stringify`.
 
 ```typescript
-import { instanceToPlain } from 'class-transformer';
+import { instanceToPlain } from '@kken94/class-transformer';
 
 const plainPhoto = instanceToPlain(photo);
 const json = JSON.stringify(instanceToPlain(photo));
@@ -217,7 +204,7 @@ const json = JSON.stringify(instanceToPlain(photo));
 Transforms an instance into a new instance of its class: a deep copy that applies the decorators.
 
 ```typescript
-import { instanceToInstance } from 'class-transformer';
+import { instanceToInstance } from '@kken94/class-transformer';
 
 const copy = instanceToInstance(photo);
 ```
@@ -229,7 +216,7 @@ Use the `ignoreDecorators` option to copy every property, whatever `@Expose` and
 The `ClassTransformer` class has the three methods above, for code that receives it as a service:
 
 ```typescript
-import { ClassTransformer } from 'class-transformer';
+import { ClassTransformer } from '@kken94/class-transformer';
 
 const transformer = new ClassTransformer();
 const user = transformer.plainToInstance(User, userJson);
@@ -240,7 +227,7 @@ const user = transformer.plainToInstance(User, userJson);
 By default `plainToInstance` sets _all_ properties of the plain object, even those the class does not declare:
 
 ```typescript
-import { plainToInstance } from 'class-transformer';
+import { plainToInstance } from '@kken94/class-transformer';
 
 class User {
   id: number;
@@ -266,7 +253,7 @@ console.log(plainToInstance(User, fromPlainUser));
 To keep only the properties you declare, expose them all and use the `excludeExtraneousValues` option:
 
 ```typescript
-import { Expose, plainToInstance } from 'class-transformer';
+import { Expose, plainToInstance } from '@kken94/class-transformer';
 
 class User {
   @Expose() id: number;
@@ -289,7 +276,7 @@ To transform nested objects, the library must know their class. TypeScript does 
 the class of each nested property with the `@Type` decorator:
 
 ```typescript
-import { Type, plainToInstance } from 'class-transformer';
+import { Type, plainToInstance } from '@kken94/class-transformer';
 
 export class Photo {
   id: number;
@@ -323,7 +310,7 @@ discriminator property, unless you set `keepDiscriminatorProperty: true`.
 ```
 
 ```typescript
-import { Type, plainToInstance } from 'class-transformer';
+import { Type, plainToInstance } from '@kken94/class-transformer';
 
 export abstract class Photo {
   id: number;
@@ -371,7 +358,7 @@ error for an instance whose class is not among the subtypes.
 Give `@Expose()` to the getters and methods whose result the plain object should have:
 
 ```typescript
-import { Expose } from 'class-transformer';
+import { Expose } from '@kken94/class-transformer';
 
 export class User {
   id: number;
@@ -398,7 +385,7 @@ An `accessor` field is a getter and a setter on the prototype, so it also needs 
 To expose a property with another name, give the name to `@Expose`:
 
 ```typescript
-import { Expose } from 'class-transformer';
+import { Expose } from '@kken94/class-transformer';
 
 export class User {
   @Expose({ name: 'uid' })
@@ -423,7 +410,7 @@ export class User {
 To leave a property out of the transformation, use `@Exclude`:
 
 ```typescript
-import { Exclude } from 'class-transformer';
+import { Exclude } from '@kken94/class-transformer';
 
 export class User {
   id: number;
@@ -440,7 +427,7 @@ export class User {
 The `toClassOnly` and `toPlainOnly` options limit a decorator to one direction:
 
 ```typescript
-import { Exclude } from 'class-transformer';
+import { Exclude } from '@kken94/class-transformer';
 
 export class User {
   id: number;
@@ -459,7 +446,7 @@ Here `password` is left out only by `instanceToPlain`.
 You can exclude the whole class and expose only the properties you need:
 
 ```typescript
-import { Exclude, Expose } from 'class-transformer';
+import { Exclude, Expose } from '@kken94/class-transformer';
 
 @Exclude()
 export class User {
@@ -476,7 +463,7 @@ export class User {
 Or set the strategy for one transformation, without decorating the class:
 
 ```typescript
-import { instanceToPlain } from 'class-transformer';
+import { instanceToPlain } from '@kken94/class-transformer';
 
 const plainUser = instanceToPlain(user, { strategy: 'excludeAll' });
 ```
@@ -486,7 +473,7 @@ const plainUser = instanceToPlain(user, { strategy: 'excludeAll' });
 If you name your private properties with a prefix, such as `_`, the `excludePrefixes` option leaves them out:
 
 ```typescript
-import { Expose, instanceToPlain } from 'class-transformer';
+import { Expose, instanceToPlain } from '@kken94/class-transformer';
 
 export class User {
   id: number;
@@ -519,7 +506,7 @@ const plainUser = instanceToPlain(user, { excludePrefixes: ['_'] });
 Groups choose what each transformation exposes:
 
 ```typescript
-import { Expose, instanceToPlain } from 'class-transformer';
+import { Expose, instanceToPlain } from '@kken94/class-transformer';
 
 export class User {
   id: number;
@@ -542,7 +529,7 @@ const user2 = instanceToPlain(user, { groups: ['admin'] }); // id, name and emai
 For an API with several versions, `since` and `until` choose the versions that expose a property:
 
 ```typescript
-import { Expose, instanceToPlain } from 'class-transformer';
+import { Expose, instanceToPlain } from '@kken94/class-transformer';
 
 export class User {
   id: number;
@@ -568,7 +555,7 @@ const user5 = instanceToPlain(user, { version: 2.1 }); // id, name and password
 To turn a date string into a `Date`, give `Date` to `@Type`:
 
 ```typescript
-import { Type } from 'class-transformer';
+import { Type } from '@kken94/class-transformer';
 
 export class User {
   id: number;
@@ -587,7 +574,7 @@ export class User {
 For an array, `@Type` gives the class of its elements:
 
 ```typescript
-import { Type } from 'class-transformer';
+import { Type } from '@kken94/class-transformer';
 
 export class Photo {
   id: number;
@@ -603,7 +590,7 @@ For a `Set`, a `Map` or a subclass of `Array`, also give the collection with the
 built from the keys of the plain object.
 
 ```typescript
-import { Type } from 'class-transformer';
+import { Type } from '@kken94/class-transformer';
 
 export class Skill {
   name: string;
@@ -641,7 +628,7 @@ plain objects.
 The `@Transform` decorator changes a value with a function of yours:
 
 ```typescript
-import { Transform } from 'class-transformer';
+import { Transform } from '@kken94/class-transformer';
 
 export class Photo {
   id: number;
@@ -676,7 +663,7 @@ These decorators transform what a method or a getter returns, and what a returne
 | `@TransformPlainToInstance(Class, options?)` | `plainToInstance`          |
 
 ```typescript
-import { Exclude, Expose, TransformInstanceToPlain } from 'class-transformer';
+import { Exclude, Expose, TransformInstanceToPlain } from '@kken94/class-transformer';
 
 @Exclude()
 class User {
@@ -716,7 +703,7 @@ TypeScript does not keep type arguments at runtime, so `@Type` cannot read the `
 makes a class for each element type works instead:
 
 ```typescript
-import { plainToInstance, Type, type ClassConstructor } from 'class-transformer';
+import { plainToInstance, Type, type ClassConstructor } from '@kken94/class-transformer';
 
 function pageOf<T>(itemType: ClassConstructor<T>) {
   class Page {
@@ -744,7 +731,7 @@ It needs `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata,
 decorators.
 
 ```typescript
-import { Expose, plainToInstance } from 'class-transformer';
+import { Expose, plainToInstance } from '@kken94/class-transformer';
 
 class MyPayload {
   @Expose()
@@ -769,14 +756,15 @@ data that can have cycles.
 
 ## The metadata storage
 
-The decorators keep their metadata in `defaultMetadataStorage`, which libraries such as class-validator-jsonschema
-read:
+The decorators keep their metadata in `defaultMetadataStorage`, exported from the package root. Libraries that build on
+the decorators read it through `findTypeMetadata`, `findExcludeMetadata`, `getExposedMetadatas` and
+`getExcludedMetadatas`, which the tests keep stable:
 
 ```typescript
-import { defaultMetadataStorage } from 'class-transformer';
-import { validationMetadatasToSchemas } from 'class-validator-jsonschema';
+import { defaultMetadataStorage } from '@kken94/class-transformer';
 
-const schemas = validationMetadatasToSchemas({ classTransformerMetadataStorage: defaultMetadataStorage });
+// the @Type() of Album.photos, or undefined when the property has none
+const photos = defaultMetadataStorage.findTypeMetadata(Album, 'photos');
 ```
 
 ## Options
@@ -817,4 +805,4 @@ hold the tests of one implementation only.
 
 ## Release notes
 
-See the [changelog](CHANGELOG.md).
+See the [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md).
