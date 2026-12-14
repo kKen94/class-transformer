@@ -1,0 +1,26 @@
+name: Question
+description: How to do something with class-transformer.
+labels: ['question']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [README](https://github.com/kKen94/class-transformer#readme) documents every decorator and option, with examples.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What you are trying to do, and what you tried.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The classes, the input and the call, if they help.
+      render: ts
+  - type: input
+    id: version
+    attributes:
+      label: class-transformer version
+      placeholder: 1.0.0

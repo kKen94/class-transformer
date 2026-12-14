@@ -1,0 +1,57 @@
+name: Bug report
+description: Something does not work as the documentation says.
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the [open and closed issues](https://github.com/kKen94/class-transformer/issues?q=is%3Aissue) first.
+        Report security vulnerabilities privately, as described in [SECURITY.md](https://github.com/kKen94/class-transformer/blob/develop/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: class-transformer version
+      description: The installed version, from `npm ls class-transformer` or your lockfile.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Node.js or browser version, TypeScript version, and the `target`, `module` and `moduleResolution` of your tsconfig.
+      placeholder: Node.js 24.11.0, TypeScript 6.0.3, target ES2022, module nodenext
+    validations:
+      required: true
+  - type: dropdown
+    id: decorators
+    attributes:
+      label: Decorators
+      description: Which implementation of decorators your tsconfig uses.
+      options:
+        - Standard decorators (no experimentalDecorators)
+        - experimentalDecorators with emitDecoratorMetadata
+        - experimentalDecorators without emitDecoratorMetadata
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The smallest code that shows the problem, with the classes, their decorators, the input and the call. A link to a repository also works.
+      render: ts
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happens instead, with the full error message and stack trace if there is one.
+    validations:
+      required: true
