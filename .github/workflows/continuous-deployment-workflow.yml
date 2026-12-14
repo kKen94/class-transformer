@@ -1,28 +1,33 @@
 name: CD
 on:
   release:
-    types: [created]
+    types: [published]
+permissions:
+  contents: read
+  # Lets npm publish through trusted publishing (OIDC) and attach provenance, without an npm token.
+  id-token: write
 jobs:
   publish:
     name: Publish to NPM
+    # Pre-releases are not published.
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v1
-      - uses: actions/setup-node@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
+          node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
-      - run: npm ci --ignore-scripts
-      - run: npm run prettier:check
-      - run: npm run lint:check
-      - run: npm run test:ci
-      - run: npm run build:es2015
-      - run: npm run build:esm5
-      - run: npm run build:cjs
-      - run: npm run build:umd
-      - run: npm run build:types
-      - run: cp LICENSE build/LICENSE
-      - run: cp README.md build/README.md
-      - run: jq 'del(.devDependencies) | del(.scripts)' package.json > build/package.json
-      - run: npm publish ./build
+      - name: Check that the release tag matches the package version
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISH_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          expected="v$(jq -r .version package.json)"
+          if [ "$RELEASE_TAG" != "$expected" ]; then
+            echo "Release tag $RELEASE_TAG does not match the package version $expected" >&2
+            exit 1
+          fi
+      - run: npm ci --ignore-scripts
+      - run: npm run verify
+      # verify ran above: --ignore-scripts skips its second run in prepublishOnly.
+      - run: npm publish --access public --ignore-scripts
