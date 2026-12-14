@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { deserialize, deserializeArray, serialize } from '../../src/index';
+import { instanceToPlain, plainToInstance } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/storage';
 import { Exclude } from '../../src/decorators';
 
@@ -49,7 +49,7 @@ describe('serialization and deserialization objects', () => {
       },
     ];
 
-    const plainedUser = serialize(user);
+    const plainedUser = JSON.stringify(instanceToPlain(user));
     expect(plainedUser).toEqual(
       JSON.stringify({
         firstName: 'Umed',
@@ -57,7 +57,7 @@ describe('serialization and deserialization objects', () => {
       })
     );
 
-    const plainedUsers = serialize(users);
+    const plainedUsers = JSON.stringify(instanceToPlain(users));
     expect(plainedUsers).toEqual(
       JSON.stringify([
         {
@@ -71,14 +71,14 @@ describe('serialization and deserialization objects', () => {
       ])
     );
 
-    const classedUser = deserialize(User, JSON.stringify(plainUser));
+    const classedUser = plainToInstance(User, JSON.parse(JSON.stringify(plainUser)) as object);
     expect(classedUser).toBeInstanceOf(User);
     expect(classedUser).toEqual({
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
     });
 
-    const classedUsers = deserializeArray(User, JSON.stringify(plainUsers));
+    const classedUsers = plainToInstance(User, JSON.parse(JSON.stringify(plainUsers)) as unknown[]);
     expect(classedUsers[0]).toBeInstanceOf(User);
     expect(classedUsers[1]).toBeInstanceOf(User);
 
@@ -93,7 +93,7 @@ describe('serialization and deserialization objects', () => {
     expect(classedUsers).toEqual([userLike1, userLike2]);
   });
 
-  it('should successfully deserialize object with unknown nested properties ', () => {
+  it('should successfully deserialize object with unknown nested properties', () => {
     defaultMetadataStorage.clear();
 
     class TestObject {
@@ -107,7 +107,7 @@ describe('serialization and deserialization objects', () => {
       },
     };
 
-    const result = deserialize(TestObject, JSON.stringify(payload));
+    const result = plainToInstance(TestObject, JSON.parse(JSON.stringify(payload)) as object);
     expect(result).toBeInstanceOf(TestObject);
     expect(result.prop).toEqual('Hi');
     // TODO: We should strip, but it's a breaking change
@@ -128,7 +128,7 @@ describe('serialization and deserialization objects', () => {
       normalProp: 'Goodbye!',
     };
 
-    const result = deserialize(TestObject, JSON.stringify(payload));
+    const result = plainToInstance(TestObject, JSON.parse(JSON.stringify(payload)) as object);
     expect(result.getterOnlyProp).toEqual('I cannot write!');
     expect(result.normalProp).toEqual('Goodbye!');
   });

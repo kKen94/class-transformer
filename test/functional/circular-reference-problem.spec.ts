@@ -1,7 +1,6 @@
 import 'reflect-metadata';
-import { instanceToInstance, instanceToPlain, plainToInstance } from '../../src/index';
+import { instanceToInstance, instanceToPlain } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/storage';
-import { TransformOperationExecutor } from '../../src/TransformOperationExecutor';
 
 describe('circular reference problem', () => {
   it('should skip circular reference objects in instanceToPlain operation', () => {
@@ -111,41 +110,21 @@ describe('circular reference problem', () => {
   });
 
   describe('enableCircularCheck option', () => {
-    class Photo {
-      id: number;
-      filename: string;
-    }
-
     class User {
-      id: number;
       firstName: string;
-      photos: Photo[];
+      self: User;
     }
-    let isCircularSpy: jest.SpyInstance;
-    const photo1 = new Photo();
-    photo1.id = 1;
-    photo1.filename = 'me.jpg';
 
     const user = new User();
     user.firstName = 'Umed Khudoiberdiev';
-    user.photos = [photo1];
+    user.self = user;
 
-    beforeEach(() => {
-      isCircularSpy = jest.spyOn(TransformOperationExecutor.prototype, 'isCircular' as any);
+    it('enableCircularCheck option is undefined (default): a circular reference recurses until the stack overflows', () => {
+      expect(() => instanceToPlain(user)).toThrow(RangeError);
     });
 
-    afterEach(() => {
-      isCircularSpy.mockRestore();
-    });
-
-    it('enableCircularCheck option is undefined (default)', () => {
-      plainToInstance<User, Record<string, any>>(User, user);
-      expect(isCircularSpy).not.toHaveBeenCalled();
-    });
-
-    it('enableCircularCheck option is true', () => {
-      plainToInstance<User, Record<string, any>>(User, user, { enableCircularCheck: true });
-      expect(isCircularSpy).toHaveBeenCalled();
+    it('enableCircularCheck option is true: a circular reference is skipped', () => {
+      expect(instanceToPlain(user, { enableCircularCheck: true })).toEqual({ firstName: 'Umed Khudoiberdiev' });
     });
   });
 });

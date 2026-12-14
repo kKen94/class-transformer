@@ -1,0 +1,21 @@
+{
+  // The tests run in Jest as CommonJS, with the decorators of experimentalDecorators and decorator metadata.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": false,
+    "types": ["node", "jest"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "strict": false,
+    "noUncheckedIndexedAccess": false,
+    "erasableSyntaxOnly": false,
+    "noImplicitReturns": false,
+    "declaration": false,
+    "noEmit": true,
+    "rootDir": ".."
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["standard-decorators"]
+}

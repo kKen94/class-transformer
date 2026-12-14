@@ -1,20 +1,33 @@
-import { DiscriminatorDescriptor } from './type-discriminator-descriptor.interface';
+import type { DiscriminatorDescriptor } from './type-discriminator-descriptor.interface.js';
 
 /**
- * Possible transformation options for the @Type decorator.
+ * The options of the `@Type` decorator.
  */
 export interface TypeOptions {
   /**
-   * Optional discriminator object, when provided the property value will be
-   * initialized according to the specified object.
+   * Chooses the class of the value from one of its properties.
    */
   discriminator?: DiscriminatorDescriptor;
 
   /**
-   * Indicates whether to keep the discriminator property on the
-   * transformed object or not. Disabled by default.
+   * Keeps the discriminator property on the transformed value.
    *
    * @default false
    */
   keepDiscriminatorProperty?: boolean;
+
+  /**
+   * The collection that holds the values of the property: `Map`, `Set`, or a subclass of `Array`.
+   *
+   * The transformer reads it from the type that TypeScript emits with `emitDecoratorMetadata`, through
+   * reflect-metadata. Give it here with standard decorators, which come without that type, or without
+   * reflect-metadata.
+   *
+   * @example
+   * ```ts
+   * @Type(() => Weapon, { collection: Map })
+   * weapons: Map<string, Weapon>;
+   * ```
+   */
+  collection?: MapConstructor | (new () => Set<unknown> | unknown[]);
 }

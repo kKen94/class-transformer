@@ -1,23 +1,13 @@
-import { ClassTransformer } from '../ClassTransformer';
-import { ClassTransformOptions } from '../interfaces';
+import type { ClassTransformOptions, MethodOrGetterDecorator } from '../interfaces/index.js';
+import { instanceToPlain } from '../transform-functions.js';
+import { decorateResult } from './decorator-helpers.js';
 
 /**
- * Transform the object from class to plain object and return only with the exposed properties.
+ * Transforms what a method or a getter returns from class instances to plain objects. If it returns a promise, its
+ * result is transformed.
  *
- * Can be applied to functions and getters/setters only.
+ * Can be applied to methods and getters.
  */
-export function TransformInstanceToPlain(params?: ClassTransformOptions): MethodDecorator {
-  return function (target: Record<string, any>, propertyKey: string | Symbol, descriptor: PropertyDescriptor): void {
-    const classTransformer: ClassTransformer = new ClassTransformer();
-    const originalMethod = descriptor.value;
-
-    descriptor.value = function (...args: any[]): Record<string, any> {
-      const result: any = originalMethod.apply(this, args);
-      const isPromise =
-        !!result && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function';
-      return isPromise
-        ? result.then((data: any) => classTransformer.instanceToPlain(data, params))
-        : classTransformer.instanceToPlain(result, params);
-    };
-  };
+export function TransformInstanceToPlain(options?: ClassTransformOptions): MethodOrGetterDecorator {
+  return decorateResult('TransformInstanceToPlain', result => instanceToPlain(result, options));
 }

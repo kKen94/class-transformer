@@ -253,4 +253,44 @@ describe('transformer methods decorator', () => {
 
     expect(resultV1).toEqual(plainUserV1);
   });
+
+  it('should transform what a getter returns', () => {
+    defaultMetadataStorage.clear();
+
+    class User {
+      firstName: string;
+
+      @Exclude()
+      password: string;
+    }
+
+    class Session {
+      @TransformInstanceToPlain()
+      get user(): User {
+        return Object.assign(new User(), { firstName: 'Snir', password: 'imnosuperman' });
+      }
+    }
+
+    expect(new Session().user).toEqual({ firstName: 'Snir' });
+    expect(new Session().user).not.toBeInstanceOf(User);
+  });
+
+  it('should transform what a method resolves to', async () => {
+    defaultMetadataStorage.clear();
+
+    class User {
+      firstName: string;
+    }
+
+    class UserController {
+      @TransformPlainToInstance(User)
+      async getUser(): Promise<User> {
+        return Promise.resolve({ firstName: 'Snir' });
+      }
+    }
+
+    const user = await new UserController().getUser();
+    expect(user).toBeInstanceOf(User);
+    expect(user).toEqual({ firstName: 'Snir' });
+  });
 });

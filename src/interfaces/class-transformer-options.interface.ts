@@ -1,4 +1,4 @@
-import { TargetMap } from './target-map.interface';
+import type { TargetMap } from './target-map.interface.js';
 
 /**
  * Options to be passed during transformation.
@@ -11,10 +11,8 @@ export interface ClassTransformOptions {
   strategy?: 'excludeAll' | 'exposeAll';
 
   /**
-   * Indicates if extraneous properties should be excluded from the value when converting a plain value to a class.
-   *
-   * This option requires that each property on the target class has at least one `@Expose` or `@Exclude` decorator
-   * assigned from this library.
+   * Keeps only the properties exposed with `@Expose`, in both directions. When converting a plain value to a class,
+   * this drops the properties that the class does not declare.
    */
   excludeExtraneousValues?: boolean;
 
@@ -58,6 +56,9 @@ export interface ClassTransformOptions {
 
   /**
    * If set to true then class transformer will try to convert properties implicitly to their target type based on their typing information.
+   *
+   * The typing information is the type that TypeScript emits with `emitDecoratorMetadata` for decorated properties,
+   * read through reflect-metadata. Standard decorators come without it: give the type with `@Type` instead.
    *
    * DEFAULT: `false`
    */

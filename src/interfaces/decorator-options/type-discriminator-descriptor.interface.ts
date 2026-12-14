@@ -1,28 +1,27 @@
-import { ClassConstructor } from '..';
+import type { ClassConstructor } from '../class-constructor.type.js';
 
 /**
- * Discriminator object containing the type information to select a proper type
- * during transformation when a discriminator property is provided.
+ * Chooses the class of a value from one of its properties, for properties that can hold instances of several classes.
  */
 export interface DiscriminatorDescriptor {
   /**
-   * The name of the property which holds the type information in the received object.
+   * The name of the property of the value that holds the name of its type.
    */
   property: string;
+
   /**
-   * List of the available types. The transformer will try to lookup the object
-   * with the same key as the value received in the defined discriminator property
-   * and create an instance of the defined class.
+   * The possible types. The transformer creates an instance of the class whose name matches the discriminator
+   * property of the value.
    */
   subTypes: {
     /**
-     * Name of the type.
+     * The name of the type, as the discriminator property holds it.
      */
     name: string | number;
 
     /**
-     * A class constructor which can be used to create the object.
+     * The class of the type.
      */
-    value: ClassConstructor<any>;
+    value: ClassConstructor<unknown>;
   }[];
 }

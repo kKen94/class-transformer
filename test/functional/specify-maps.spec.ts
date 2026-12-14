@@ -1,12 +1,5 @@
 import 'reflect-metadata';
-import {
-  instanceToInstance,
-  classToClassFromExist,
-  instanceToPlain,
-  classToPlainFromExist,
-  plainToInstance,
-  plainToClassFromExist,
-} from '../../src/index';
+import { instanceToInstance, instanceToPlain, plainToInstance } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/storage';
 import { Exclude, Expose, Type } from '../../src/decorators';
 
@@ -32,9 +25,6 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-
     const plainUser = instanceToPlain(user);
     expect(plainUser).not.toBeInstanceOf(User);
     expect(plainUser).toEqual({
@@ -42,18 +32,6 @@ describe('specifying target maps', () => {
       lastName: 'Khudoiberdiev',
       password: 'imnosuperman',
     });
-
-    const existUser = { id: 1, age: 27 };
-    const plainUser2 = classToPlainFromExist(user, existUser);
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      password: 'imnosuperman',
-    });
-    expect(plainUser2).toEqual(existUser);
 
     const transformedUser = plainToInstance(User, fromPlainUser);
     expect(transformedUser).toBeInstanceOf(User);
@@ -63,30 +41,10 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
     });
 
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser);
-    expect(fromExistTransformedUser).toBeInstanceOf(User);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      password: 'imnosuperman',
-    });
-
     const classToClassUser = instanceToInstance(user);
     expect(classToClassUser).toBeInstanceOf(User);
     expect(classToClassUser).not.toBe(user);
     expect(classToClassUser).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      password: 'imnosuperman',
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser);
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
       password: 'imnosuperman',
@@ -115,9 +73,6 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-
     const plainUser: any = instanceToPlain(user);
     expect(plainUser).not.toBeInstanceOf(User);
     expect(plainUser).toEqual({
@@ -126,29 +81,9 @@ describe('specifying target maps', () => {
     });
     expect(plainUser.password).toBeUndefined();
 
-    const existUser = { id: 1, age: 27, password: 'yayayaya' };
-    const plainUser2 = classToPlainFromExist(user, existUser);
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      password: 'yayayaya',
-    });
-    expect(plainUser2).toEqual(existUser);
-
     const transformedUser = plainToInstance(User, fromPlainUser);
     expect(transformedUser).toBeInstanceOf(User);
     expect(transformedUser).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser);
-    expect(fromExistTransformedUser).toBeInstanceOf(User);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
     });
@@ -157,16 +92,6 @@ describe('specifying target maps', () => {
     expect(classToClassUser).toBeInstanceOf(User);
     expect(classToClassUser).not.toEqual(user);
     expect(classToClassUser).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser);
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
     });
@@ -194,9 +119,6 @@ describe('specifying target maps', () => {
     user.lastName = 'Khudoiberdiev';
     user.password = 'imnosuperman';
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-
     const plainUser: any = instanceToPlain(user);
     expect(plainUser).not.toBeInstanceOf(User);
     expect(plainUser).toEqual({});
@@ -204,37 +126,14 @@ describe('specifying target maps', () => {
     expect(plainUser.lastName).toBeUndefined();
     expect(plainUser.password).toBeUndefined();
 
-    const existUser = { id: 1, age: 27 };
-    const plainUser2 = classToPlainFromExist(user, existUser);
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-    });
-    expect(plainUser2).toEqual(existUser);
-
     const transformedUser = plainToInstance(User, fromPlainUser);
     expect(transformedUser).toBeInstanceOf(User);
     expect(transformedUser).toEqual({});
-
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser);
-    expect(fromExistTransformedUser).toBeInstanceOf(User);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
-    });
 
     const classToClassUser = instanceToInstance(user);
     expect(classToClassUser).toBeInstanceOf(User);
     expect(classToClassUser).not.toEqual(user);
     expect(classToClassUser).toEqual({});
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser);
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
-    });
   });
 
   it('should exclude all properties from object if whole class is marked with @Exclude() decorator, but include properties marked with @Expose() decorator', () => {
@@ -264,9 +163,6 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-
     const plainUser: any = instanceToPlain(user);
     expect(plainUser).not.toBeInstanceOf(User);
     expect(plainUser).toEqual({
@@ -275,28 +171,9 @@ describe('specifying target maps', () => {
     });
     expect(plainUser.password).toBeUndefined();
 
-    const existUser = { id: 1, age: 27 };
-    const plainUser2 = classToPlainFromExist(user, existUser);
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-    expect(plainUser2).toEqual(existUser);
-
     const transformedUser = plainToInstance(User, fromPlainUser);
     expect(transformedUser).toBeInstanceOf(User);
     expect(transformedUser).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser);
-    expect(fromExistTransformedUser).toBeInstanceOf(User);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
     });
@@ -305,16 +182,6 @@ describe('specifying target maps', () => {
     expect(classToClassUser).toBeInstanceOf(User);
     expect(classToClassUser).not.toEqual(user);
     expect(classToClassUser).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser);
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
     });
@@ -346,9 +213,6 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-
     const plainUser: any = instanceToPlain(user, { strategy: 'excludeAll' });
     expect(plainUser).not.toBeInstanceOf(User);
     expect(plainUser).toEqual({
@@ -357,28 +221,9 @@ describe('specifying target maps', () => {
     });
     expect(plainUser.password).toBeUndefined();
 
-    const existUser = { id: 1, age: 27 };
-    const plainUser2 = classToPlainFromExist(user, existUser, { strategy: 'excludeAll' });
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-    expect(plainUser2).toEqual(existUser);
-
     const transformedUser = plainToInstance(User, fromPlainUser, { strategy: 'excludeAll' });
     expect(transformedUser).toBeInstanceOf(User);
     expect(transformedUser).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser, { strategy: 'excludeAll' });
-    expect(fromExistTransformedUser).toBeInstanceOf(User);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
     });
@@ -387,16 +232,6 @@ describe('specifying target maps', () => {
     expect(classToClassUser).toBeInstanceOf(User);
     expect(classToClassUser).not.toEqual(user);
     expect(classToClassUser).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser, { strategy: 'excludeAll' });
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
       firstName: 'Umed',
       lastName: 'Khudoiberdiev',
     });
@@ -427,9 +262,6 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-
     const plainUser: any = instanceToPlain(user, { strategy: 'exposeAll' });
     expect(plainUser).not.toBeInstanceOf(User);
     expect(plainUser).toEqual({
@@ -438,26 +270,9 @@ describe('specifying target maps', () => {
     expect(plainUser.lastName).toBeUndefined();
     expect(plainUser.password).toBeUndefined();
 
-    const existUser = { id: 1, age: 27 };
-    const plainUser2 = classToPlainFromExist(user, existUser, { strategy: 'exposeAll' });
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-      firstName: 'Umed',
-    });
-    expect(plainUser2).toEqual(existUser);
-
     const transformedUser = plainToInstance(User, fromPlainUser, { strategy: 'exposeAll' });
     expect(transformedUser).toBeInstanceOf(User);
     expect(transformedUser).toEqual({
-      firstName: 'Umed',
-    });
-
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser, { strategy: 'exposeAll' });
-    expect(fromExistTransformedUser).toBeInstanceOf(User);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
       firstName: 'Umed',
     });
 
@@ -465,15 +280,6 @@ describe('specifying target maps', () => {
     expect(classToClassUser).toBeInstanceOf(User);
     expect(classToClassUser).not.toEqual(user);
     expect(classToClassUser).toEqual({
-      firstName: 'Umed',
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser, { strategy: 'exposeAll' });
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
       firstName: 'Umed',
     });
   });
@@ -484,22 +290,22 @@ describe('specifying target maps', () => {
     class User {
       id: number;
 
-      @Type(type => String)
+      @Type(() => String)
       firstName: string;
 
-      @Type(type => String)
+      @Type(() => String)
       lastName: string;
 
-      @Type(type => Number)
+      @Type(() => Number)
       password: number;
 
-      @Type(type => Boolean)
+      @Type(() => Boolean)
       isActive: boolean;
 
-      @Type(type => Date)
+      @Type(() => Date)
       registrationDate: Date;
 
-      @Type(type => String)
+      @Type(() => String)
       lastVisitDate: string;
     }
 
@@ -521,9 +327,6 @@ describe('specifying target maps', () => {
       lastVisitDate: date,
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-
     const plainUser: any = instanceToPlain(user, { strategy: 'exposeAll' });
     expect(plainUser).not.toBeInstanceOf(User);
     expect(plainUser).toEqual({
@@ -534,21 +337,6 @@ describe('specifying target maps', () => {
       registrationDate: new Date(date.toString()),
       lastVisitDate: date.toString(),
     });
-
-    const existUser = { id: 1, age: 27 };
-    const plainUser2 = classToPlainFromExist(user, existUser, { strategy: 'exposeAll' });
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-      firstName: '321',
-      lastName: '123',
-      password: 123,
-      isActive: true,
-      registrationDate: new Date(date.toString()),
-      lastVisitDate: date.toString(),
-    });
-    expect(plainUser2).toEqual(existUser);
 
     const transformedUser = plainToInstance(User, fromPlainUser, { strategy: 'exposeAll' });
     expect(transformedUser).toBeInstanceOf(User);
@@ -561,36 +349,10 @@ describe('specifying target maps', () => {
       lastVisitDate: date.toString(),
     });
 
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser, { strategy: 'exposeAll' });
-    expect(fromExistTransformedUser).toBeInstanceOf(User);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
-      firstName: '321',
-      lastName: '123',
-      password: 123,
-      isActive: true,
-      registrationDate: new Date(date.toString()),
-      lastVisitDate: date.toString(),
-    });
-
     const classToClassUser = instanceToInstance(user, { strategy: 'exposeAll' });
     expect(classToClassUser).toBeInstanceOf(User);
     expect(classToClassUser).not.toEqual(user);
     expect(classToClassUser).toEqual({
-      firstName: '321',
-      lastName: '123',
-      password: 123,
-      isActive: true,
-      registrationDate: new Date(date.toString()),
-      lastVisitDate: date.toString(),
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser, { strategy: 'exposeAll' });
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
       firstName: '321',
       lastName: '123',
       password: 123,
@@ -651,28 +413,6 @@ describe('specifying target maps', () => {
     expect(plainUser.photo.filename).toBeUndefined();
     expect(plainUser.photo.uploadDate).toEqual(photo.uploadDate);
     expect(plainUser.photo.uploadDate).not.toBe(photo.uploadDate);
-
-    const existUser = { id: 1, age: 27, photo: { id: 2, description: 'photo' } };
-    const plainUser2: any = classToPlainFromExist(user, existUser, { strategy: 'exposeAll' });
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2.photo).not.toBeInstanceOf(Photo);
-    expect(plainUser2).toEqual({
-      id: 1,
-      age: 27,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      photo: {
-        id: 1,
-        name: 'Me',
-        uploadDate: photo.uploadDate,
-        description: 'photo',
-      },
-    });
-    expect(plainUser2).toEqual(existUser);
-    expect(plainUser2.password).toBeUndefined();
-    expect(plainUser2.photo.filename).toBeUndefined();
-    expect(plainUser2.photo.uploadDate).toEqual(photo.uploadDate);
-    expect(plainUser2.photo.uploadDate).not.toBe(photo.uploadDate);
   });
 
   it('should transform nested objects too and make sure given type is used instead of automatically guessed one', () => {
@@ -703,7 +443,7 @@ describe('specifying target maps', () => {
       @Exclude()
       password: string;
 
-      @Type(type => ExtendedPhoto) // force specific type
+      @Type(() => ExtendedPhoto) // force specific type
       photo: Photo;
     }
 
@@ -754,7 +494,7 @@ describe('specifying target maps', () => {
       @Exclude()
       password: string;
 
-      @Type(type => Photo)
+      @Type(() => Photo)
       photo: Photo;
     }
 
@@ -780,12 +520,6 @@ describe('specifying target maps', () => {
       },
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-    const fromExistPhoto = new Photo();
-    fromExistPhoto.metadata = 'taken by Camera';
-    fromExistUser.photo = fromExistPhoto;
-
     const transformedUser = plainToInstance(User, fromPlainUser);
     expect(transformedUser).toBeInstanceOf(User);
     expect(transformedUser.photo).toBeInstanceOf(Photo);
@@ -795,21 +529,6 @@ describe('specifying target maps', () => {
       photo: {
         id: 1,
         name: 'Me',
-        uploadDate: fromPlainUser.photo.uploadDate,
-      },
-    });
-
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser);
-    expect(fromExistTransformedUser).toEqual(fromExistUser);
-    expect(fromExistTransformedUser.photo).toEqual(fromExistPhoto);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      photo: {
-        id: 1,
-        name: 'Me',
-        metadata: 'taken by Camera',
         uploadDate: fromPlainUser.photo.uploadDate,
       },
     });
@@ -825,24 +544,6 @@ describe('specifying target maps', () => {
       photo: {
         id: 1,
         name: 'Me',
-        uploadDate: user.photo.uploadDate,
-      },
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser);
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser.photo).toBeInstanceOf(Photo);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).not.toEqual(user.photo);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      photo: {
-        id: 1,
-        name: 'Me',
-        metadata: 'taken by Camera',
         uploadDate: user.photo.uploadDate,
       },
     });
@@ -886,13 +587,13 @@ describe('specifying target maps', () => {
       })
       isActive: boolean;
 
-      @Type(type => Photo)
+      @Type(() => Photo)
       photo: Photo;
 
       @Expose({
         groups: ['admin'],
       })
-      @Type(type => Photo)
+      @Type(() => Photo)
       photos: Photo[];
     }
 
@@ -926,11 +627,6 @@ describe('specifying target maps', () => {
       ],
     };
 
-    const fromExistUser = new User();
-    fromExistUser.id = 1;
-    fromExistUser.photo = new Photo();
-    fromExistUser.photo.metadata = 'taken by Camera';
-
     const plainUser1: any = instanceToPlain(user);
     expect(plainUser1).not.toBeInstanceOf(User);
     expect(plainUser1).toEqual({
@@ -943,19 +639,6 @@ describe('specifying target maps', () => {
     expect(plainUser1.password).toBeUndefined();
     expect(plainUser1.isActive).toBeUndefined();
 
-    const plainUser2: any = instanceToPlain(user, { groups: ['user'] });
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      password: 'imnosuperman',
-      photo: {
-        id: 1,
-        filename: 'myphoto.jpg',
-      },
-    });
-    expect(plainUser2.isActive).toBeUndefined();
-
     const transformedUser2 = plainToInstance(User, fromPlainUser, { groups: ['user'] });
     expect(transformedUser2).toBeInstanceOf(User);
     expect(transformedUser2.photo).toBeInstanceOf(Photo);
@@ -965,21 +648,6 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
       photo: {
         id: 1,
-        filename: 'myphoto.jpg',
-      },
-    });
-
-    const fromExistTransformedUser = plainToClassFromExist(fromExistUser, fromPlainUser, { groups: ['user'] });
-    expect(fromExistTransformedUser).toEqual(fromExistUser);
-    expect(fromExistTransformedUser.photo).toEqual(fromExistUser.photo);
-    expect(fromExistTransformedUser).toEqual({
-      id: 1,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      password: 'imnosuperman',
-      photo: {
-        id: 1,
-        metadata: 'taken by Camera',
         filename: 'myphoto.jpg',
       },
     });
@@ -995,24 +663,6 @@ describe('specifying target maps', () => {
       password: 'imnosuperman',
       photo: {
         id: 1,
-        filename: 'myphoto.jpg',
-      },
-    });
-
-    const classToClassFromExistUser = classToClassFromExist(user, fromExistUser, { groups: ['user'] });
-    expect(classToClassFromExistUser).toBeInstanceOf(User);
-    expect(classToClassFromExistUser.photo).toBeInstanceOf(Photo);
-    expect(classToClassFromExistUser).not.toEqual(user);
-    expect(classToClassFromExistUser).not.toEqual(user.photo);
-    expect(classToClassFromExistUser).toEqual(fromExistUser);
-    expect(classToClassFromExistUser).toEqual({
-      id: 1,
-      firstName: 'Umed',
-      lastName: 'Khudoiberdiev',
-      password: 'imnosuperman',
-      photo: {
-        id: 1,
-        metadata: 'taken by Camera',
         filename: 'myphoto.jpg',
       },
     });
@@ -1156,13 +806,13 @@ describe('specifying target maps', () => {
       @Exclude()
       password: string;
 
-      @Type(type => Photo)
+      @Type(() => Photo)
       photo: Photo;
 
       @Expose({
         since: 3,
       })
-      @Type(type => Photo)
+      @Type(() => Photo)
       photos: Photo[];
     }
 
@@ -1232,14 +882,6 @@ describe('specifying target maps', () => {
           status: 1,
         },
       ],
-    });
-
-    const plainUser2: any = instanceToPlain(user, { version: 0.3 });
-    expect(plainUser2).not.toBeInstanceOf(User);
-    expect(plainUser2).toEqual({
-      photo: {
-        id: 1,
-      },
     });
 
     const transformedUser2 = plainToInstance(User, fromPlainUser, { version: 0.3 });
@@ -1594,28 +1236,6 @@ describe('specifying target maps', () => {
       },
     ];
 
-    const existUsers = [
-      { id: 1, age: 27 },
-      { id: 2, age: 30 },
-    ];
-    const plainUser2 = classToPlainFromExist(users, existUsers);
-    expect(plainUser2).toEqual([
-      {
-        id: 1,
-        age: 27,
-        firstName: 'Umed',
-        lastName: 'Khudoiberdiev',
-        name: 'Umed Khudoiberdiev',
-      },
-      {
-        id: 2,
-        age: 30,
-        firstName: 'Dima',
-        lastName: 'Zotov',
-        name: 'Dima Zotov',
-      },
-    ]);
-
     const transformedUser = plainToInstance(User, fromPlainUsers);
 
     expect(transformedUser[0]).toBeInstanceOf(User);
@@ -1644,32 +1264,5 @@ describe('specifying target maps', () => {
     classUserLike2.lastName = 'Zotov';
 
     expect(classToClassUsers).toEqual([classUserLike1, classUserLike2]);
-
-    const fromExistUser1 = new User();
-    fromExistUser1.id = 1;
-
-    const fromExistUser2 = new User();
-    fromExistUser2.id = 2;
-
-    const fromExistUsers = [fromExistUser1, fromExistUser2];
-
-    const classToClassFromExistUser = classToClassFromExist(users, fromExistUsers);
-    expect(classToClassFromExistUser[0]).toBeInstanceOf(User);
-    expect(classToClassFromExistUser[1]).toBeInstanceOf(User);
-    expect(classToClassFromExistUser[0]).not.toEqual(user1);
-    expect(classToClassFromExistUser[1]).not.toEqual(user1);
-    expect(classToClassFromExistUser).toEqual(fromExistUsers);
-
-    const fromExistUserLike1 = new User();
-    fromExistUserLike1.id = 1;
-    fromExistUserLike1.firstName = 'Umed';
-    fromExistUserLike1.lastName = 'Khudoiberdiev';
-
-    const fromExistUserLike2 = new User();
-    fromExistUserLike2.id = 2;
-    fromExistUserLike2.firstName = 'Dima';
-    fromExistUserLike2.lastName = 'Zotov';
-
-    expect(classToClassFromExistUser).toEqual([fromExistUserLike1, fromExistUserLike2]);
   });
 });

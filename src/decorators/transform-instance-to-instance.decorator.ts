@@ -1,23 +1,13 @@
-import { ClassTransformer } from '../ClassTransformer';
-import { ClassTransformOptions } from '../interfaces';
+import type { ClassTransformOptions, MethodOrGetterDecorator } from '../interfaces/index.js';
+import { instanceToInstance } from '../transform-functions.js';
+import { decorateResult } from './decorator-helpers.js';
 
 /**
- * Return the class instance only with the exposed properties.
+ * Transforms what a method or a getter returns to new instances of their classes. If it returns a promise, its
+ * result is transformed.
  *
- * Can be applied to functions and getters/setters only.
+ * Can be applied to methods and getters.
  */
-export function TransformInstanceToInstance(params?: ClassTransformOptions): MethodDecorator {
-  return function (target: Record<string, any>, propertyKey: string | Symbol, descriptor: PropertyDescriptor): void {
-    const classTransformer: ClassTransformer = new ClassTransformer();
-    const originalMethod = descriptor.value;
-
-    descriptor.value = function (...args: any[]): Record<string, any> {
-      const result: any = originalMethod.apply(this, args);
-      const isPromise =
-        !!result && (typeof result === 'object' || typeof result === 'function') && typeof result.then === 'function';
-      return isPromise
-        ? result.then((data: any) => classTransformer.instanceToInstance(data, params))
-        : classTransformer.instanceToInstance(result, params);
-    };
-  };
+export function TransformInstanceToInstance(options?: ClassTransformOptions): MethodOrGetterDecorator {
+  return decorateResult('TransformInstanceToInstance', result => instanceToInstance(result, options));
 }

@@ -1,98 +1,71 @@
 # class-transformer
 
-![Build Status](https://github.com/typestack/class-transformer/workflows/CI/badge.svg)
-[![codecov](https://codecov.io/gh/typestack/class-transformer/branch/develop/graph/badge.svg)](https://codecov.io/gh/typestack/class-transformer)
-[![npm version](https://badge.fury.io/js/class-transformer.svg)](https://badge.fury.io/js/class-transformer)
+[![CI](https://github.com/kKen94/class-transformer/actions/workflows/continuous-integration-workflow.yml/badge.svg)](https://github.com/kKen94/class-transformer/actions/workflows/continuous-integration-workflow.yml)
+[![npm version](https://img.shields.io/npm/v/@kken94/class-transformer)](https://www.npmjs.com/package/@kken94/class-transformer)
 
-Its ES6 and Typescript era. Nowadays you are working with classes and constructor objects more than ever.
-Class-transformer allows you to transform plain object to some instance of class and versa.
-Also it allows to serialize / deserialize object based on criteria.
-This tool is super useful on both frontend and backend.
+Transform plain objects into instances of your classes and back, with decorators that choose what is exposed,
+renamed, converted or left out.
 
-Example how to use with angular 2 in [plunker](http://plnkr.co/edit/Mja1ZYAjVySWASMHVB9R).
-Source code is available [here](https://github.com/pleerock/class-transformer-demo).
+> This is a maintained fork of [typestack/class-transformer](https://github.com/typestack/class-transformer), whose
+> last release is 0.5.1 (2021). Version 1.0.0 brings it to current TypeScript and Node.js: standard decorators, ESM
+> and CommonJS builds, and the removal of the APIs deprecated in 0.5. See the [changelog](CHANGELOG.md) for the
+> changes and how to migrate from 0.5.
+>
+> It is published on npm as [`@kken94/class-transformer`](https://www.npmjs.com/package/@kken94/class-transformer).
+> The original work is by the [TypeStack contributors](https://github.com/typestack/class-transformer/graphs/contributors).
 
 ## Table of contents
 
 - [What is class-transformer](#what-is-class-transformer)
 - [Installation](#installation)
-  - [Node.js](#nodejs)
-  - [Browser](#browser)
+  - [Requirements](#requirements)
+  - [Standard decorators and experimentalDecorators](#standard-decorators-and-experimentaldecorators)
+  - [Class fields](#class-fields)
 - [Methods](#methods)
   - [plainToInstance](#plaintoinstance)
-  - [plainToClassFromExist](#plaintoclassfromexist)
   - [instanceToPlain](#instancetoplain)
-  - [instanceToInstance](#instanceToInstance)
-  - [serialize](#serialize)
-  - [deserialize and deserializeArray](#deserialize-and-deserializearray)
-- [Enforcing type-safe instance](#enforcing-type-safe-instance)
+  - [instanceToInstance](#instancetoinstance)
+  - [ClassTransformer](#classtransformer)
+- [Enforcing type-safe instances](#enforcing-type-safe-instances)
 - [Working with nested objects](#working-with-nested-objects)
   - [Providing more than one type option](#providing-more-than-one-type-option)
 - [Exposing getters and method return values](#exposing-getters-and-method-return-values)
 - [Exposing properties with different names](#exposing-properties-with-different-names)
 - [Skipping specific properties](#skipping-specific-properties)
-- [Skipping depend of operation](#skipping-depend-of-operation)
+- [Skipping properties in one direction](#skipping-properties-in-one-direction)
 - [Skipping all properties of the class](#skipping-all-properties-of-the-class)
 - [Skipping private properties, or some prefixed properties](#skipping-private-properties-or-some-prefixed-properties)
-- [Using groups to control excluded properties](#using-groups-to-control-excluded-properties)
+- [Using groups to control exposed properties](#using-groups-to-control-exposed-properties)
 - [Using versioning to control exposed and excluded properties](#using-versioning-to-control-exposed-and-excluded-properties)
-- [Сonverting date strings into Date objects](#сonverting-date-strings-into-date-objects)
-- [Working with arrays](#working-with-arrays)
+- [Converting date strings into Date objects](#converting-date-strings-into-date-objects)
+- [Working with arrays, Sets and Maps](#working-with-arrays-sets-and-maps)
 - [Additional data transformation](#additional-data-transformation)
-  - [Basic usage](#basic-usage)
-  - [Advanced usage](#advanced-usage)
-- [Other decorators](#other-decorators)
+- [Transforming what methods return](#transforming-what-methods-return)
 - [Working with generics](#working-with-generics)
 - [Implicit type conversion](#implicit-type-conversion)
-- [How does it handle circular references?](#how-does-it-handle-circular-references)
-- [Example with Angular2](#example-with-angular2)
-- [Samples](#samples)
+- [Circular references](#circular-references)
+- [The metadata storage](#the-metadata-storage)
+- [Options](#options)
+- [Development](#development)
 - [Release notes](#release-notes)
 
-## What is class-transformer[⬆](#table-of-contents)
+## What is class-transformer
 
-In JavaScript there are two types of objects:
+In JavaScript there are two kinds of objects:
 
-- plain (literal) objects
-- class (constructor) objects
+- plain (literal) objects, such as the ones `JSON.parse` returns;
+- class (constructor) objects, instances of classes with their own constructor, properties and methods.
 
-Plain objects are objects that are instances of `Object` class.
-Sometimes they are called **literal** objects, when created via `{}` notation.
-Class objects are instances of classes with own defined constructor, properties and methods.
-Usually you define them via `class` notation.
-
-So, what is the problem?
-
-Sometimes you want to transform plain javascript object to the ES6 **classes** you have.
-For example, if you are loading a json from your backend, some api or from a json file,
-and after you `JSON.parse` it you have a plain javascript object, not instance of class you have.
-
-For example you have a list of users in your `users.json` that you are loading:
+Say you load a list of users from an API:
 
 ```json
 [
-  {
-    "id": 1,
-    "firstName": "Johny",
-    "lastName": "Cage",
-    "age": 27
-  },
-  {
-    "id": 2,
-    "firstName": "Ismoil",
-    "lastName": "Somoni",
-    "age": 50
-  },
-  {
-    "id": 3,
-    "firstName": "Luke",
-    "lastName": "Dacascos",
-    "age": 12
-  }
+  { "id": 1, "firstName": "Johny", "lastName": "Cage", "age": 27 },
+  { "id": 2, "firstName": "Ismoil", "lastName": "Somoni", "age": 50 }
 ]
 ```
 
-And you have a `User` class:
+and you have a `User` class:
 
 ```typescript
 export class User {
@@ -102,191 +75,169 @@ export class User {
   age: number;
 
   getName() {
-    return this.firstName + ' ' + this.lastName;
+    return `${this.firstName} ${this.lastName}`;
   }
 
   isAdult() {
-    return this.age > 36 && this.age < 60;
+    return this.age >= 18;
   }
 }
 ```
 
-You are assuming that you are downloading users of type `User` from `users.json` file and may want to write
-following code:
-
-```typescript
-fetch('users.json').then((users: User[]) => {
-  // you can use users here, and type hinting also will be available to you,
-  //  but users are not actually instances of User class
-  // this means that you can't use methods of User class
-});
-```
-
-In this code you can use `users[0].id`, you can also use `users[0].firstName` and `users[0].lastName`.
-However you cannot use `users[0].getName()` or `users[0].isAdult()` because "users" actually is
-array of plain javascript objects, not instances of User object.
-You actually lied to compiler when you said that its `users: User[]`.
-
-So what to do? How to make a `users` array of instances of `User` objects instead of plain javascript objects?
-Solution is to create new instances of User object and manually copy all properties to new objects.
-But things may go wrong very fast once you have a more complex object hierarchy.
-
-Alternatives? Yes, you can use class-transformer. Purpose of this library is to help you to map your plain javascript
-objects to the instances of classes you have.
-
-This library also great for models exposed in your APIs,
-because it provides a great tooling to control what your models are exposing in your API.
-Here is an example how it will look like:
-
-```typescript
-fetch('users.json').then((users: Object[]) => {
-  const realUsers = plainToInstance(User, users);
-  // now each user in realUsers is an instance of User class
-});
-```
-
-Now you can use `users[0].getName()` and `users[0].isAdult()` methods.
-
-## Installation[⬆](#table-of-contents)
-
-### Node.js[⬆](#table-of-contents)
-
-1. Install module:
-
-   `npm install class-transformer --save`
-
-2. `reflect-metadata` shim is required, install it too:
-
-   `npm install reflect-metadata --save`
-
-   and make sure to import it in a global place, like app.ts:
-
-   ```typescript
-   import 'reflect-metadata';
-   ```
-
-3. ES6 features are used, if you are using old version of node.js you may need to install es6-shim:
-
-   `npm install es6-shim --save`
-
-   and import it in a global place like app.ts:
-
-   ```typescript
-   import 'es6-shim';
-   ```
-
-### Browser[⬆](#table-of-contents)
-
-1. Install module:
-
-   `npm install class-transformer --save`
-
-2. `reflect-metadata` shim is required, install it too:
-
-   `npm install reflect-metadata --save`
-
-   add `<script>` to reflect-metadata in the head of your `index.html`:
-
-   ```html
-   <html>
-     <head>
-       <!-- ... -->
-       <script src="node_modules/reflect-metadata/Reflect.js"></script>
-     </head>
-     <!-- ... -->
-   </html>
-   ```
-
-   If you are using angular 2 you should already have this shim installed.
-
-3. If you are using system.js you may want to add this into `map` and `package` config:
-
-   ```json
-   {
-     "map": {
-       "class-transformer": "node_modules/class-transformer"
-     },
-     "packages": {
-       "class-transformer": { "main": "index.js", "defaultExtension": "js" }
-     }
-   }
-   ```
-
-## Methods[⬆](#table-of-contents)
-
-### plainToInstance[⬆](#table-of-contents)
-
-This method transforms a plain javascript object to instance of specific class.
+Typing the response as `User[]` does not make its elements users: they are plain objects, and `users[0].getName()`
+fails. class-transformer creates the instances for you, nested objects included:
 
 ```typescript
 import { plainToInstance } from 'class-transformer';
 
-let users = plainToInstance(User, userJson); // to convert user plain object a single user. also supports arrays
+const response = await fetch('/api/users');
+const users = plainToInstance(User, (await response.json()) as unknown[]);
+// each element of users is a User: users[0].getName() works
 ```
 
-### plainToClassFromExist[⬆](#table-of-contents)
+The decorators also control what your models expose, which makes the library useful for the models of an API.
 
-This method transforms a plain object into an instance using an already filled Object which is an instance of the target class.
+## Installation
+
+With an npm alias the package keeps the `class-transformer` name, so your imports and the libraries that use
+class-transformer get this fork:
+
+```bash
+npm install class-transformer@npm:@kken94/class-transformer
+```
+
+Libraries that declare class-transformer `^0.5` as a peer dependency, such as routing-controllers 0.11 and
+class-validator-jsonschema 5, need an override in your `package.json`, because 1.0.0 is outside that range:
+
+```json
+{
+  "overrides": {
+    "class-transformer": "$class-transformer"
+  }
+}
+```
+
+You can also install it under its own name and import from `@kken94/class-transformer`:
+
+```bash
+npm install @kken94/class-transformer
+```
+
+### Requirements
+
+- Node.js 22 or later, or a browser through a bundler. The code targets ES2022.
+- TypeScript 5.2 or later, for the type declarations.
+
+The package has an ESM build for `import` and a CommonJS build for `require`. Both keep their metadata in one store,
+so classes decorated through one build are known to the other.
+
+### Standard decorators and experimentalDecorators
+
+TypeScript has two implementations of decorators, and class-transformer works with both:
+
+- **Standard decorators**, the default since TypeScript 5.0, need no setting. class-transformer needs TypeScript 5.2
+  or later, which gives decorators their metadata.
+- **`experimentalDecorators`**, the earlier implementation, is turned on with `"experimentalDecorators": true` in
+  `tsconfig.json`. Frameworks such as NestJS and routing-controllers use it.
+
+Every decorator works in both, with these differences:
+
+| Feature                                | Standard decorators     | `experimentalDecorators`                                            |
+| -------------------------------------- | ----------------------- | ------------------------------------------------------------------- |
+| `@Type()` without a type function      | not available           | with `emitDecoratorMetadata` and reflect-metadata                   |
+| `enableImplicitConversion`             | no effect               | with `emitDecoratorMetadata` and reflect-metadata                   |
+| `Set`, `Map` and subclasses of `Array` | the `collection` option | the `collection` option, or the declared type with reflect-metadata |
+
+reflect-metadata is needed only for the features in the right column that name it. To use them, install it and import
+it once, before the decorated classes are loaded:
+
+```bash
+npm install reflect-metadata
+```
 
 ```typescript
-const defaultUser = new User();
-defaultUser.role = 'user';
-
-let mixedUser = plainToClassFromExist(defaultUser, user); // mixed user should have the value role = user when no value is set otherwise.
+import 'reflect-metadata';
 ```
 
-### instanceToPlain[⬆](#table-of-contents)
+With `emitDecoratorMetadata` and without reflect-metadata, `@Type()` without a type function throws an error when the
+class is defined: give it a type function, such as `@Type(() => Photo)`.
 
-This method transforms your class object back to plain javascript object, that can be `JSON.stringify` later.
+The decorators apply to public instance members. Decorating a `#private` member, a `static` member or a member named
+with a symbol throws an error when the class is defined.
+
+### Class fields
+
+From target ES2022, TypeScript compiles class fields with `useDefineForClassFields`: every field of a new instance is
+an own property, `undefined` until it gets a value. `plainToInstance` creates instances with `new`, so a field that the
+plain object lacks is still an own property, holding `undefined` or its initializer. `JSON.stringify` leaves out
+`undefined` values.
+
+## Methods
+
+### plainToInstance
+
+Transforms a plain object into an instance of a class, or an array of plain objects into an array of instances.
+
+```typescript
+import { plainToInstance } from 'class-transformer';
+
+const user = plainToInstance(User, userJson);
+const users = plainToInstance(User, usersJson);
+```
+
+A field that the plain object lacks keeps its initializer, unless the transformation sets it: an exposed property
+missing from the plain object, or one whose plain value is `undefined`, becomes `undefined`. The
+`exposeDefaultValues` option keeps the initializer in those cases too:
+
+```typescript
+import { Expose, plainToInstance } from 'class-transformer';
+
+class User {
+  @Expose()
+  role = 'user';
+}
+
+plainToInstance(User, {}).role; // undefined
+plainToInstance(User, {}, { exposeDefaultValues: true }).role; // 'user'
+```
+
+### instanceToPlain
+
+Transforms an instance into a plain object, ready for `JSON.stringify`.
 
 ```typescript
 import { instanceToPlain } from 'class-transformer';
-let photo = instanceToPlain(photo);
+
+const plainPhoto = instanceToPlain(photo);
+const json = JSON.stringify(instanceToPlain(photo));
 ```
 
-### instanceToInstance[⬆](#table-of-contents)
+### instanceToInstance
 
-This method transforms your class object into a new instance of the class object.
-This may be treated as deep clone of your objects.
+Transforms an instance into a new instance of its class: a deep copy that applies the decorators.
 
 ```typescript
 import { instanceToInstance } from 'class-transformer';
-let photo = instanceToInstance(photo);
+
+const copy = instanceToInstance(photo);
 ```
 
-You can also use an `ignoreDecorators` option in transformation options to ignore all decorators your classes are using.
+Use the `ignoreDecorators` option to copy every property, whatever `@Expose` and `@Exclude` say.
 
-### serialize[⬆](#table-of-contents)
+### ClassTransformer
 
-You can serialize your model right to json using `serialize` method:
+The `ClassTransformer` class has the three methods above, for code that receives it as a service:
 
 ```typescript
-import { serialize } from 'class-transformer';
-let photo = serialize(photo);
+import { ClassTransformer } from 'class-transformer';
+
+const transformer = new ClassTransformer();
+const user = transformer.plainToInstance(User, userJson);
 ```
 
-`serialize` works with both arrays and non-arrays.
+## Enforcing type-safe instances
 
-### deserialize and deserializeArray[⬆](#table-of-contents)
-
-You can deserialize your model from json using the `deserialize` method:
-
-```typescript
-import { deserialize } from 'class-transformer';
-let photo = deserialize(Photo, photo);
-```
-
-To make deserialization work with arrays, use the `deserializeArray` method:
-
-```typescript
-import { deserializeArray } from 'class-transformer';
-let photos = deserializeArray(Photo, photos);
-```
-
-## Enforcing type-safe instance[⬆](#table-of-contents)
-
-The default behaviour of the `plainToInstance` method is to set _all_ properties from the plain object,
-even those which are not specified in the class.
+By default `plainToInstance` sets _all_ properties of the plain object, even those the class does not declare:
 
 ```typescript
 import { plainToInstance } from 'class-transformer';
@@ -298,7 +249,7 @@ class User {
 }
 
 const fromPlainUser = {
-  unkownProp: 'hello there',
+  unknownProp: 'hello there',
   firstName: 'Umed',
   lastName: 'Khudoiberdiev',
 };
@@ -306,14 +257,13 @@ const fromPlainUser = {
 console.log(plainToInstance(User, fromPlainUser));
 
 // User {
-//   unkownProp: 'hello there',
+//   unknownProp: 'hello there',
 //   firstName: 'Umed',
 //   lastName: 'Khudoiberdiev',
 // }
 ```
 
-If this behaviour does not suit your needs, you can use the `excludeExtraneousValues` option
-in the `plainToInstance` method while _exposing all your class properties_ as a requirement.
+To keep only the properties you declare, expose them all and use the `excludeExtraneousValues` option:
 
 ```typescript
 import { Expose, plainToInstance } from 'class-transformer';
@@ -324,12 +274,6 @@ class User {
   @Expose() lastName: string;
 }
 
-const fromPlainUser = {
-  unkownProp: 'hello there',
-  firstName: 'Umed',
-  lastName: 'Khudoiberdiev',
-};
-
 console.log(plainToInstance(User, fromPlainUser, { excludeExtraneousValues: true }));
 
 // User {
@@ -339,62 +283,42 @@ console.log(plainToInstance(User, fromPlainUser, { excludeExtraneousValues: true
 // }
 ```
 
-## Working with nested objects[⬆](#table-of-contents)
+## Working with nested objects
 
-When you are trying to transform objects that have nested objects,
-it's required to known what type of object you are trying to transform.
-Since Typescript does not have good reflection abilities yet,
-we should implicitly specify what type of object each property contain.
-This is done using `@Type` decorator.
-
-Lets say we have an album with photos.
-And we are trying to convert album plain object to class object:
+To transform nested objects, the library must know their class. TypeScript does not keep types at runtime, so you give
+the class of each nested property with the `@Type` decorator:
 
 ```typescript
 import { Type, plainToInstance } from 'class-transformer';
-
-export class Album {
-  id: number;
-
-  name: string;
-
-  @Type(() => Photo)
-  photos: Photo[];
-}
 
 export class Photo {
   id: number;
   filename: string;
 }
 
-let album = plainToInstance(Album, albumJson);
-// now album is Album object with Photo objects inside
+export class Album {
+  id: number;
+  name: string;
+
+  @Type(() => Photo)
+  photos: Photo[];
+}
+
+const album = plainToInstance(Album, albumJson);
+// album is an Album, and each element of album.photos is a Photo
 ```
 
-### Providing more than one type option[⬆](#table-of-contents)
+### Providing more than one type option
 
-In case the nested object can be of different types, you can provide an additional options object,
-that specifies a discriminator. The discriminator option must define a `property` that holds the subtype
-name for the object and the possible `subTypes` that the nested object can converted to. A sub type
-has a `value`, that holds the constructor of the Type and the `name`, that can match with the `property`
-of the discriminator.
-
-Lets say we have an album that has a top photo. But this photo can be of certain different types.
-And we are trying to convert album plain object to class object. The plain object input has to define
-the additional property `__type`. This property is removed during transformation by default:
-
-**JSON input**:
+When a nested object can be of several classes, give `@Type` a discriminator: the `property` that holds the name of
+the subtype, and the `subTypes`, each with the class as `value` and its `name`. The transformation removes the
+discriminator property, unless you set `keepDiscriminatorProperty: true`.
 
 ```json
 {
   "id": 1,
   "name": "foo",
-  "topPhoto": {
-    "id": 9,
-    "filename": "cool_wale.jpg",
-    "depth": 1245,
-    "__type": "underwater"
-  }
+  "topPhoto": { "id": 9, "filename": "cool_whale.jpg", "depth": 1245, "__type": "underwater" }
 }
 ```
 
@@ -411,7 +335,7 @@ export class Landscape extends Photo {
 }
 
 export class Portrait extends Photo {
-  person: Person;
+  person: string;
 }
 
 export class UnderWater extends Photo {
@@ -435,16 +359,16 @@ export class Album {
   topPhoto: Landscape | Portrait | UnderWater;
 }
 
-let album = plainToInstance(Album, albumJson);
-// now album is Album object with a UnderWater object without `__type` property.
+const album = plainToInstance(Album, albumJson);
+// album.topPhoto is an UnderWater, without the __type property
 ```
 
-Hint: The same applies for arrays with different sub types. Moreover you can specify `keepDiscriminatorProperty: true`
-in the options to keep the discriminator property also inside your resulting class.
+The same works for arrays of mixed subtypes. `instanceToPlain` writes the discriminator property back, and throws an
+error for an instance whose class is not among the subtypes.
 
-## Exposing getters and method return values[⬆](#table-of-contents)
+## Exposing getters and method return values
 
-You can expose what your getter or method return by setting an `@Expose()` decorator to those getters or methods:
+Give `@Expose()` to the getters and methods whose result the plain object should have:
 
 ```typescript
 import { Expose } from 'class-transformer';
@@ -457,20 +381,21 @@ export class User {
 
   @Expose()
   get name() {
-    return this.firstName + ' ' + this.lastName;
+    return `${this.firstName} ${this.lastName}`;
   }
 
   @Expose()
   getFullName() {
-    return this.firstName + ' ' + this.lastName;
+    return `${this.firstName} ${this.lastName}`;
   }
 }
 ```
 
-## Exposing properties with different names[⬆](#table-of-contents)
+An `accessor` field is a getter and a setter on the prototype, so it also needs `@Expose()` to be in plain objects.
 
-If you want to expose some of the properties with a different name,
-you can do that by specifying a `name` option to `@Expose` decorator:
+## Exposing properties with different names
+
+To expose a property with another name, give the name to `@Expose`:
 
 ```typescript
 import { Expose } from 'class-transformer';
@@ -488,15 +413,14 @@ export class User {
 
   @Expose({ name: 'fullName' })
   getFullName() {
-    return this.firstName + ' ' + this.lastName;
+    return `${this.firstName} ${this.lastName}`;
   }
 }
 ```
 
-## Skipping specific properties[⬆](#table-of-contents)
+## Skipping specific properties
 
-Sometimes you want to skip some properties during transformation.
-This can be done using `@Exclude` decorator:
+To leave a property out of the transformation, use `@Exclude`:
 
 ```typescript
 import { Exclude } from 'class-transformer';
@@ -511,11 +435,9 @@ export class User {
 }
 ```
 
-Now when you transform a User, the `password` property will be skipped and not be included in the transformed result.
+## Skipping properties in one direction
 
-## Skipping depend of operation[⬆](#table-of-contents)
-
-You can control on what operation you will exclude a property. Use `toClassOnly` or `toPlainOnly` options:
+The `toClassOnly` and `toPlainOnly` options limit a decorator to one direction:
 
 ```typescript
 import { Exclude } from 'class-transformer';
@@ -530,11 +452,11 @@ export class User {
 }
 ```
 
-Now `password` property will be excluded only during `instanceToPlain` operation. Vice versa, use the `toClassOnly` option.
+Here `password` is left out only by `instanceToPlain`.
 
-## Skipping all properties of the class[⬆](#table-of-contents)
+## Skipping all properties of the class
 
-You can skip all properties of the class, and expose only those are needed explicitly:
+You can exclude the whole class and expose only the properties you need:
 
 ```typescript
 import { Exclude, Expose } from 'class-transformer';
@@ -551,29 +473,17 @@ export class User {
 }
 ```
 
-Now `id` and `email` will be exposed, and password will be excluded during transformation.
-Alternatively, you can set exclusion strategy during transformation:
+Or set the strategy for one transformation, without decorating the class:
 
 ```typescript
 import { instanceToPlain } from 'class-transformer';
-let photo = instanceToPlain(photo, { strategy: 'excludeAll' });
+
+const plainUser = instanceToPlain(user, { strategy: 'excludeAll' });
 ```
 
-In this case you don't need to `@Exclude()` a whole class.
+## Skipping private properties, or some prefixed properties
 
-## Skipping private properties, or some prefixed properties[⬆](#table-of-contents)
-
-If you name your private properties with a prefix, lets say with `_`,
-then you can exclude such properties from transformation too:
-
-```typescript
-import { instanceToPlain } from 'class-transformer';
-let photo = instanceToPlain(photo, { excludePrefixes: ['_'] });
-```
-
-This will skip all properties that start with `_` prefix.
-You can pass any number of prefixes and all properties that begin with these prefixes will be ignored.
-For example:
+If you name your private properties with a prefix, such as `_`, the `excludePrefixes` option leaves them out:
 
 ```typescript
 import { Expose, instanceToPlain } from 'class-transformer';
@@ -591,7 +501,7 @@ export class User {
 
   @Expose()
   get name() {
-    return this._firstName + ' ' + this._lastName;
+    return `${this._firstName} ${this._lastName}`;
   }
 }
 
@@ -601,65 +511,61 @@ user.setName('Johny', 'Cage');
 user._password = '123';
 
 const plainUser = instanceToPlain(user, { excludePrefixes: ['_'] });
-// here plainUser will be equal to
-// { id: 1, name: "Johny Cage" }
+// { id: 1, name: 'Johny Cage' }
 ```
 
-## Using groups to control excluded properties[⬆](#table-of-contents)
+## Using groups to control exposed properties
 
-You can use groups to control what data will be exposed and what will not be:
+Groups choose what each transformation exposes:
 
 ```typescript
-import { Exclude, Expose, instanceToPlain } from 'class-transformer';
+import { Expose, instanceToPlain } from 'class-transformer';
 
 export class User {
   id: number;
 
   name: string;
 
-  @Expose({ groups: ['user', 'admin'] }) // this means that this data will be exposed only to users and admins
+  @Expose({ groups: ['user', 'admin'] }) // exposed only to the user and admin groups
   email: string;
 
-  @Expose({ groups: ['user'] }) // this means that this data will be exposed only to users
+  @Expose({ groups: ['user'] }) // exposed only to the user group
   password: string;
 }
 
-let user1 = instanceToPlain(user, { groups: ['user'] }); // will contain id, name, email and password
-let user2 = instanceToPlain(user, { groups: ['admin'] }); // will contain id, name and email
+const user1 = instanceToPlain(user, { groups: ['user'] }); // id, name, email and password
+const user2 = instanceToPlain(user, { groups: ['admin'] }); // id, name and email
 ```
 
-## Using versioning to control exposed and excluded properties[⬆](#table-of-contents)
+## Using versioning to control exposed and excluded properties
 
-If you are building an API that has different versions, class-transformer has extremely useful tools for that.
-You can control which properties of your model should be exposed or excluded in what version. Example:
+For an API with several versions, `since` and `until` choose the versions that expose a property:
 
 ```typescript
-import { Exclude, Expose, instanceToPlain } from 'class-transformer';
+import { Expose, instanceToPlain } from 'class-transformer';
 
 export class User {
   id: number;
 
   name: string;
 
-  @Expose({ since: 0.7, until: 1 }) // this means that this property will be exposed for version starting from 0.7 until 1
+  @Expose({ since: 0.7, until: 1 }) // exposed from version 0.7, until version 1 excluded
   email: string;
 
-  @Expose({ since: 2.1 }) // this means that this property will be exposed for version starting from 2.1
+  @Expose({ since: 2.1 }) // exposed from version 2.1
   password: string;
 }
 
-let user1 = instanceToPlain(user, { version: 0.5 }); // will contain id and name
-let user2 = instanceToPlain(user, { version: 0.7 }); // will contain id, name and email
-let user3 = instanceToPlain(user, { version: 1 }); // will contain id and name
-let user4 = instanceToPlain(user, { version: 2 }); // will contain id and name
-let user5 = instanceToPlain(user, { version: 2.1 }); // will contain id, name and password
+const user1 = instanceToPlain(user, { version: 0.5 }); // id and name
+const user2 = instanceToPlain(user, { version: 0.7 }); // id, name and email
+const user3 = instanceToPlain(user, { version: 1 }); // id and name
+const user4 = instanceToPlain(user, { version: 2 }); // id and name
+const user5 = instanceToPlain(user, { version: 2.1 }); // id, name and password
 ```
 
-## Сonverting date strings into Date objects[⬆](#table-of-contents)
+## Converting date strings into Date objects
 
-Sometimes you have a Date in your plain javascript object received in a string format.
-And you want to create a real javascript Date object from it.
-You can do it simply by passing a Date object to the `@Type` decorator:
+To turn a date string into a `Date`, give `Date` to `@Type`:
 
 ```typescript
 import { Type } from 'class-transformer';
@@ -669,20 +575,16 @@ export class User {
 
   email: string;
 
-  password: string;
-
   @Type(() => Date)
   registrationDate: Date;
 }
 ```
 
-Same technique can be used with `Number`, `String`, `Boolean`
-primitive types when you want to convert your values into these types.
+`Number`, `String` and `Boolean` convert values the same way.
 
-## Working with arrays[⬆](#table-of-contents)
+## Working with arrays, Sets and Maps
 
-When you are using arrays you must provide a type of the object that array contains.
-This type, you specify in a `@Type()` decorator:
+For an array, `@Type` gives the class of its elements:
 
 ```typescript
 import { Type } from 'class-transformer';
@@ -697,30 +599,12 @@ export class Photo {
 }
 ```
 
-You can also use custom array types:
+For a `Set`, a `Map` or a subclass of `Array`, also give the collection with the `collection` option. A `Map` is
+built from the keys of the plain object.
 
 ```typescript
 import { Type } from 'class-transformer';
 
-export class AlbumCollection extends Array<Album> {
-  // custom array functions ...
-}
-
-export class Photo {
-  id: number;
-
-  name: string;
-
-  @Type(() => Album)
-  albums: AlbumCollection;
-}
-```
-
-Library will handle proper transformation automatically.
-
-ES6 collections `Set` and `Map` also require the `@Type` decorator:
-
-```typescript
 export class Skill {
   name: string;
 }
@@ -730,73 +614,70 @@ export class Weapon {
   range: number;
 }
 
+export class AlbumCollection extends Array<Album> {
+  // custom array methods
+}
+
 export class Player {
   name: string;
 
-  @Type(() => Skill)
+  @Type(() => Skill, { collection: Set })
   skills: Set<Skill>;
 
-  @Type(() => Weapon)
+  @Type(() => Weapon, { collection: Map })
   weapons: Map<string, Weapon>;
+
+  @Type(() => Album, { collection: AlbumCollection })
+  albums: AlbumCollection;
 }
 ```
 
-## Additional data transformation[⬆](#table-of-contents)
+With `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, the library also reads the collection from
+the declared type, so `collection` can be left out. `instanceToPlain` turns Sets and arrays into arrays and Maps into
+plain objects.
 
-### Basic usage[⬆](#table-of-contents)
+## Additional data transformation
 
-You can perform additional data transformation using `@Transform` decorator.
-For example, you want to make your `Date` object to be a `moment` object when you are
-transforming object from plain to class:
+The `@Transform` decorator changes a value with a function of yours:
 
 ```typescript
 import { Transform } from 'class-transformer';
-import * as moment from 'moment';
-import { Moment } from 'moment';
 
 export class Photo {
   id: number;
 
-  @Type(() => Date)
-  @Transform(({ value }) => moment(value), { toClassOnly: true })
-  date: Moment;
+  @Transform(({ value }) => value.trim(), { toClassOnly: true })
+  title: string;
 }
 ```
 
-Now when you call `plainToInstance` and send a plain representation of the Photo object,
-it will convert a date value in your photo object to moment date.
-`@Transform` decorator also supports groups and versioning.
+The function receives one object:
 
-### Advanced usage[⬆](#table-of-contents)
+| Property  | Description                                                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`   | The value of the property: already converted to the class of `@Type` when transforming to a class, not yet converted when transforming to a plain object. |
+| `key`     | The name of the property in the class.                                                                                                                    |
+| `obj`     | The source object that holds the property.                                                                                                                |
+| `type`    | The direction of the transformation, a value of `TransformationType`.                                                                                     |
+| `options` | The options given to the transformation.                                                                                                                  |
 
-The `@Transform` decorator is given more arguments to let you configure how you want the transformation to be done.
+With several `@Transform` decorators on a property, they run from the top one to the bottom one, each receiving what
+the one above returned. `@Transform` also takes the `groups`, `since`, `until`, `toClassOnly` and `toPlainOnly`
+options.
 
-```ts
-@Transform(({ value, key, obj, type }) => value)
-```
+## Transforming what methods return
 
-| Argument  | Description                                             |
-| --------- | ------------------------------------------------------- |
-| `value`   | The property value before the transformation.           |
-| `key`     | The name of the transformed property.                   |
-| `obj`     | The transformation source object.                       |
-| `type`    | The transformation type.                                |
-| `options` | The options object passed to the transformation method. |
+These decorators transform what a method or a getter returns, and what a returned promise resolves to:
 
-## Other decorators[⬆](#table-of-contents)
-
-| Signature                | Example                                              | Description                                                                           |
-| ------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `@TransformClassToPlain` | `@TransformClassToPlain({ groups: ["user"] })`       | Transform the method return with instanceToPlain and expose the properties on the class. |
-| `@TransformClassToClass` | `@TransformClassToClass({ groups: ["user"] })`       | Transform the method return with instanceToInstance and expose the properties on the class. |
-| `@TransformPlainToClass` | `@TransformPlainToClass(User, { groups: ["user"] })` | Transform the method return with plainToInstance and expose the properties on the class. |
-
-The above decorators accept one optional argument:
-ClassTransformOptions - The transform options like groups, version, name
-
-An example:
+| Decorator                                    | Transforms the result with |
+| -------------------------------------------- | -------------------------- |
+| `@TransformInstanceToPlain(options?)`        | `instanceToPlain`          |
+| `@TransformInstanceToInstance(options?)`     | `instanceToInstance`       |
+| `@TransformPlainToInstance(Class, options?)` | `plainToInstance`          |
 
 ```typescript
+import { Exclude, Expose, TransformInstanceToPlain } from 'class-transformer';
+
 @Exclude()
 class User {
   id: number;
@@ -814,88 +695,126 @@ class User {
 }
 
 class UserController {
-  @TransformClassToPlain({ groups: ['user.email'] })
+  @TransformInstanceToPlain({ groups: ['user.email'] })
   getUser() {
     const user = new User();
     user.firstName = 'Snir';
     user.lastName = 'Segal';
+    user.email = 'snir@example.com';
     user.password = 'imnosuperman';
-
     return user;
   }
 }
 
-const controller = new UserController();
-const user = controller.getUser();
+const user = new UserController().getUser();
+// { firstName: 'Snir', lastName: 'Segal', email: 'snir@example.com' }
 ```
 
-the `user` variable will contain only firstName,lastName, email properties because they are
-the exposed variables. email property is also exposed because we metioned the group "user.email".
+## Working with generics
 
-## Working with generics[⬆](#table-of-contents)
+TypeScript does not keep type arguments at runtime, so `@Type` cannot read the `T` of a generic class. A function that
+makes a class for each element type works instead:
 
-Generics are not supported because TypeScript does not have good reflection abilities yet.
-Once TypeScript team provide us better runtime type reflection tools, generics will be implemented.
-There are some tweaks however you can use, that maybe can solve your problem.
-[Checkout this example.](https://github.com/pleerock/class-transformer/tree/master/sample/sample4-generics)
+```typescript
+import { plainToInstance, Type, type ClassConstructor } from 'class-transformer';
 
-## Implicit type conversion[⬆](#table-of-contents)
+function pageOf<T>(itemType: ClassConstructor<T>) {
+  class Page {
+    total: number;
 
-> **NOTE** If you use class-validator together with class-transformer you propably DON'T want to enable this function.
+    @Type(() => itemType)
+    items: T[];
+  }
+  return Page;
+}
 
-Enables automatic conversion between built-in types based on type information provided by Typescript. Disabled by default.
+const UserPage = pageOf(User);
+const page = plainToInstance(UserPage, { total: 1, items: [{ name: 'Umed' }] });
+// each element of page.items is a User
+```
 
-```ts
-import { IsString } from 'class-validator';
+Make each class once, at module level, and reuse it: the metadata storage keeps every decorated class.
+
+## Implicit type conversion
+
+> **Note:** if you use class-validator together with class-transformer, you probably do not want this option.
+
+The `enableImplicitConversion` option converts values to the types TypeScript declares for the decorated properties.
+It needs `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, and has no effect with standard
+decorators.
+
+```typescript
+import { Expose, plainToInstance } from 'class-transformer';
 
 class MyPayload {
-  @IsString()
+  @Expose()
   prop: string;
 }
 
 const result1 = plainToInstance(MyPayload, { prop: 1234 }, { enableImplicitConversion: true });
 const result2 = plainToInstance(MyPayload, { prop: 1234 }, { enableImplicitConversion: false });
 
-/**
- *  result1 will be `{ prop: "1234" }` - notice how the prop value has been converted to string.
- *  result2 will be `{ prop: 1234 }` - default behaviour
- */
+// result1 is { prop: '1234' }: the value became a string
+// result2 is { prop: 1234 }: the default
 ```
 
-## How does it handle circular references?[⬆](#table-of-contents)
+## Circular references
 
-Circular references are ignored.
-For example, if you are transforming class `User` that contains property `photos` with type of `Photo`,
-and `Photo` contains link `user` to its parent `User`, then `user` will be ignored during transformation.
-Circular references are not ignored only during `instanceToInstance` operation.
+By default the library does not look for circular references: an object that refers to itself, directly or through
+other objects, makes the transformation fail with a `RangeError`.
 
-## Example with Angular2[⬆](#table-of-contents)
+With the `enableCircularCheck` option, a property that refers to an object being transformed is left out.
+`instanceToInstance` keeps it instead, pointing to the original object. The check has a cost, so turn it on only for
+data that can have cycles.
 
-Lets say you want to download users and want them automatically to be mapped to the instances of `User` class.
+## The metadata storage
+
+The decorators keep their metadata in `defaultMetadataStorage`, which libraries such as class-validator-jsonschema
+read:
 
 ```typescript
-import { plainToInstance } from 'class-transformer';
+import { defaultMetadataStorage } from 'class-transformer';
+import { validationMetadatasToSchemas } from 'class-validator-jsonschema';
 
-this.http
-  .get('users.json')
-  .map(res => res.json())
-  .map(res => plainToInstance(User, res as Object[]))
-  .subscribe(users => {
-    // now "users" is type of User[] and each user has getName() and isAdult() methods available
-    console.log(users);
-  });
+const schemas = validationMetadatasToSchemas({ classTransformerMetadataStorage: defaultMetadataStorage });
 ```
 
-You can also inject a class `ClassTransformer` as a service in `providers`, and use its methods.
+## Options
 
-Example how to use with angular 2 in [plunker](http://plnkr.co/edit/Mja1ZYAjVySWASMHVB9R).
-Source code is [here](https://github.com/pleerock/class-transformer-demo).
+The transformation functions take these options:
 
-## Samples[⬆](#table-of-contents)
+| Option                     | Default       | Description                                                                                             |
+| -------------------------- | ------------- | ------------------------------------------------------------------------------------------------------- |
+| `strategy`                 | `'exposeAll'` | `'excludeAll'` transforms only the properties with `@Expose`.                                           |
+| `excludeExtraneousValues`  | `false`       | Keeps only the properties with `@Expose`, in both directions.                                           |
+| `groups`                   | none          | The groups of the transformation, matched against the `groups` of the decorators.                       |
+| `version`                  | none          | The version of the transformation, matched against the `since` and `until` of the decorators.           |
+| `excludePrefixes`          | none          | Leaves out the properties whose name starts with one of these prefixes.                                 |
+| `ignoreDecorators`         | `false`       | Ignores `@Expose` and `@Exclude`.                                                                       |
+| `targetMaps`               | none          | Gives the class of nested properties without `@Type`, for classes you cannot decorate.                  |
+| `enableCircularCheck`      | `false`       | Leaves out the properties that refer to an object being transformed.                                    |
+| `enableImplicitConversion` | `false`       | Converts values to the declared types; see [Implicit type conversion](#implicit-type-conversion).       |
+| `exposeDefaultValues`      | `false`       | When transforming to a class, keeps the initializer of a property instead of setting it to `undefined`. |
+| `exposeUnsetFields`        | `true`        | Keeps the properties whose value is `undefined` in the result.                                          |
 
-Take a look on samples in [./sample](https://github.com/pleerock/class-transformer/tree/master/sample) for more examples of
-usages.
+## Development
 
-## Release notes[⬆](#table-of-contents)
+Development needs Node.js `^22.22.1 || >=24`, because lint-staged 17 needs Node.js 22.22.1 or later and ESLint 10 does
+not support Node.js 23. The range is declared in `devEngines`, so npm 11 stops `npm ci` and `npm run` on another
+version; `.nvmrc` names the version used day to day.
 
-See information about breaking changes and release notes [here](https://github.com/typestack/class-transformer/blob/master/CHANGELOG.md).
+TypeScript is pinned to `~6.0.3`, because typescript-eslint 8 supports TypeScript below 6.1 and ts-jest 29 below 7.
+
+```bash
+npm ci
+npm run verify
+```
+
+`npm run verify` runs every check of the CI: Prettier, ESLint, the type checks, the tests with their coverage floors,
+the build, and the package checks of publint and Are the Types Wrong. The tests in `test/functional` run twice, with
+standard decorators and with `experimentalDecorators`; `test/standard-decorators` and `test/experimental-decorators`
+hold the tests of one implementation only.
+
+## Release notes
+
+See the [changelog](CHANGELOG.md).

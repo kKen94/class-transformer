@@ -1,9 +1,9 @@
-import { ClassTransformOptions } from '../interfaces/class-transformer-options.interface';
+import type { ClassTransformOptions } from '../interfaces/index.js';
 
 /**
- * These are the default options used by any transformation operation.
+ * The options every transformation starts from.
  */
-export const defaultOptions: Partial<ClassTransformOptions> = {
+export const defaultOptions: ClassTransformOptions = {
   enableCircularCheck: false,
   enableImplicitConversion: false,
   excludeExtraneousValues: false,

@@ -1,254 +1,233 @@
-import { TypeMetadata, ExposeMetadata, ExcludeMetadata, TransformMetadata } from './interfaces';
-import { TransformationType } from './enums';
+import { TransformationType } from './constants/transformation-type.constant.js';
+import type { AnyClass, ExcludeMetadata, ExposeMetadata, TransformMetadata, TypeMetadata } from './interfaces/index.js';
+import { getOwnStandardEntries, type StandardEntry } from './standard-metadata.js';
+
+type ByClass<T> = Map<AnyClass, Map<string | undefined, T>>;
 
 /**
- * Storage all library metadata.
+ * Tells whether the metadata of `@Expose`, `@Exclude` or `@Transform` applies to a transformation: their
+ * `toClassOnly` and `toPlainOnly` options limit them to one direction.
+ */
+function appliesTo(
+  options: { toClassOnly?: boolean; toPlainOnly?: boolean },
+  transformationType: TransformationType
+): boolean {
+  const { toClassOnly, toPlainOnly } = options;
+  if (toClassOnly === true && toPlainOnly === true) return true;
+  if (toClassOnly === true) return transformationType !== TransformationType.CLASS_TO_PLAIN;
+  if (toPlainOnly === true) return transformationType === TransformationType.CLASS_TO_PLAIN;
+  return true;
+}
+
+function getOrCreate<K, V>(map: Map<K, V>, key: K, create: () => NoInfer<V>): V {
+  let value = map.get(key);
+  if (value === undefined) {
+    value = create();
+    map.set(key, value);
+  }
+  return value;
+}
+
+/**
+ * Keeps the metadata of the decorated classes. Decorators applied with `experimentalDecorators` add it directly;
+ * standard decorators leave it on the class, and the storage reads it the first time it looks the class up.
  */
 export class MetadataStorage {
-  // -------------------------------------------------------------------------
-  // Properties
-  // -------------------------------------------------------------------------
-
-  private _typeMetadatas = new Map<Function, Map<string, TypeMetadata>>();
-  private _transformMetadatas = new Map<Function, Map<string, TransformMetadata[]>>();
-  private _exposeMetadatas = new Map<Function, Map<string, ExposeMetadata>>();
-  private _excludeMetadatas = new Map<Function, Map<string, ExcludeMetadata>>();
-  private _ancestorsMap = new Map<Function, Function[]>();
-
-  // -------------------------------------------------------------------------
-  // Adder Methods
-  // -------------------------------------------------------------------------
+  readonly #typeMetadatas: ByClass<TypeMetadata> = new Map();
+  readonly #transformMetadatas: ByClass<TransformMetadata[]> = new Map();
+  readonly #exposeMetadatas: ByClass<ExposeMetadata> = new Map();
+  readonly #excludeMetadatas: ByClass<ExcludeMetadata> = new Map();
+  readonly #ancestors = new Map<AnyClass, AnyClass[]>();
+  /** The classes whose standard decorator metadata has been read. */
+  #imported = new WeakSet<AnyClass>();
+  /** The classes whose standard decorator metadata, and the one of all their ancestors, has been read. */
+  #importedWithAncestors = new WeakSet<AnyClass>();
 
   addTypeMetadata(metadata: TypeMetadata): void {
-    if (!this._typeMetadatas.has(metadata.target)) {
-      this._typeMetadatas.set(metadata.target, new Map<string, TypeMetadata>());
-    }
-    this._typeMetadatas.get(metadata.target).set(metadata.propertyName, metadata);
+    getOrCreate(this.#typeMetadatas, metadata.target, () => new Map()).set(metadata.propertyName, metadata);
   }
 
   addTransformMetadata(metadata: TransformMetadata): void {
-    if (!this._transformMetadatas.has(metadata.target)) {
-      this._transformMetadatas.set(metadata.target, new Map<string, TransformMetadata[]>());
-    }
-    if (!this._transformMetadatas.get(metadata.target).has(metadata.propertyName)) {
-      this._transformMetadatas.get(metadata.target).set(metadata.propertyName, []);
-    }
-    this._transformMetadatas.get(metadata.target).get(metadata.propertyName).push(metadata);
+    const byProperty = getOrCreate(this.#transformMetadatas, metadata.target, () => new Map());
+    getOrCreate(byProperty, metadata.propertyName, () => []).push(metadata);
   }
 
   addExposeMetadata(metadata: ExposeMetadata): void {
-    if (!this._exposeMetadatas.has(metadata.target)) {
-      this._exposeMetadatas.set(metadata.target, new Map<string, ExposeMetadata>());
-    }
-    this._exposeMetadatas.get(metadata.target).set(metadata.propertyName, metadata);
+    getOrCreate(this.#exposeMetadatas, metadata.target, () => new Map()).set(metadata.propertyName, metadata);
   }
 
   addExcludeMetadata(metadata: ExcludeMetadata): void {
-    if (!this._excludeMetadatas.has(metadata.target)) {
-      this._excludeMetadatas.set(metadata.target, new Map<string, ExcludeMetadata>());
-    }
-    this._excludeMetadatas.get(metadata.target).set(metadata.propertyName, metadata);
+    getOrCreate(this.#excludeMetadatas, metadata.target, () => new Map()).set(metadata.propertyName, metadata);
   }
 
-  // -------------------------------------------------------------------------
-  // Public Methods
-  // -------------------------------------------------------------------------
-
+  /**
+   * The `@Transform` metadata of a property that applies to the transformation, in the order to apply it: the one
+   * of the ancestors first, and the decorators of a class from top to bottom.
+   */
   findTransformMetadatas(
-    target: Function,
+    target: AnyClass,
     propertyName: string,
     transformationType: TransformationType
   ): TransformMetadata[] {
-    return this.findMetadatas(this._transformMetadatas, target, propertyName).filter(metadata => {
-      if (!metadata.options) return true;
-      if (metadata.options.toClassOnly === true && metadata.options.toPlainOnly === true) return true;
-
-      if (metadata.options.toClassOnly === true) {
-        return (
-          transformationType === TransformationType.CLASS_TO_CLASS ||
-          transformationType === TransformationType.PLAIN_TO_CLASS
-        );
-      }
-      if (metadata.options.toPlainOnly === true) {
-        return transformationType === TransformationType.CLASS_TO_PLAIN;
-      }
-
-      return true;
-    });
+    this.#import(target);
+    const fromAncestors = this.#getAncestors(target).flatMap(
+      ancestor => this.#transformMetadatas.get(ancestor)?.get(propertyName) ?? []
+    );
+    const fromTarget = this.#transformMetadatas.get(target)?.get(propertyName) ?? [];
+    // Decorators run from bottom to top: reversing their metadata applies them from top to bottom.
+    return [...fromAncestors.reverse(), ...[...fromTarget].reverse()].filter(metadata =>
+      appliesTo(metadata.options, transformationType)
+    );
   }
 
-  findExcludeMetadata(target: Function, propertyName: string): ExcludeMetadata {
-    return this.findMetadata(this._excludeMetadatas, target, propertyName);
+  findExcludeMetadata(target: AnyClass, propertyName: string): ExcludeMetadata | undefined {
+    return this.#find(this.#excludeMetadatas, target, propertyName);
   }
 
-  findExposeMetadata(target: Function, propertyName: string): ExposeMetadata {
-    return this.findMetadata(this._exposeMetadatas, target, propertyName);
+  findExposeMetadata(target: AnyClass, propertyName: string): ExposeMetadata | undefined {
+    return this.#find(this.#exposeMetadatas, target, propertyName);
   }
 
-  findExposeMetadataByCustomName(target: Function, name: string): ExposeMetadata {
-    return this.getExposedMetadatas(target).find(metadata => {
-      return metadata.options && metadata.options.name === name;
-    });
+  findExposeMetadataByCustomName(target: AnyClass, name: string): PropertyMetadata<ExposeMetadata> | undefined {
+    return this.getExposedMetadatas(target).find(metadata => metadata.options.name === name);
   }
 
-  findTypeMetadata(target: Function, propertyName: string): TypeMetadata {
-    return this.findMetadata(this._typeMetadatas, target, propertyName);
+  findTypeMetadata(target: AnyClass, propertyName: string): TypeMetadata | undefined {
+    return this.#find(this.#typeMetadatas, target, propertyName);
   }
 
-  getStrategy(target: Function): 'excludeAll' | 'exposeAll' | 'none' {
-    const excludeMap = this._excludeMetadatas.get(target);
-    const exclude = excludeMap && excludeMap.get(undefined);
-    const exposeMap = this._exposeMetadatas.get(target);
-    const expose = exposeMap && exposeMap.get(undefined);
+  /**
+   * The strategy that `@Expose` or `@Exclude` on the class itself sets; 'none' without them, or with both.
+   */
+  getStrategy(target: AnyClass): 'excludeAll' | 'exposeAll' | 'none' {
+    this.#import(target);
+    const exclude = this.#excludeMetadatas.get(target)?.get(undefined);
+    const expose = this.#exposeMetadatas.get(target)?.get(undefined);
     if ((exclude && expose) || (!exclude && !expose)) return 'none';
     return exclude ? 'excludeAll' : 'exposeAll';
   }
 
-  getExposedMetadatas(target: Function): ExposeMetadata[] {
-    return this.getMetadata(this._exposeMetadatas, target);
+  getExposedMetadatas(target: AnyClass): PropertyMetadata<ExposeMetadata>[] {
+    return this.#getAll(this.#exposeMetadatas, target);
   }
 
-  getExcludedMetadatas(target: Function): ExcludeMetadata[] {
-    return this.getMetadata(this._excludeMetadatas, target);
+  getExcludedMetadatas(target: AnyClass): PropertyMetadata<ExcludeMetadata>[] {
+    return this.#getAll(this.#excludeMetadatas, target);
   }
 
-  getExposedProperties(target: Function, transformationType: TransformationType): string[] {
+  getExposedProperties(target: AnyClass, transformationType: TransformationType): string[] {
     return this.getExposedMetadatas(target)
-      .filter(metadata => {
-        if (!metadata.options) return true;
-        if (metadata.options.toClassOnly === true && metadata.options.toPlainOnly === true) return true;
-
-        if (metadata.options.toClassOnly === true) {
-          return (
-            transformationType === TransformationType.CLASS_TO_CLASS ||
-            transformationType === TransformationType.PLAIN_TO_CLASS
-          );
-        }
-        if (metadata.options.toPlainOnly === true) {
-          return transformationType === TransformationType.CLASS_TO_PLAIN;
-        }
-
-        return true;
-      })
+      .filter(metadata => appliesTo(metadata.options, transformationType))
       .map(metadata => metadata.propertyName);
   }
 
-  getExcludedProperties(target: Function, transformationType: TransformationType): string[] {
+  getExcludedProperties(target: AnyClass, transformationType: TransformationType): string[] {
     return this.getExcludedMetadatas(target)
-      .filter(metadata => {
-        if (!metadata.options) return true;
-        if (metadata.options.toClassOnly === true && metadata.options.toPlainOnly === true) return true;
-
-        if (metadata.options.toClassOnly === true) {
-          return (
-            transformationType === TransformationType.CLASS_TO_CLASS ||
-            transformationType === TransformationType.PLAIN_TO_CLASS
-          );
-        }
-        if (metadata.options.toPlainOnly === true) {
-          return transformationType === TransformationType.CLASS_TO_PLAIN;
-        }
-
-        return true;
-      })
+      .filter(metadata => appliesTo(metadata.options, transformationType))
       .map(metadata => metadata.propertyName);
   }
 
+  /**
+   * Forgets all metadata. Standard decorators keep theirs on the class, so the storage reads it again when the class
+   * is next looked up.
+   */
   clear(): void {
-    this._typeMetadatas.clear();
-    this._exposeMetadatas.clear();
-    this._excludeMetadatas.clear();
-    this._ancestorsMap.clear();
+    this.#typeMetadatas.clear();
+    this.#transformMetadatas.clear();
+    this.#exposeMetadatas.clear();
+    this.#excludeMetadatas.clear();
+    this.#ancestors.clear();
+    this.#imported = new WeakSet();
+    this.#importedWithAncestors = new WeakSet();
   }
 
-  // -------------------------------------------------------------------------
-  // Private Methods
-  // -------------------------------------------------------------------------
-
-  private getMetadata<T extends { target: Function; propertyName: string }>(
-    metadatas: Map<Function, Map<string, T>>,
-    target: Function
-  ): T[] {
-    const metadataFromTargetMap = metadatas.get(target);
-    let metadataFromTarget: T[];
-    if (metadataFromTargetMap) {
-      metadataFromTarget = Array.from(metadataFromTargetMap.values()).filter(meta => meta.propertyName !== undefined);
-    }
-    const metadataFromAncestors: T[] = [];
-    for (const ancestor of this.getAncestors(target)) {
-      const ancestorMetadataMap = metadatas.get(ancestor);
-      if (ancestorMetadataMap) {
-        const metadataFromAncestor = Array.from(ancestorMetadataMap.values()).filter(
-          meta => meta.propertyName !== undefined
-        );
-        metadataFromAncestors.push(...metadataFromAncestor);
-      }
-    }
-    return metadataFromAncestors.concat(metadataFromTarget || []);
+  /**
+   * The metadata of the properties of a class and of its ancestors, the ones of the ancestors first.
+   */
+  #getAll<T extends { propertyName: string | undefined }>(
+    metadatas: ByClass<T>,
+    target: AnyClass
+  ): PropertyMetadata<T>[] {
+    this.#import(target);
+    return [...this.#getAncestors(target), target].flatMap(cls =>
+      [...(metadatas.get(cls)?.values() ?? [])].filter(
+        (metadata): metadata is PropertyMetadata<T> => metadata.propertyName !== undefined
+      )
+    );
   }
 
-  private findMetadata<T extends { target: Function; propertyName: string }>(
-    metadatas: Map<Function, Map<string, T>>,
-    target: Function,
-    propertyName: string
-  ): T {
-    const metadataFromTargetMap = metadatas.get(target);
-    if (metadataFromTargetMap) {
-      const metadataFromTarget = metadataFromTargetMap.get(propertyName);
-      if (metadataFromTarget) {
-        return metadataFromTarget;
-      }
-    }
-    for (const ancestor of this.getAncestors(target)) {
-      const ancestorMetadataMap = metadatas.get(ancestor);
-      if (ancestorMetadataMap) {
-        const ancestorResult = ancestorMetadataMap.get(propertyName);
-        if (ancestorResult) {
-          return ancestorResult;
-        }
-      }
+  /**
+   * The metadata of a property, from the class or else from its nearest ancestor that has it.
+   */
+  #find<T>(metadatas: ByClass<T>, target: AnyClass, propertyName: string): T | undefined {
+    this.#import(target);
+    for (const cls of [target, ...this.#getAncestors(target)]) {
+      const metadata = metadatas.get(cls)?.get(propertyName);
+      if (metadata) return metadata;
     }
     return undefined;
   }
 
-  private findMetadatas<T extends { target: Function; propertyName: string }>(
-    metadatas: Map<Function, Map<string, T[]>>,
-    target: Function,
-    propertyName: string
-  ): T[] {
-    const metadataFromTargetMap = metadatas.get(target);
-    let metadataFromTarget: T[];
-    if (metadataFromTargetMap) {
-      metadataFromTarget = metadataFromTargetMap.get(propertyName);
-    }
-    const metadataFromAncestorsTarget: T[] = [];
-    for (const ancestor of this.getAncestors(target)) {
-      const ancestorMetadataMap = metadatas.get(ancestor);
-      if (ancestorMetadataMap) {
-        if (ancestorMetadataMap.has(propertyName)) {
-          metadataFromAncestorsTarget.push(...ancestorMetadataMap.get(propertyName));
-        }
+  /**
+   * The ancestors of a class, the nearest first.
+   */
+  #getAncestors(target: AnyClass): AnyClass[] {
+    // Other libraries may pass anything; class-validator-jsonschema, for example, passes schema names.
+    if (typeof target !== 'function') return [];
+    let ancestors = this.#ancestors.get(target);
+    if (!ancestors) {
+      ancestors = [];
+      for (
+        let base: unknown = Object.getPrototypeOf(target);
+        typeof base === 'function' && base.prototype !== undefined;
+        base = Object.getPrototypeOf(base)
+      ) {
+        ancestors.push(base as AnyClass);
       }
+      this.#ancestors.set(target, ancestors);
     }
-    return metadataFromAncestorsTarget
-      .slice()
-      .reverse()
-      .concat((metadataFromTarget || []).slice().reverse());
+    return ancestors;
   }
 
-  private getAncestors(target: Function): Function[] {
-    if (!target) return [];
-    if (!this._ancestorsMap.has(target)) {
-      const ancestors: Function[] = [];
-      for (
-        let baseClass = Object.getPrototypeOf(target.prototype.constructor);
-        typeof baseClass.prototype !== 'undefined';
-        baseClass = Object.getPrototypeOf(baseClass.prototype.constructor)
-      ) {
-        ancestors.push(baseClass);
+  /**
+   * Adds the metadata that standard decorators left on a class and on its ancestors.
+   */
+  #import(target: AnyClass): void {
+    if (typeof target !== 'function' || this.#importedWithAncestors.has(target)) return;
+    let complete = true;
+    for (const cls of [target, ...this.#getAncestors(target)]) {
+      if (this.#imported.has(cls)) continue;
+      const entries = getOwnStandardEntries(cls);
+      if (entries === undefined) {
+        // Without metadata of its own, the class may still be in the middle of its definition: look again next time.
+        complete = false;
+        continue;
       }
-      this._ancestorsMap.set(target, ancestors);
+      this.#imported.add(cls);
+      for (const entry of entries) this.#addEntry(cls, entry);
     }
-    return this._ancestorsMap.get(target);
+    if (complete) this.#importedWithAncestors.add(target);
+  }
+
+  #addEntry(target: AnyClass, entry: StandardEntry): void {
+    switch (entry.kind) {
+      case 'type':
+        this.addTypeMetadata({ ...entry.metadata, target });
+        break;
+      case 'transform':
+        this.addTransformMetadata({ ...entry.metadata, target });
+        break;
+      case 'expose':
+        this.addExposeMetadata({ ...entry.metadata, target });
+        break;
+      case 'exclude':
+        this.addExcludeMetadata({ ...entry.metadata, target });
+        break;
+    }
   }
 }
+
+/**
+ * Metadata of a property, as opposed to the one of `@Expose` or `@Exclude` on a class.
+ */
+export type PropertyMetadata<T extends { propertyName: string | undefined }> = T & { propertyName: string };

@@ -1,15 +1,17 @@
+import type { AnyClass } from './class-constructor.type.js';
+
 /**
- * Allows to specify a map of Types in the object without using @Type decorator.
- * This is useful when you have external classes.
+ * Gives the classes of the properties of a class without the `@Type` decorator,
+ * for example for classes you cannot decorate.
  */
 export interface TargetMap {
   /**
-   * Target which Types are being specified.
+   * The class whose properties are described.
    */
-  target: Function;
+  target: AnyClass;
 
   /**
-   * List of properties and their Types.
+   * The class of each property, by property name.
    */
-  properties: { [key: string]: Function };
+  properties: Record<string, AnyClass>;
 }

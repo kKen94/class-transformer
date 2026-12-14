@@ -1,24 +1,28 @@
-import { TransformOptions } from '..';
-import { TransformFnParams } from './transform-fn-params.interface';
+import type { AnyClass } from '../class-constructor.type.js';
+import type { TransformOptions } from '../decorator-options/transform-options.interface.js';
+import type { TransformFnParams } from './transform-fn-params.interface.js';
 
 /**
- * This object represents metadata assigned to a property via the @Transform decorator.
+ * The metadata that the `@Transform` decorator stores for a property.
  */
 export interface TransformMetadata {
-  target: Function;
+  /**
+   * The class that declares the property.
+   */
+  target: AnyClass;
 
   /**
-   * The property name this metadata belongs to on the target (property only).
+   * The name of the property.
    */
   propertyName: string;
 
   /**
-   * The custom transformation function provided by the user in the @Transform decorator.
+   * The function given to the decorator, which returns the new value.
    */
-  transformFn: (params: TransformFnParams) => any;
+  transformFn: (params: TransformFnParams) => unknown;
 
   /**
-   * Options passed to the @Transform operator for this property.
+   * The options given to the decorator.
    */
   options: TransformOptions;
 }

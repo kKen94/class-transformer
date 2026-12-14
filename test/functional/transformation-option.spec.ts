@@ -4,7 +4,7 @@ import { defaultMetadataStorage } from '../../src/storage';
 import { Exclude, Expose } from '../../src/decorators';
 
 describe('filtering by transformation option', () => {
-  it('@Exclude with toPlainOnly set to true then it should be excluded only during instanceToPlain and classToPlainFromExist operations', () => {
+  it('@Exclude with toPlainOnly set to true then it should be excluded only during instanceToPlain operations', () => {
     defaultMetadataStorage.clear();
 
     class User {
@@ -42,7 +42,7 @@ describe('filtering by transformation option', () => {
     });
   });
 
-  it('@Exclude with toClassOnly set to true then it should be excluded only during plainToInstance and plainToClassFromExist operations', () => {
+  it('@Exclude with toClassOnly set to true then it should be excluded only during plainToInstance operations', () => {
     defaultMetadataStorage.clear();
 
     class User {
@@ -80,7 +80,7 @@ describe('filtering by transformation option', () => {
     });
   });
 
-  it('@Expose with toClassOnly set to true then it should be excluded only during instanceToPlain and classToPlainFromExist operations', () => {
+  it('@Expose with toClassOnly set to true then it should be excluded only during instanceToPlain operations', () => {
     defaultMetadataStorage.clear();
 
     @Exclude()
@@ -121,7 +121,7 @@ describe('filtering by transformation option', () => {
     });
   });
 
-  it('@Expose with toPlainOnly set to true then it should be excluded only during instanceToPlain and classToPlainFromExist operations', () => {
+  it('@Expose with toPlainOnly set to true then it should be excluded only during instanceToPlain operations', () => {
     defaultMetadataStorage.clear();
 
     @Exclude()

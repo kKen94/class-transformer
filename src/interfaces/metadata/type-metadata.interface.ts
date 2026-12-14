@@ -1,29 +1,34 @@
-import { TypeHelpOptions, TypeOptions } from '..';
+import type { AnyClass } from '../class-constructor.type.js';
+import type { TypeOptions } from '../decorator-options/type-options.interface.js';
+import type { TypeFunction } from '../type-help-options.interface.js';
 
 /**
- * This object represents metadata assigned to a property via the @Type decorator.
+ * The metadata that the `@Type` decorator stores for a property.
  */
 export interface TypeMetadata {
-  target: Function;
+  /**
+   * The class that declares the property.
+   */
+  target: AnyClass;
 
   /**
-   * The property name this metadata belongs to on the target (property only).
+   * The name of the property.
    */
   propertyName: string;
 
   /**
-   * The type guessed from assigned Reflect metadata ('design:type')
+   * The class that holds the values of the property: the `collection` option, or else the type that TypeScript
+   * emits with `emitDecoratorMetadata`, read through reflect-metadata. Undefined when neither is available.
    */
-  reflectedType: any;
+  reflectedType: AnyClass | undefined;
 
   /**
-   * The custom function provided by the user in the @Type decorator which
-   * returns the target type for the transformation.
+   * Returns the class of the values of the property.
    */
-  typeFunction: (options?: TypeHelpOptions) => Function;
+  typeFunction: TypeFunction;
 
   /**
-   * Options passed to the @Type operator for this property.
+   * The options given to the decorator.
    */
   options: TypeOptions;
 }

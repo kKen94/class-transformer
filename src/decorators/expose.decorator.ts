@@ -1,25 +1,21 @@
-import { defaultMetadataStorage } from '../storage';
-import { ExposeOptions } from '../interfaces';
+import type { ClassOrMemberDecorator, ExposeOptions } from '../interfaces/index.js';
+import { addStandardEntry } from '../standard-metadata.js';
+import { defaultMetadataStorage } from '../storage.js';
+import { getLegacyTarget, getPropertyName, isDecoratorContext } from './decorator-helpers.js';
 
 /**
- * Marks the given class or property as included. By default the property is included in both
- * constructorToPlain and plainToConstructor transformations. It can be limited to only one direction
- * via using the `toPlainOnly` or `toClassOnly` option.
+ * Marks a class or a property as exposed. An exposed property is transformed even with the `excludeAll` strategy,
+ * and the options can rename it, or limit it to some groups, versions or one direction of the transformation.
  *
- * Can be applied to class definitions and properties.
+ * Can be applied to classes, properties, accessors, getters and methods.
  */
-export function Expose(options: ExposeOptions = {}): PropertyDecorator & ClassDecorator {
-  /**
-   * NOTE: The `propertyName` property must be marked as optional because
-   * this decorator used both as a class and a property decorator and the
-   * Typescript compiler will freak out if we make it mandatory as a class
-   * decorator only receives one parameter.
-   */
-  return function (object: any, propertyName?: string | Symbol): void {
-    defaultMetadataStorage.addExposeMetadata({
-      target: object instanceof Function ? object : object.constructor,
-      propertyName: propertyName as string,
-      options,
-    });
+export function Expose(options: ExposeOptions = {}): ClassOrMemberDecorator {
+  return (target: unknown, key?: unknown): void => {
+    if (isDecoratorContext(key)) {
+      const propertyName = key.kind === 'class' ? undefined : getPropertyName('Expose', key);
+      addStandardEntry('Expose', key, { kind: 'expose', metadata: { propertyName, options } });
+    } else {
+      defaultMetadataStorage.addExposeMetadata({ ...getLegacyTarget('Expose', target, key), options });
+    }
   };
 }

@@ -1,0 +1,38 @@
+import 'reflect-metadata';
+import { defaultMetadataStorage } from '../../src/storage';
+import { Exclude, Expose, plainToInstance, Transform, Type } from '../../src/index';
+
+describe('metadata storage with experimentalDecorators', () => {
+  it('forgets the metadata of every decorator on clear()', () => {
+    defaultMetadataStorage.clear();
+
+    class Photo {
+      url: string;
+    }
+
+    class User {
+      @Transform(({ value }) => (value as number) * 2)
+      score: number;
+
+      @Expose({ name: 'full_name' })
+      name: string;
+
+      @Exclude()
+      password: string;
+
+      @Type(() => Photo)
+      photo: Photo;
+    }
+
+    const plainUser = { score: 1, full_name: 'Umed', password: 'secret', photo: { url: 'me.jpg' } };
+    const user = plainToInstance(User, plainUser);
+    expect(user.score).toBe(2);
+    expect(user.name).toBe('Umed');
+    expect(user.password).toBeUndefined();
+    expect(user.photo).toBeInstanceOf(Photo);
+
+    defaultMetadataStorage.clear();
+    expect(plainToInstance(User, plainUser)).toEqual(plainUser);
+    expect(plainToInstance(User, plainUser).photo).not.toBeInstanceOf(Photo);
+  });
+});

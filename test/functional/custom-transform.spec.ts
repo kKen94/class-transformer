@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/camelcase */
 import 'reflect-metadata';
 import {
   instanceToInstance,
@@ -9,7 +8,7 @@ import {
 } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/storage';
 import { Expose, Transform, Type } from '../../src/decorators';
-import { TransformationType } from '../../src/enums';
+import { TransformationType } from '../../src/index';
 
 describe('custom transformation decorator', () => {
   it('@Expose decorator with "name" option should work with @Transform decorator', () => {
@@ -37,7 +36,7 @@ describe('custom transformation decorator', () => {
       name: string;
 
       @Transform(({ value }) => value.toString(), { toPlainOnly: true })
-      @Transform(({ value }) => 'custom-transformed', { toClassOnly: true })
+      @Transform(() => 'custom-transformed', { toClassOnly: true })
       date: Date;
     }
 
@@ -75,7 +74,7 @@ describe('custom transformation decorator', () => {
       name: string;
 
       @Type(() => Date)
-      @Transform(({ value }) => 'custom-transformed-version-check', { since: 1, until: 2 })
+      @Transform(() => 'custom-transformed-version-check', { since: 1, until: 2 })
       date: Date;
 
       @Type(() => Date)
@@ -217,9 +216,14 @@ describe('custom transformation decorator', () => {
         public age: number;
       }
       model = plainToInstance(Person, json);
-      expect(model instanceof Person);
-      expect(model.address instanceof Address);
-      model.hobbies.forEach((hobby: Hobby) => expect(hobby instanceof Hobby && hobby.type === 'sport'));
+      expect(model).toBeInstanceOf(Person);
+      expect(model.address).toBeInstanceOf(Address);
+      expect(model.address.telephone).toBe('5454-534-645');
+      expect(model.hobbies).toHaveLength(2);
+      for (const hobby of model.hobbies) {
+        expect(hobby).toBeInstanceOf(Hobby);
+        expect(hobby.type).toBe('sport');
+      }
     }).not.toThrow();
   });
 
@@ -271,6 +275,7 @@ describe('custom transformation decorator', () => {
       expect(model.hobby).toBeInstanceOf(Programming);
       expect(model.hobby).not.toHaveProperty('__type');
       expect(model.hobby).toHaveProperty('specialAbility', 'TESTING');
+      expect(model.hobby).toEqual(expectedHobby);
     }).not.toThrow();
   });
 
@@ -699,19 +704,6 @@ describe('custom transformation decorator', () => {
         public name: string;
       }
 
-      class Sports extends Hobby {
-        // Empty
-      }
-
-      class Relaxing extends Hobby {
-        // Empty
-      }
-
-      class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
-        specialAbility: string;
-      }
-
       class Person {
         public name: string;
 
@@ -745,19 +737,6 @@ describe('custom transformation decorator', () => {
 
       abstract class Hobby {
         public name: string;
-      }
-
-      class Sports extends Hobby {
-        // Empty
-      }
-
-      class Relaxing extends Hobby {
-        // Empty
-      }
-
-      class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
-        specialAbility: string;
       }
 
       class Person {

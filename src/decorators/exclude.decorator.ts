@@ -1,25 +1,21 @@
-import { defaultMetadataStorage } from '../storage';
-import { ExcludeOptions } from '../interfaces';
+import type { ClassOrMemberDecorator, ExcludeOptions } from '../interfaces/index.js';
+import { addStandardEntry } from '../standard-metadata.js';
+import { defaultMetadataStorage } from '../storage.js';
+import { getLegacyTarget, getPropertyName, isDecoratorContext } from './decorator-helpers.js';
 
 /**
- * Marks the given class or property as excluded. By default the property is excluded in both
- * constructorToPlain and plainToConstructor transformations. It can be limited to only one direction
- * via using the `toPlainOnly` or `toClassOnly` option.
+ * Marks a class or a property as excluded. An excluded property is left out of the transformation; the options can
+ * limit this to one direction of the transformation.
  *
- * Can be applied to class definitions and properties.
+ * Can be applied to classes, properties, accessors, getters and methods.
  */
-export function Exclude(options: ExcludeOptions = {}): PropertyDecorator & ClassDecorator {
-  /**
-   * NOTE: The `propertyName` property must be marked as optional because
-   * this decorator used both as a class and a property decorator and the
-   * Typescript compiler will freak out if we make it mandatory as a class
-   * decorator only receives one parameter.
-   */
-  return function (object: any, propertyName?: string | Symbol): void {
-    defaultMetadataStorage.addExcludeMetadata({
-      target: object instanceof Function ? object : object.constructor,
-      propertyName: propertyName as string,
-      options,
-    });
+export function Exclude(options: ExcludeOptions = {}): ClassOrMemberDecorator {
+  return (target: unknown, key?: unknown): void => {
+    if (isDecoratorContext(key)) {
+      const propertyName = key.kind === 'class' ? undefined : getPropertyName('Exclude', key);
+      addStandardEntry('Exclude', key, { kind: 'exclude', metadata: { propertyName, options } });
+    } else {
+      defaultMetadataStorage.addExcludeMetadata({ ...getLegacyTarget('Exclude', target, key), options });
+    }
   };
 }

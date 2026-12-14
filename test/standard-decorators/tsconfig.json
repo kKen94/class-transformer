@@ -1,0 +1,18 @@
+{
+  // The tests run in Jest as CommonJS, with the standard decorators of TypeScript 5.2 and later.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": false,
+    "types": ["node", "jest"],
+    "strict": false,
+    "noUncheckedIndexedAccess": false,
+    "erasableSyntaxOnly": false,
+    "noImplicitReturns": false,
+    "declaration": false,
+    "noEmit": true,
+    "rootDir": "../.."
+  },
+  "include": ["../functional/**/*.ts", "./**/*.ts"]
+}

@@ -1,20 +1,22 @@
-import { ExposeOptions } from '..';
+import type { AnyClass } from '../class-constructor.type.js';
+import type { ExposeOptions } from '../decorator-options/expose-options.interface.js';
 
 /**
- * This object represents metadata assigned to a property via the @Expose decorator.
+ * The metadata that the `@Expose` decorator stores for a class or a property.
  */
 export interface ExposeMetadata {
-  target: Function;
+  /**
+   * The decorated class, or the class that declares the decorated property.
+   */
+  target: AnyClass;
 
   /**
-   * The property name this metadata belongs to on the target (class or property).
-   *
-   * Note: If the decorator is applied to a class the propertyName will be undefined.
+   * The name of the decorated property; undefined when the decorator is applied to the class.
    */
   propertyName: string | undefined;
 
   /**
-   * Options passed to the @Expose operator for this property.
+   * The options given to the decorator.
    */
   options: ExposeOptions;
 }

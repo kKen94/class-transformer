@@ -1,13 +1,13 @@
-import { MetadataStorage } from './MetadataStorage';
-import { getGlobal } from './utils';
-
-const globalScope = getGlobal();
+import { MetadataStorage } from './MetadataStorage.js';
 
 /**
- * Default metadata storage is used as singleton and can be used to storage all metadatas.
+ * The global object holds the storage, so that every copy of this major version loaded in one process, such as its
+ * ESM and its CommonJS build, shares the metadata of the decorators.
  */
-if (!globalScope.classTransformerMetadataStorage) {
-  globalScope.classTransformerMetadataStorage = new MetadataStorage();
-}
+const STORAGE_KEY = Symbol.for('class-transformer.metadata-storage.v1');
+const globalScope = globalThis as unknown as Record<symbol, MetadataStorage | undefined>;
 
-export const defaultMetadataStorage = globalScope.classTransformerMetadataStorage;
+/**
+ * The storage the decorators keep their metadata in.
+ */
+export const defaultMetadataStorage: MetadataStorage = (globalScope[STORAGE_KEY] ??= new MetadataStorage());
