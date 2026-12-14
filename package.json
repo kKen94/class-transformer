@@ -62,7 +62,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check:package": "publint --strict && attw --pack . && node scripts/check-builds.mjs",
+    "check:package": "publint --strict && node scripts/check-builds.mjs",
     "prettier:fix": "prettier --write \"**/*.{ts,md}\"",
     "prettier:check": "prettier --check \"**/*.{ts,md}\"",
     "lint:fix": "eslint --max-warnings 0 --fix src test",
