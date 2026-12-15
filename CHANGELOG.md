@@ -12,8 +12,8 @@ See [Migrating from 0.5](#migrating-from-05) below.
 
 - Node.js 22 or later is required, and TypeScript 5.2 or later for the type declarations. The code targets ES2022.
 - The package declares its entry points in `exports`: an ESM build for `import` and a CommonJS build for `require`.
-  Deep imports such as `class-transformer/cjs/storage` no longer resolve: import from the package root. The only
-  deep path kept is `class-transformer/types/MetadataStorage`, which the types of class-validator-jsonschema import.
+  Deep imports such as `class-transformer/cjs/storage` and `class-transformer/types/MetadataStorage` no longer
+  resolve: import from the package root.
   The UMD bundle and the ES5 build are gone.
 - The functions deprecated in 0.5 are removed: `classToPlain`, `plainToClass`, `classToPlainFromExist`,
   `plainToClassFromExist`, `classToClassFromExist`, `serialize`, `deserialize` and `deserializeArray`. The

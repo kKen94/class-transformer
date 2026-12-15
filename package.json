@@ -19,24 +19,7 @@
         "default": "./dist/cjs/index.js"
       }
     },
-    "./types/MetadataStorage": {
-      "import": {
-        "types": "./dist/esm/MetadataStorage.d.ts",
-        "default": "./dist/esm/MetadataStorage.js"
-      },
-      "require": {
-        "types": "./dist/cjs/MetadataStorage.d.ts",
-        "default": "./dist/cjs/MetadataStorage.js"
-      }
-    },
     "./package.json": "./package.json"
-  },
-  "typesVersions": {
-    "*": {
-      "types/MetadataStorage": [
-        "./dist/cjs/MetadataStorage.d.ts"
-      ]
-    }
   },
   "files": [
     "dist"
