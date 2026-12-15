@@ -1,4 +1,4 @@
-import { MetadataStorage } from './MetadataStorage.js';
+import { MetadataStorage } from './metadata-storage.js';
 
 /**
  * The global object holds the storage, so that every copy of this major version loaded in one process, such as its

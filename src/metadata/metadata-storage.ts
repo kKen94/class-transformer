@@ -1,5 +1,11 @@
-import { TransformationType } from './constants/transformation-type.constant.js';
-import type { AnyClass, ExcludeMetadata, ExposeMetadata, TransformMetadata, TypeMetadata } from './interfaces/index.js';
+import { TransformationType } from '../constants/transformation-type.constant.js';
+import type {
+  AnyClass,
+  ExcludeMetadata,
+  ExposeMetadata,
+  TransformMetadata,
+  TypeMetadata,
+} from '../interfaces/index.js';
 import { getOwnStandardEntries, type StandardEntry } from './standard-metadata.js';
 
 type ByClass<T> = Map<AnyClass, Map<string | undefined, T>>;

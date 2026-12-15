@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { instanceToInstance, instanceToPlain, plainToInstance } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Exclude, Expose, Type } from '../../src/decorators';
 
 describe('specifying target maps', () => {

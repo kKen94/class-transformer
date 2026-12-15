@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { plainToInstance, Transform, Type } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 
 describe('inheritence', () => {
   it('decorators should work inside a base class', () => {

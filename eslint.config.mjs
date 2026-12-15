@@ -21,7 +21,11 @@ export default defineConfig(
   {
     // The public types keep any where users read values of their own shapes, such as the value given to @Transform,
     // and the public functions keep the type parameters of 0.5, so that calls passing them explicitly still compile.
-    files: ['src/interfaces/**/*.ts', 'src/transform-functions.ts', 'src/ClassTransformer.ts'],
+    files: [
+      'src/interfaces/**/*.ts',
+      'src/transformation/transform-functions.ts',
+      'src/transformation/class-transformer.ts',
+    ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unnecessary-type-parameters': 'off',
@@ -29,7 +33,7 @@ export default defineConfig(
   },
   {
     // The executor reads and writes values of any shape: these rules would have it check them field by field.
-    files: ['src/TransformOperationExecutor.ts'],
+    files: ['src/transformation/transform-operation-executor.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unsafe-argument': 'off',

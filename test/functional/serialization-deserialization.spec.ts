@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { instanceToPlain, plainToInstance } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Exclude } from '../../src/decorators';
 
 describe('serialization and deserialization objects', () => {

@@ -1,7 +1,7 @@
 import type { MemberDecorator, TransformFnParams, TransformOptions } from '../interfaces/index.js';
-import { addStandardEntry } from '../standard-metadata.js';
-import { defaultMetadataStorage } from '../storage.js';
-import { getLegacyMember, getPropertyName, isDecoratorContext } from './decorator-helpers.js';
+import { addStandardEntry } from '../metadata/standard-metadata.js';
+import { defaultMetadataStorage } from '../metadata/default-metadata-storage.js';
+import { getLegacyMember, getPropertyName, isDecoratorContext } from '../utils/decorator.util.js';
 
 /**
  * Transforms the value of a property with the given function, which returns the new value.

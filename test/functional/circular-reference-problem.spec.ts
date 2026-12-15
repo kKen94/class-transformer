@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { instanceToInstance, instanceToPlain } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 
 describe('circular reference problem', () => {
   it('should skip circular reference objects in instanceToPlain operation', () => {

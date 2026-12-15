@@ -6,7 +6,7 @@ import {
   plainToInstance,
   TransformFnParams,
 } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Expose, Transform, Type } from '../../src/decorators';
 import { TransformationType } from '../../src/index';
 

@@ -1,6 +1,6 @@
 import type { ClassConstructor, ClassTransformOptions, MethodOrGetterDecorator } from '../interfaces/index.js';
-import { plainToInstance } from '../transform-functions.js';
-import { decorateResult } from './decorator-helpers.js';
+import { plainToInstance } from '../transformation/transform-functions.js';
+import { decorateResult } from '../utils/decorator.util.js';
 
 /**
  * Transforms what a method or a getter returns from plain objects to instances of the given class. If it returns a

@@ -1,8 +1,8 @@
 import type { MemberDecorator, TypeFunction, TypeOptions } from '../interfaces/index.js';
-import { addStandardEntry } from '../standard-metadata.js';
-import { defaultMetadataStorage } from '../storage.js';
+import { addStandardEntry } from '../metadata/standard-metadata.js';
+import { defaultMetadataStorage } from '../metadata/default-metadata-storage.js';
 import { getDesignType } from '../utils/index.js';
-import { getLegacyMember, getPropertyName, isDecoratorContext } from './decorator-helpers.js';
+import { getLegacyMember, getPropertyName, isDecoratorContext } from '../utils/decorator.util.js';
 
 /**
  * Gives the class of the values of a property: the type function returns it, and a discriminator in the options can

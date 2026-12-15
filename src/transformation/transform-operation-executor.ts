@@ -1,13 +1,13 @@
-import { TransformationType } from './constants/transformation-type.constant.js';
+import { TransformationType } from '../constants/transformation-type.constant.js';
 import type {
   AnyClass,
   ClassTransformOptions,
   DiscriminatorDescriptor,
   TypeHelpOptions,
   TypeMetadata,
-} from './interfaces/index.js';
-import { defaultMetadataStorage } from './storage.js';
-import { getDesignType, isPromise } from './utils/index.js';
+} from '../interfaces/index.js';
+import { defaultMetadataStorage } from '../metadata/default-metadata-storage.js';
+import { getDesignType, isPromise } from '../utils/index.js';
 
 /**
  * The class to transform a value into, or the `@Type` metadata of an array whose elements have a discriminator.

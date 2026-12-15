@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Exclude, Expose, plainToInstance, Transform, Type } from '../../src/index';
 
 describe('metadata storage with experimentalDecorators', () => {

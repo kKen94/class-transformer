@@ -1,4 +1,10 @@
-import type { AnyClass, ExcludeMetadata, ExposeMetadata, TransformMetadata, TypeMetadata } from './interfaces/index.js';
+import type {
+  AnyClass,
+  ExcludeMetadata,
+  ExposeMetadata,
+  TransformMetadata,
+  TypeMetadata,
+} from '../interfaces/index.js';
 
 const SymbolWithMetadata = Symbol as SymbolConstructor & { metadata?: symbol };
 

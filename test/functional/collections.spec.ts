@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { instanceToInstance, instanceToPlain, plainToInstance, Expose } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Type } from '../../src/decorators';
 
 describe('collections given with the collection option', () => {

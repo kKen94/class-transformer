@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { instanceToPlain, plainToInstance } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Exclude, Expose } from '../../src/decorators';
 
 describe('filtering by transformation option', () => {

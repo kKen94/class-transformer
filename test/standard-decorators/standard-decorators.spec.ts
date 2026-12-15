@@ -1,4 +1,4 @@
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import {
   Exclude,
   Expose,

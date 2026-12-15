@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { instanceToPlain, plainToInstance, Expose } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Type } from '../../src/decorators';
 
 describe('es6 data types', () => {

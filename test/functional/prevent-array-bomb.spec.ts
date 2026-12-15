@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { plainToInstance } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 
 describe('Prevent array bomb when used with other packages', () => {
   it('should not convert specially crafted evil JS object to array', () => {

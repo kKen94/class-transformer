@@ -1,4 +1,4 @@
-import type { ClassConstructor, ClassTransformOptions } from './interfaces/index.js';
+import type { ClassConstructor, ClassTransformOptions } from '../interfaces/index.js';
 import * as transformFunctions from './transform-functions.js';
 
 /**

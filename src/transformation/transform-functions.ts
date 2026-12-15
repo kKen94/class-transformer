@@ -1,7 +1,7 @@
-import { defaultOptions } from './constants/default-options.constant.js';
-import { TransformationType } from './constants/transformation-type.constant.js';
-import type { ClassConstructor, ClassTransformOptions } from './interfaces/index.js';
-import { TransformOperationExecutor } from './TransformOperationExecutor.js';
+import { defaultOptions } from '../constants/default-options.constant.js';
+import { TransformationType } from '../constants/transformation-type.constant.js';
+import type { ClassConstructor, ClassTransformOptions } from '../interfaces/index.js';
+import { TransformOperationExecutor } from './transform-operation-executor.js';
 
 function run(
   transformationType: TransformationType,

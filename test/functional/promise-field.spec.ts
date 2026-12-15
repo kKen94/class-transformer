@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { plainToInstance, Type, instanceToPlain } from '../../src';
 
 describe('promise field', () => {

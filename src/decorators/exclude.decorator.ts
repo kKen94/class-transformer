@@ -1,7 +1,7 @@
 import type { ClassOrMemberDecorator, ExcludeOptions } from '../interfaces/index.js';
-import { addStandardEntry } from '../standard-metadata.js';
-import { defaultMetadataStorage } from '../storage.js';
-import { getLegacyTarget, getPropertyName, isDecoratorContext } from './decorator-helpers.js';
+import { addStandardEntry } from '../metadata/standard-metadata.js';
+import { defaultMetadataStorage } from '../metadata/default-metadata-storage.js';
+import { getLegacyTarget, getPropertyName, isDecoratorContext } from '../utils/decorator.util.js';
 
 /**
  * Marks a class or a property as excluded. An excluded property is left out of the transformation; the options can

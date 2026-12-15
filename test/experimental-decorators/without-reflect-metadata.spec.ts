@@ -1,5 +1,5 @@
 // This file does not load reflect-metadata: the decorators get no design types.
-import { defaultMetadataStorage } from '../../src/storage';
+import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Expose, instanceToPlain, plainToInstance, Type } from '../../src/index';
 
 describe('experimentalDecorators without reflect-metadata', () => {
