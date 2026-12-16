@@ -20,7 +20,7 @@ describe('package exports', () => {
   });
 
   it('keeps the metadata storage on the global object, shared by every copy of this major version', () => {
-    expect((globalThis as Record<symbol, unknown>)[Symbol.for('class-transformer.metadata-storage.v1')]).toBe(
+    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@kken94/class-transformer.metadata-storage.v1')]).toBe(
       api.defaultMetadataStorage
     );
   });

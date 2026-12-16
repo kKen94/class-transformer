@@ -15,7 +15,7 @@ SymbolWithMetadata.metadata ??= Symbol.for('Symbol.metadata');
 /**
  * The key of the entries of this library in the decorator metadata of a class.
  */
-const ENTRIES = Symbol.for('class-transformer.decorator-entries.v1');
+const ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v1');
 
 /**
  * The metadata of a standard decorator, which cannot know its class yet.

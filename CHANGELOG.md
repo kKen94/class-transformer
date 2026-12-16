@@ -20,7 +20,7 @@ See [Migrating from 0.5](#migrating-from-05) below.
   `ClassTransformer` class loses its methods of the same names.
 - `TransformationType` is a constant object with a type of the same name, instead of an enum. Its names and values
   are the same; the reverse lookup, such as `TransformationType[0]`, is gone.
-- The metadata storage is kept on `globalThis` under `Symbol.for('class-transformer.metadata-storage.v1')`, instead
+- The metadata storage is kept on `globalThis` under `Symbol.for('@kken94/class-transformer.metadata-storage.v1')`, instead
   of the `classTransformerMetadataStorage` property. Import `defaultMetadataStorage` from the package root instead.
 - The types that held classes as `Function` now use `abstract new (...args: any[]) => unknown`: the `target` of the
   metadata interfaces, and the `target` and `properties` of `TargetMap`.
