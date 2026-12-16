@@ -55,6 +55,8 @@ See [Migrating from 0.5](#migrating-from-05) below.
 
 #### Fixed
 
+- Typed arrays such as `Uint8Array`, `DataView` and `ArrayBuffer` are copied and keep their class, as `Buffer`
+  already was. In 0.5 they became objects with numeric keys.
 - `MetadataStorage.clear()` also clears the metadata of `@Transform`.
 - Map keys named like members of `Map`, such as `size` and `get`, are kept
   ([typestack#1342](https://github.com/typestack/class-transformer/issues/1342)).

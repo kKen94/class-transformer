@@ -22,6 +22,25 @@ interface BufferConstructorLike {
   from(value: unknown): object;
 }
 
+/** The `slice` of every typed array, which copies; `Buffer` overrides it with one that does not. */
+const sliceTypedArray = (Object.getPrototypeOf(Uint8Array.prototype) as { slice: (this: ArrayBufferView) => object })
+  .slice;
+
+/**
+ * Copies binary data: an `ArrayBuffer`, a `DataView` or a typed array, which keeps its class. A `SharedArrayBuffer`
+ * exists to be shared, so it is kept as it is. Anything else gives undefined.
+ */
+function copyBinary(value: object): object | undefined {
+  if (ArrayBuffer.isView(value)) {
+    return value instanceof DataView
+      ? new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))
+      : sliceTypedArray.call(value);
+  }
+  if (value instanceof ArrayBuffer) return value.slice(0);
+  if (typeof SharedArrayBuffer === 'function' && value instanceof SharedArrayBuffer) return value;
+  return undefined;
+}
+
 function instantiateArrayType(arrayType: AnyClass): unknown[] | Set<unknown> {
   const array: unknown = new (arrayType as new () => unknown)();
   if (array instanceof Set || (typeof array === 'object' && array !== null && 'push' in array)) {
@@ -77,6 +96,10 @@ export class TransformOperationExecutor {
       const NodeBuffer = (globalThis as { Buffer?: BufferConstructorLike }).Buffer;
       if (NodeBuffer && (targetType === NodeBuffer || value instanceof NodeBuffer)) {
         return value == null ? value : NodeBuffer.from(value);
+      }
+      if (typeof value === 'object' && value !== null) {
+        const binary = copyBinary(value);
+        if (binary) return binary;
       }
       if (isPromise(value)) {
         return Promise.resolve(value).then(data => this.transform(data, targetType));

@@ -569,6 +569,9 @@ export class User {
 
 `Number`, `String` and `Boolean` convert values the same way.
 
+Binary data needs no `@Type`: a `Buffer`, a typed array such as `Uint8Array`, a `DataView` or an `ArrayBuffer` is
+copied and keeps its class, and a `SharedArrayBuffer` is kept as it is.
+
 ## Working with arrays, Sets and Maps
 
 For an array, `@Type` gives the class of its elements:
