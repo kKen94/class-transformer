@@ -57,6 +57,8 @@ See [Migrating from 0.5](#migrating-from-05) below.
 
 - Typed arrays such as `Uint8Array`, `DataView` and `ArrayBuffer` are copied and keep their class, as `Buffer`
   already was. In 0.5 they became objects with numeric keys.
+- Streams of Node.js and of the web are kept as they are. In 0.5 they were walked like objects, which crashed on a
+  Node.js `Readable`.
 - `MetadataStorage.clear()` also clears the metadata of `@Transform`.
 - Map keys named like members of `Map`, such as `size` and `get`, are kept
   ([typestack#1342](https://github.com/typestack/class-transformer/issues/1342)).

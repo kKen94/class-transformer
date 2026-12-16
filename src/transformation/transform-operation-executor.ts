@@ -22,6 +22,22 @@ interface BufferConstructorLike {
   from(value: unknown): object;
 }
 
+type AnyConstructor = abstract new (...args: never) => object;
+
+/**
+ * The stream classes of Node.js and of the web. A stream can be neither copied nor walked, so values of these classes
+ * are kept as they are. `process.getBuiltinModule` reads node:stream without importing it, so browsers, which have
+ * no such module, load this file unchanged.
+ */
+const streamClasses: AnyConstructor[] = [
+  (
+    globalThis as { process?: { getBuiltinModule?(id: string): { Stream?: AnyConstructor } | undefined } }
+  ).process?.getBuiltinModule?.('node:stream')?.Stream,
+  ...['ReadableStream', 'WritableStream', 'TransformStream'].map(
+    name => (globalThis as Record<string, unknown>)[name] as AnyConstructor | undefined
+  ),
+].filter(type => typeof type === 'function');
+
 /** The `slice` of every typed array, which copies; `Buffer` overrides it with one that does not. */
 const sliceTypedArray = (Object.getPrototypeOf(Uint8Array.prototype) as { slice: (this: ArrayBufferView) => object })
   .slice;
@@ -100,6 +116,7 @@ export class TransformOperationExecutor {
       if (typeof value === 'object' && value !== null) {
         const binary = copyBinary(value);
         if (binary) return binary;
+        if (streamClasses.some(type => value instanceof type)) return value;
       }
       if (isPromise(value)) {
         return Promise.resolve(value).then(data => this.transform(data, targetType));

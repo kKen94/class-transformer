@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { instanceToInstance, instanceToPlain, plainToInstance } from '../../src/index';
 
 class Attachment {
@@ -10,7 +11,7 @@ class Attachment {
   content?: unknown;
 }
 
-describe('binary data', () => {
+describe('binary data and streams', () => {
   it.each([
     ['instanceToPlain', instanceToPlain],
     ['instanceToInstance', instanceToInstance],
@@ -54,5 +55,28 @@ describe('binary data', () => {
     const shared = new SharedArrayBuffer(4);
 
     expect((instanceToPlain(Object.assign(new Attachment(), { shared })) as Attachment).shared).toBe(shared);
+  });
+
+  it('keeps a Node.js stream as it is, and the stream still works', async () => {
+    const content = Readable.from(['hello']);
+
+    const result = instanceToPlain(Object.assign(new Attachment(), { name: 'a', content })) as Attachment;
+
+    expect(result).toEqual({ name: 'a', content });
+    expect(result.content).toBe(content);
+    const chunks: string[] = [];
+    for await (const chunk of content) chunks.push(String(chunk));
+    expect(chunks).toEqual(['hello']);
+  });
+
+  it.each([
+    ['ReadableStream', () => new ReadableStream()],
+    ['WritableStream', () => new WritableStream()],
+    ['TransformStream', () => new TransformStream()],
+  ])('keeps a web %s as it is', (_name, create) => {
+    const content = create();
+
+    expect((instanceToInstance(Object.assign(new Attachment(), { content })) as Attachment).content).toBe(content);
+    expect((instanceToPlain(Object.assign(new Attachment(), { content })) as Attachment).content).toBe(content);
   });
 });
