@@ -112,7 +112,7 @@ together with this package.
 
 ### Requirements
 
-- Node.js 22 or later, or a browser through a bundler. The code targets ES2022.
+- Node.js 22.12 or later, or a browser through a bundler. The code targets ES2022.
 - TypeScript 5.2 or later, for the type declarations.
 
 The package has an ESM build for `import` and a CommonJS build for `require`. Both keep their metadata in one store,

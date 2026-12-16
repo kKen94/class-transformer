@@ -10,7 +10,7 @@ See [Migrating from 0.5](#migrating-from-05) below.
 
 #### Breaking Changes
 
-- Node.js 22 or later is required, and TypeScript 5.2 or later for the type declarations. The code targets ES2022.
+- Node.js 22.12 or later is required, and TypeScript 5.2 or later for the type declarations. The code targets ES2022.
 - The package declares its entry points in `exports`: an ESM build for `import` and a CommonJS build for `require`.
   Deep imports such as `class-transformer/cjs/storage` and `class-transformer/types/MetadataStorage` no longer
   resolve: import from the package root.
