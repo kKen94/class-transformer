@@ -388,8 +388,7 @@ export class TransformOperationExecutor {
         if (type === TransformationType.PLAIN_TO_CLASS) {
           // A plain object has the exposed names.
           exposedProperties = exposedProperties.map(
-            // An empty name means no name, as in 0.5.
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- An empty name means no name, as in 0.5.
             key => storage.findExposeMetadata(target, key)?.options.name || key
           );
         }
