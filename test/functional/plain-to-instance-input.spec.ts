@@ -1,4 +1,10 @@
-import { ClassTransformer, plainToInstance, TransformPlainToInstance, Type } from '../../src/index';
+import {
+  ClassTransformer,
+  plainToInstance,
+  plainToInstanceAsync,
+  TransformPlainToInstance,
+  Type,
+} from '../../src/index';
 
 class User {
   name: string;
@@ -86,39 +92,104 @@ describe('the value given to plainToInstance', () => {
     expect(name).not.toHaveBeenCalled();
   });
 
-  it('makes a URL, or an instance of a subclass of URL, of a URL only: no object holds what its constructor needs', () => {
-    class Link extends URL {}
-    const link = new URL('https://example.com/a');
-
-    for (const cls of [URL, Link]) {
-      const copy = plainToInstance(cls, link);
-
-      expect(copy).toBeInstanceOf(cls);
-      expect(copy).not.toBe(link);
-      expect(copy.href).toBe(link.href);
-      expect(plainToInstance(cls, [new Link(link.href), null])).toEqual([new cls(link.href), null]);
-      expect(plainToInstance(cls, undefined)).toBeUndefined();
-      for (const value of [{ href: link.href }, new Date(0), new Map(), user('Ana'), [link, { href: link.href }]]) {
-        expect(() => plainToInstance(cls, value)).toThrow(
-          new TypeError(
-            `plainToInstance cannot make an instance of ${cls.name} from an object: give it a URL, an array of URLs, ` +
-              'null or undefined.',
-          ),
-        );
-      }
-      expect(() => plainToInstance(cls, link.href as unknown as object)).toThrow(
-        `plainToInstance cannot make an instance of ${cls.name} from a string: give it a URL, an array of URLs`,
-      );
-    }
-  });
-
-  it('is converted into String, Number, Boolean, Date and Buffer', () => {
+  it('is converted into String, Number, Boolean, Date, URL and Buffer', () => {
     expect(plainToInstance(String, 5)).toBe('5');
     expect(plainToInstance(Number, '5')).toBe(5);
     expect(plainToInstance(Boolean, 1)).toBe(true);
     expect(plainToInstance(Date, 0)).toEqual(new Date(0));
+    expect(plainToInstance(URL, 'https://example.com/a')).toEqual(new URL('https://example.com/a'));
     expect(plainToInstance(Buffer, 'abc')).toEqual(Buffer.from('abc'));
     expect(plainToInstance(Number, ['1', '2'])).toEqual([1, 2]);
+  });
+
+  describe('with URL, which converts values as Date does', () => {
+    class Link extends URL {}
+
+    it('makes a URL of a string that URL.canParse accepts without a base, and copies a URL, as Date does', () => {
+      const url = new URL('https://example.com/b');
+      const date = new Date(0);
+
+      const fromString = plainToInstance(URL, 'https://example.com/a?b=c');
+      const fromURL = plainToInstance(URL, url);
+      const fromDate = plainToInstance(Date, date);
+
+      expect(fromString).toBeInstanceOf(URL);
+      expect((fromString as URL).href).toBe('https://example.com/a?b=c');
+      expect(fromURL).toBeInstanceOf(URL);
+      expect(fromURL).not.toBe(url);
+      expect((fromURL as URL).href).toBe(url.href);
+      expect(fromDate).toEqual(date);
+      expect(fromDate).not.toBe(date);
+    });
+
+    it.each<[string, unknown]>([
+      ['a relative address', '/a/b'],
+      ['a string that is no URL', 'not a url'],
+      ['the empty string', ''],
+      ['a number', 42],
+      ['a boolean', true],
+    ])('leaves %s as it is', (_name, value) => {
+      expect(plainToInstance(URL, value)).toBe(value);
+      expect(plainToInstance(Link, value)).toBe(value);
+    });
+
+    it('copies an object that is no URL as an object without a class, as Date does, for the validation to reject', () => {
+      for (const cls of [URL, Link, Date]) {
+        const plain = { href: 'https://example.com/' };
+        const copy = plainToInstance(cls, plain);
+
+        expect(copy).toStrictEqual(plain);
+        expect(copy).not.toBe(plain);
+      }
+    });
+
+    it('makes an instance of a subclass of URL of a string or a URL, and a URL of an instance of one, as Date does', () => {
+      class Moment extends Date {}
+      const link = new Link('https://example.com/c');
+
+      const fromString = plainToInstance(Link, 'https://example.com/a');
+      const fromURL = plainToInstance(Link, new URL('https://example.com/b'));
+      const fromLink = plainToInstance(URL, link);
+
+      expect(fromString).toBeInstanceOf(Link);
+      expect((fromString as Link).href).toBe('https://example.com/a');
+      expect(fromURL).toBeInstanceOf(Link);
+      expect((fromURL as Link).href).toBe('https://example.com/b');
+      // Date makes a date of an instance of a subclass of Date, and URL a URL of an instance of a subclass of URL.
+      expect(Object.getPrototypeOf(fromLink)).toBe(URL.prototype);
+      expect((fromLink as URL).href).toBe(link.href);
+      expect(Object.getPrototypeOf(plainToInstance(Date, new Moment(0)))).toBe(Date.prototype);
+    });
+
+    it('converts each element of an array, and leaves the ones it cannot convert, as Date does', async () => {
+      const url = new URL('https://example.com/b');
+
+      const urls = plainToInstance(URL, ['https://example.com/a', '/a', 5, null, undefined, url]);
+      const dates = plainToInstance(Date, ['2026-12-16T10:00:00Z', '/a', null]);
+
+      expect(urls).toEqual([new URL('https://example.com/a'), '/a', 5, null, undefined, url]);
+      expect(urls[5]).not.toBe(url);
+      expect(plainToInstance(Link, ['https://example.com/a'])[0]).toBeInstanceOf(Link);
+      expect(dates).toEqual([new Date(Date.UTC(2026, 11, 16, 10)), '/a', null]);
+      await expect(plainToInstanceAsync(URL, ['mailto:ada@example.com', null])).resolves.toEqual([
+        new URL('mailto:ada@example.com'),
+        null,
+      ]);
+    });
+
+    it('converts the same way in the ClassTransformer method and in @TransformPlainToInstance', () => {
+      class Site {
+        @TransformPlainToInstance(URL)
+        home(): unknown {
+          return 'https://example.com/';
+        }
+      }
+
+      expect(new ClassTransformer().plainToInstance(URL, 'https://example.com/')).toEqual(
+        new URL('https://example.com/'),
+      );
+      expect(new Site().home()).toEqual(new URL('https://example.com/'));
+    });
   });
 
   it('follows the same rule in the ClassTransformer method and in @TransformPlainToInstance', () => {
@@ -143,17 +214,45 @@ describe('the value given to plainToInstance', () => {
     expect(() => transformer.plainToInstance(User, 5)).toThrow(TypeError);
     // @ts-expect-error A value of an unknown type is narrowed to an object first.
     expect(plainToInstance(User, body)).toEqual(user('Ana'));
+    class Email {
+      readonly address: string;
+
+      constructor(address: string) {
+        this.address = address;
+      }
+    }
+    class Slug {
+      readonly text: string;
+
+      constructor(text: string) {
+        this.text = text;
+      }
+
+      static canParse(text: string): boolean {
+        return /^[a-z-]+$/.test(text);
+      }
+    }
+    // @ts-expect-error A class whose constructor takes a string is no URL: it takes objects too.
+    expect(() => plainToInstance(Email, 'ada@example.com')).toThrow(TypeError);
+    // @ts-expect-error So does one with a static canParse method, which URL has among others.
+    expect(() => plainToInstance(Slug, 'a-slug')).toThrow(TypeError);
 
     const one: User = plainToInstance(User, { name: 'Ana' });
     const many: User[] = plainToInstance(User, [{ name: 'Ana' }]);
     const fromMethod: User[] = transformer.plainToInstance(User, [{ name: 'Ana' }]);
     // A built-in class may leave a value it cannot convert as it is: its result is unknown.
     const date: unknown = plainToInstance(Date, '2026-12-16T10:00:00Z');
+    const url: unknown = plainToInstance(URL, 'https://example.com/');
+    const urls: unknown[] = transformer.plainToInstance(URL, ['https://example.com/']);
     const buffers: unknown[] = plainToInstance(Buffer, ['a', 'b']);
     // @ts-expect-error The result of a built-in class may not be an instance of it.
     const notDate: Date = plainToInstance(Date, 'not a date');
-    expect([one, many, fromMethod, date, buffers, notDate]).toHaveLength(6);
+    // @ts-expect-error Nor the result of URL, or of a subclass of URL.
+    const notURL: URL = plainToInstance(URL, 'not a url');
+    expect([one, many, fromMethod, date, url, urls, buffers, notDate, notURL]).toHaveLength(9);
     expect(date).toBeInstanceOf(Date);
+    expect(url).toBeInstanceOf(URL);
     expect(notDate).toBe('not a date');
+    expect(notURL).toBe('not a url');
   });
 });

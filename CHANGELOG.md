@@ -50,8 +50,8 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
 - `plainToInstance` to a class whose instances are objects throws a `TypeError` when the value is not an object, `null`
   or `undefined`, or is an array that holds such a value. In 0.5 it returned the value, typed as an instance. Its
   overloads, and the ones of `ClassTransformer.plainToInstance`, accept objects, arrays, `null` and `undefined` only,
-  but for `String`, `Number`, `Boolean`, `Date` and `Buffer`, which still take values of any type.
-  `@TransformPlainToInstance` follows the same rule
+  but for `String`, `Number`, `Boolean`, `Date`, `URL` and its subclasses, and `Buffer`, which still take values of any
+  type. `@TransformPlainToInstance` follows the same rule
   ([typestack/class-transformer#325](https://github.com/typestack/class-transformer/issues/325)).
 - `@Type(() => Buffer)` converts only strings, read as UTF-8, Buffers, typed arrays, `DataView`s, `ArrayBuffer`s, arrays
   of integers from 0 to 255 and the JSON form of a `Buffer`, and leaves any other value as it is. In 0.5 it passed every
@@ -72,20 +72,21 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   object `'[object Object]'`, and an object that `String()` cannot convert, such as the `{ "toString": null }` of a JSON
   body, made the transformation throw
   ([typestack/class-transformer#550](https://github.com/typestack/class-transformer/issues/550)).
-- `@Type(() => URL)`, and a property declared as a `URL` with `enableImplicitConversion`, convert a string that
-  `URL.canParse` accepts without a base into a `URL`, copy a `URL`, and leave any other value as it is, for the
-  validation to reject; a subclass of `URL` converts them into instances of itself. `plainToInstance` given `URL` or a
-  subclass of it copies a `URL` into that class, and throws a `TypeError` on any other value but `null` and `undefined`.
-  In 0.5 a string stayed a string, and an object made the transformation throw, since `new URL()` needs an argument.
+- `@Type(() => URL)`, a property declared as a `URL` with `enableImplicitConversion`, and `plainToInstance` given `URL`,
+  as with `Date`, convert a string that `URL.canParse` accepts without a base into a `URL` and copy a `URL`; a subclass
+  of `URL` converts them into instances of itself. Any other value stays as it is, for the validation to reject, and any
+  other object is transformed as without `@Type`. In 0.5 a string stayed a string, and an object made the transformation
+  throw, since `new URL()` needs an argument.
 - `@Exclude()` and `@Expose()` on a class set the strategy of its subclasses too: a class with neither takes the
   strategy of its nearest ancestor that has one, and the decorator of a class itself always wins. `getStrategy` of the
   metadata storage returns that strategy. In 0.5 the decorator applied to its class only, so that a subclass of a class
   with `@Exclude()` transformed every property that it did not exclude.
 - `instanceToInstance` keeps the class of collections: a `Set` stays a `Set`, and an instance of a subclass of `Array`,
   `Set` or `Map` becomes a new instance of that subclass, made by the `createInstance` option, which must return a new,
-  empty collection of that kind, or by its constructor without arguments. Only the elements and entries are copied: the
-  other properties of the new instance keep what its constructor or `createInstance` gives them. In 0.5 a `Set` and an
-  instance of a subclass of `Array` became arrays, and a `Map` held by a property became a `Map`, whatever its class.
+  empty collection of that kind, or by its constructor without arguments, then emptied of the elements or entries that
+  the constructor added. The copy holds only the copies of the elements and entries, and they are all that is copied:
+  the other properties of the new instance keep what its constructor or `createInstance` gives them. In 0.5 a `Set` and
+  an instance of a subclass of `Array` became arrays, and a `Map` held by a property became a `Map`, whatever its class.
 - `instanceToInstance` keeps the names of the class for the properties renamed by `@Expose({ name })`, as it does for
   paths and naming policies. In 0.5 the copy held the value under the plain name, and the property of the class was left
   empty.
@@ -107,9 +108,9 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   - The decorators take accessors as `ClassAccessorDecoratorTarget<unknown, unknown>` and methods as
     `(this: never, ...args: never[]) => unknown` in their standard signatures.
 - The overloads of `plainToInstance` and of `ClassTransformer.plainToInstance` lose the type parameter of the elements
-  of an array. With `String`, `Number`, `Boolean`, `Date` and `Buffer` they return `unknown`, or `unknown[]`, since a
-  value that these classes cannot convert comes back as it is. Given a value whose type includes `null` or `undefined`,
-  they include it in the result type, since such a value comes back as it is.
+  of an array. With `String`, `Number`, `Boolean`, `Date`, `URL` and its subclasses, and `Buffer` they return `unknown`,
+  or `unknown[]`, since a value that these classes cannot convert comes back as it is. Given a value whose type includes
+  `null` or `undefined`, they include it in the result type, since such a value comes back as it is.
 
 ### Added
 
@@ -138,7 +139,9 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   ([typestack/class-transformer#286](https://github.com/typestack/class-transformer/issues/286)).
 - The `path` option of `@Expose`, which reads a property from an object nested in the plain object and writes it back
   there ([typestack/class-transformer#195](https://github.com/typestack/class-transformer/issues/195)).
-- The `createInstance` option, which makes the instances of the classes, for classes whose constructors need arguments
+- The `createInstance` option, which makes the instances of the classes, for classes whose constructors need arguments,
+  and the instances of the subclasses of `Array`, `Set` and `Map` that `plainToInstance` and `instanceToInstance` fill,
+  which must be new, empty collections
   ([typestack/class-transformer#695](https://github.com/typestack/class-transformer/issues/695)).
 
 ### Changed
@@ -239,8 +242,11 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   its ancestors, so that it copies every property, as documented. In 0.5 the strategy of the class still applied, so
   that a class with `@Exclude()` copied none of its properties, and code that relied on it changes.
 - `plainToInstance` given a `Map` with `Map`, or a `Set` with `Set`, or with a subclass of them, returns a new instance
-  of that class with the entries or the elements of the value, transformed as those of a property that holds one. In 0.5
-  the `Map` came back empty, and the `Set` became an array.
+  of that class that holds only the entries or the elements of the value, transformed as those of a property that holds
+  one. In 0.5 the `Map` came back empty, and the `Set` became an array.
+- The instance of a subclass of `Array`, `Set` or `Map` that `plainToInstance` makes for a property holds only the
+  transformed elements or entries of the plain value: the ones that its constructor adds are removed before the
+  transformation fills it. In 0.5 they stayed next to the transformed ones, and code that relied on it changes.
 - A getter is read once per transformation.
 - The method decorators work on getters with `experimentalDecorators`: in 0.5 they failed when the class was defined.
 - An error thrown while transforming the value of a promise rejects the promise returned for it. In 0.5 that promise
@@ -300,9 +306,11 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
     subclass of a class with `@Exclude()` that must transform every property, and check the subclasses of a class with
     `@Expose()`, which no longer follow a `strategy: 'excludeAll'` given in the options.
 15. Where code reads the copies that `instanceToInstance` makes of Sets and of subclasses of `Array`, `Set` and `Map`,
-    expect their class: they are no longer arrays and Maps. With the `createInstance` option, return a new, empty
-    instance of such a subclass, or a new, empty array, `Set` or `Map` of its kind, with the other properties that the
-    copy needs: only the elements and entries are copied.
+    expect their class: they are no longer arrays and Maps. With the `createInstance` option, which `plainToInstance`
+    and `instanceToInstance` call for such subclasses, return a new, empty instance of the subclass, or a new, empty
+    array, `Set` or `Map` of its kind, with the other properties that the collection needs: only the elements and
+    entries are added. Where the constructor of such a subclass adds elements or entries that the result of
+    `plainToInstance` must hold, add them after the transformation, which now removes them.
 16. Where code reads a property renamed by `@Expose({ name })` on a copy that `instanceToInstance` makes, read it under
     the name of the class.
 

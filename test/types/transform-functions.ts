@@ -71,6 +71,53 @@ export const numbersAreUnknown: Equal<typeof numbers, unknown[]> = true;
 // @ts-expect-error: the result of a built-in class may not be an instance of it.
 export const notADate: Date = plainToInstance(Date, 'not a date');
 
+// URL and its subclasses are known by the static methods that the declarations of the web and of Node.js give them,
+// as the class below does: these tests compile without either, as the declarations of the library do.
+declare class WebURL {
+  constructor(url: string | WebURL, base?: string | WebURL);
+  readonly href: string;
+  static canParse(url: string | WebURL, base?: string | WebURL): boolean;
+  static createObjectURL(object: object): string;
+  static parse(url: string | WebURL, base?: string | WebURL): WebURL | null;
+  static revokeObjectURL(url: string): void;
+}
+class Link extends WebURL {}
+export const url = plainToInstance(WebURL, 'https://example.com');
+export const links = plainToInstance(Link, ['https://example.com'] as const);
+export const asyncURL = plainToInstanceAsync(WebURL, 'https://example.com');
+export const urlIsUnknown: Equal<typeof url, unknown> = true;
+export const linksAreUnknown: Equal<typeof links, unknown[]> = true;
+export const asyncURLIsUnknown: Equal<typeof asyncURL, Promise<unknown>> = true;
+
+// A class of yours whose constructor takes a string still makes its instances from objects, and so does one with a
+// static canParse method but without the other static methods of URL.
+class Email {
+  readonly address: string;
+
+  constructor(address: string) {
+    this.address = address;
+  }
+}
+class Slug {
+  readonly text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+
+  static canParse(text: string): boolean {
+    return /^[a-z-]+$/.test(text);
+  }
+}
+// @ts-expect-error: a class whose instances are objects takes no string.
+plainToInstance(Email, 'ada@example.com');
+// @ts-expect-error: nor one with a static canParse method.
+plainToInstance(Slug, 'a-slug');
+export const email = plainToInstance(Email, plain);
+export const slugs = plainToInstance(Slug, plains);
+export const emailIsEmail: Equal<typeof email, Email> = true;
+export const slugsAreSlugs: Equal<typeof slugs, Slug[]> = true;
+
 // A class whose constructor takes parameters is a class too; an abstract class cannot be instantiated.
 export const admin = plainToInstance(Admin, plain);
 export const adminIsAdmin: Equal<typeof admin, Admin> = true;

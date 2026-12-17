@@ -507,6 +507,74 @@ describe('collections given with the collection option', () => {
     expect((copies[1] as Registry).owner).toBe('nobody');
   });
 
+  describe('a subclass whose constructor adds elements or entries', () => {
+    class Lines extends Array<string> {
+      constructor() {
+        super();
+        this.push('header');
+      }
+    }
+    class Tags extends Set<string> {
+      constructor() {
+        super(['default']);
+      }
+    }
+    class Ledger extends Map<string, unknown> {
+      constructor() {
+        super([['opening', 0]]);
+      }
+    }
+
+    it('holds only the copies of the elements and entries, in instanceToInstance', () => {
+      const lines = Object.assign(new Lines(), ['a', 'b']);
+      const tags = new Tags();
+      tags.delete('default');
+      tags.add('paid');
+      const ledger = new Ledger();
+      ledger.delete('opening');
+      ledger.set('vat', 2);
+
+      const [linesCopy, tagsCopy, ledgerCopy] = instanceToInstance([lines, tags, ledger]);
+
+      expect(linesCopy).toBeInstanceOf(Lines);
+      expect([...(linesCopy as Lines)]).toEqual(['a', 'b']);
+      expect(tagsCopy).toBeInstanceOf(Tags);
+      expect([...(tagsCopy as Tags)]).toEqual(['paid']);
+      expect(ledgerCopy).toBeInstanceOf(Ledger);
+      expect([...(ledgerCopy as Ledger)]).toEqual([['vat', 2]]);
+    });
+
+    it('holds only the transformed elements and entries of the plain value, in plainToInstance', () => {
+      class Account {
+        @Type(() => String, { collection: Lines })
+        lines: Lines;
+
+        @Type(() => String, { collection: Tags })
+        tags: Tags;
+
+        @Type(() => Ledger)
+        ledger: Ledger;
+      }
+
+      const account = plainToInstance(Account, { lines: ['a', 'b'], tags: ['paid'], ledger: { vat: 2 } });
+
+      expect(account.lines).toBeInstanceOf(Lines);
+      expect([...account.lines]).toEqual(['a', 'b']);
+      for (const tags of [account.tags, plainToInstance(Tags, new Set(['paid']))]) {
+        expect(tags).toBeInstanceOf(Tags);
+        expect([...tags]).toEqual(['paid']);
+      }
+      for (const ledger of [
+        account.ledger,
+        plainToInstance(Ledger, new Map([['vat', 2]])),
+        plainToInstance(Ledger, { vat: 2 }),
+      ]) {
+        expect(ledger).toBeInstanceOf(Ledger);
+        expect([...ledger]).toEqual([['vat', 2]]);
+      }
+    });
+  });
+
   it('instanceToInstance keeps the class of a collection given to it, also in an array and once it resolves', async () => {
     class Skills extends Array<string> {}
     class Tags extends Set<string> {}

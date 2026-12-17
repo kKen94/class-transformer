@@ -1,44 +1,27 @@
 import type { AnyClass, ClassConstructor, ClassTransformOptions } from '../interfaces/index.js';
 import { type AnyObject, classOf, isObject } from '../utils/index.js';
-import { isURLClass, URLClass } from './built-in-values.js';
 
 /** A collection that the transformation fills: an array, a `Set` or a `Map`. */
 type Collection = unknown[] | Set<unknown> | Map<unknown, unknown>;
 
 /**
- * Tells a value that `plainToInstance` can make instances of a class from: an object, null or undefined. `URL` and its
- * subclasses take only a URL, which they copy, and an array or a `Set` of values: no other object holds the string
- * that their constructor needs.
- */
-function isInstanceSource(value: unknown, cls: AnyClass): boolean {
-  if (value == null) return true;
-  if (typeof value !== 'object') return false;
-  if (!isURLClass(cls)) return true;
-  return Array.isArray(value) || value instanceof Set || (URLClass !== undefined && value instanceof URLClass);
-}
-
-/**
  * Fails on a value that `plainToInstance` cannot make an instance of a class from: one that is neither an object nor
- * null nor undefined, and for `URL` and its subclasses any object but a URL, an array or a `Set`. The message tells
- * its type, never the value.
+ * null nor undefined. The message tells its type, never the value.
  *
  * @param value - The value given to `plainToInstance`, or an element of the array given to it.
  * @param cls - The class to make instances of.
  */
 export function checkInstanceSource(value: unknown, cls: AnyClass): void {
-  if (isInstanceSource(value, cls)) return;
-  const source = typeof value === 'object' ? 'an object' : `a ${typeof value}`;
-  const sources = isURLClass(cls) ? 'a URL, an array of URLs' : 'an object, an array of objects';
+  if (value == null || typeof value === 'object') return;
   throw new TypeError(
-    `plainToInstance cannot make an instance of ${cls.name || 'a class'} from ${source}: give it ${sources}, null or ` +
-      'undefined.',
+    `plainToInstance cannot make an instance of ${cls.name || 'a class'} from a ${typeof value}: give it an object, ` +
+      'an array of objects, null or undefined.',
   );
 }
 
 /**
- * Tells `Map` and its subclasses, whose instances the transformation makes from objects with their constructors, never
- * with `createInstance`: it fills them with entries, which an object made otherwise, such as with `Object.create`,
- * cannot hold.
+ * Tells `Map` and its subclasses, whose instances the transformation fills with entries: those of a `Map`, or the
+ * properties of an object.
  */
 function isMapClass(cls: AnyClass): boolean {
   return cls === Map || cls.prototype instanceof Map;
@@ -51,16 +34,18 @@ function described(value: unknown): string {
 }
 
 /**
- * A new instance of a class: the one that the `createInstance` option builds from the object being transformed, or
- * else `new cls()`. What `createInstance` returns must be an object, or a `TypeError` names the class.
+ * A new instance of a class: the one of `newCollection` for `Map` and its subclasses; else the one that the
+ * `createInstance` option builds from the object being transformed, which must be an object, or a `TypeError` names
+ * the class; or else `new cls()`.
  *
  * @param options - The options of the transformation.
  * @param cls - The class.
  * @param source - The object being transformed into the instance.
  */
 export function newInstance(options: ClassTransformOptions, cls: AnyClass, source: AnyObject): AnyObject {
+  if (isMapClass(cls)) return newCollection(options, cls, source) as unknown as AnyObject;
   const { createInstance } = options;
-  if (createInstance === undefined || isMapClass(cls)) return new (cls as new () => AnyObject)();
+  if (createInstance === undefined) return new (cls as new () => AnyObject)();
   const instance: unknown = createInstance(cls as ClassConstructor<object>, source);
   if (isObject(instance)) return instance;
   throw new TypeError(`createInstance returned ${described(instance)} for ${cls.name}: it must return an object.`);
@@ -99,30 +84,45 @@ function sizeOf(collection: Collection): number {
 }
 
 /**
- * A new, empty collection of the class of an array, a `Set` or a `Map` that `instanceToInstance` copies. An array, a
- * `Set` and a `Map` give a new one. An instance of a subclass of them gives an instance of the same subclass, made as
- * the instances of classes are made: the one that the `createInstance` option builds from the collection, which must
- * be a new, empty collection of the same kind, or a `TypeError` names the class; or else `new cls()`. The copies of
- * the elements or entries would otherwise join the ones it holds, or the collection being copied itself.
- *
- * @param options - The options of the transformation.
- * @param value - The collection being copied.
+ * The class of the copy that `instanceToInstance` makes of a collection: its own, or `Array`, `Set` or `Map` for one
+ * that no subclass of them made, such as an array of another realm.
  */
-export function newCollection<T extends Collection>(options: ClassTransformOptions, value: T): T {
+export function copyClassOf(value: Collection): AnyClass {
   const base = Array.isArray(value) ? Array : value instanceof Set ? Set : Map;
   const cls = classOf(value);
-  if (cls === undefined || !(cls.prototype instanceof base)) return new (base as new () => Collection)() as T;
+  return cls !== undefined && cls.prototype instanceof base ? cls : base;
+}
+
+/**
+ * A new, empty collection of `Array`, `Set`, `Map` or a subclass of them, for the transformation to fill. For a
+ * subclass, the one that the `createInstance` option builds from the source, which must be a new, empty collection of
+ * the same kind, or a `TypeError` names the class; or else `new cls()`, emptied of what its constructor added.
+ *
+ * @param options - The options of the transformation.
+ * @param cls - The class.
+ * @param source - The collection that `instanceToInstance` copies, or the value whose elements or entries
+ * `plainToInstance` transforms into the new collection.
+ */
+export function newCollection(options: ClassTransformOptions, cls: AnyClass, source: object): Collection {
   const { createInstance } = options;
-  if (createInstance === undefined) return new (cls as new () => T)();
-  const instance: unknown = createInstance(cls as ClassConstructor<object>, value);
-  const isCollection = instance !== value && isKindOf(base, instance);
-  if (isCollection && sizeOf(instance) === 0) return instance as T;
-  const returned =
-    instance === value
-      ? 'the collection being copied'
-      : isCollection
-        ? 'a collection that is not empty'
-        : described(instance);
+  if (createInstance === undefined || cls === Array || cls === Set || cls === Map) {
+    const collection = new (cls as new () => Collection)();
+    if (sizeOf(collection) > 0) {
+      if (Array.isArray(collection)) collection.length = 0;
+      else collection.clear();
+    }
+    return collection;
+  }
+  const prototype: unknown = cls.prototype;
+  const base = prototype instanceof Array ? Array : prototype instanceof Set ? Set : Map;
+  const instance: unknown = createInstance(cls as ClassConstructor<object>, source);
+  const isCollection = isKindOf(base, instance);
+  if (isCollection && instance !== source && sizeOf(instance) === 0) return instance;
+  const returned = !isCollection
+    ? described(instance)
+    : instance === source
+      ? 'the collection being transformed'
+      : 'a collection that is not empty';
   const kind = base === Array ? 'array' : base.name;
   throw new TypeError(
     `createInstance returned ${returned} for ${cls.name}, a subclass of ${base.name}: it must return a new, empty ${kind}.`,

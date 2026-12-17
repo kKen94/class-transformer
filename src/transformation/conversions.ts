@@ -1,4 +1,4 @@
-import { isURLClass, URLClass, type URLConstructor } from './built-in-values.js';
+import { isURLClass, NodeBuffer, URLClass, type URLConstructor } from './built-in-values.js';
 
 /**
  * A decimal number: an optional sign, digits, an optional fraction and an optional exponent. No blanks, no hexadecimal,
@@ -23,6 +23,14 @@ export type StrictTarget =
  */
 export function isStrictTarget(type: unknown): type is StrictTarget {
   return type === String || type === Number || type === Boolean || type === Date || isURLClass(type);
+}
+
+/**
+ * Tells whether `plainToInstance` converts primitive values into instances of a class: the strict targets and `Buffer`
+ * do. The instances of the other classes are objects, made from objects only.
+ */
+export function isConversionTarget(cls: unknown): boolean {
+  return isStrictTarget(cls) || (cls !== undefined && cls === NodeBuffer);
 }
 
 /**
@@ -90,8 +98,8 @@ function toURL(url: URLConstructor, value: unknown): unknown {
 }
 
 /**
- * Converts a value that is not an object to a `String`, a `Number`, a `Boolean`, a `Date` or a `URL`, for `@Type`
- * and implicit conversion. The conversions are strict:
+ * Converts a value that is not an object to a `String`, a `Number`, a `Boolean`, a `Date` or a `URL`, for `@Type`,
+ * implicit conversion and the classes given to `plainToInstance`. The conversions are strict:
  *
  * - a string comes from a string, a finite number, a bigint or a boolean, with `String()`;
  * - a number comes from a finite number, or from a string holding a finite decimal number;

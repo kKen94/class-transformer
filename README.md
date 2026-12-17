@@ -206,20 +206,28 @@ value that is not an object, or an array that holds one, it throws a `TypeError`
 `null` and `undefined` only. `null` and `undefined` come back as they are. A built-in object, such as a `Date`, a `URL`
 or a `Uint8Array`, comes back copied, as it would in a property, although the result type names the class: give
 `plainToInstance` only the objects that hold the properties. A `Map` given with `Map`, or a `Set` given with `Set`, or
-with a subclass of them, comes back as a new instance of that class, made with its constructor, that holds the entries
-or the elements of the value, transformed as those of a property that holds a `Map` or a `Set`. Given `URL`, or a
-subclass of it, whose instances are made from a string that no object holds, `plainToInstance` copies a `URL` into that
-class, and throws a `TypeError` on any other value but `null` and `undefined`, or on an array that holds one. The
-built-in classes `String`, `Number`, `Boolean`, `Date` and `Buffer` take values of any type instead, and convert them as
-`@Type` does (see [Converting date strings into Date objects](#converting-date-strings-into-date-objects)): a value they
-cannot convert comes back as it is, so their result has the type `unknown`. A value of type `unknown`, such as what
-`JSON.parse` returns, is narrowed to an object first:
+with a subclass of them, comes back as a new instance of that class, made as [`instanceToInstance`](#instancetoinstance)
+makes the copies of collections, that holds only the entries or the elements of the value, transformed as those of a
+property that holds a `Map` or a `Set`. A value of type `unknown`, such as what `JSON.parse` returns, is narrowed to an
+object first:
 
 ```typescript
 import { plainToInstance } from '@kken94/class-transformer';
 
 const body: unknown = JSON.parse('{ "firstName": "Umed" }');
 const fromBody = typeof body === 'object' ? plainToInstance(User, body) : undefined;
+```
+
+The built-in classes `String`, `Number`, `Boolean`, `Date`, `URL` and its subclasses, and `Buffer` take values of any
+type instead, and convert them as `@Type` does (see
+[Converting date strings into Date objects](#converting-date-strings-into-date-objects)): a value they cannot convert
+comes back as it is, so their result has the type `unknown`:
+
+```typescript
+import { plainToInstance } from '@kken94/class-transformer';
+
+const homepage = plainToInstance(URL, 'https://example.com/'); // a URL
+const holiday = plainToInstance(Date, '2026-12-25'); // '2026-12-25': a date without a time stays a string
 ```
 
 A field that the plain object lacks keeps its initializer, unless the transformation sets it: an exposed property
@@ -259,9 +267,10 @@ Transforms an instance into a new instance of its class: a deep copy that applie
 their class too: an array, a `Set` and a `Map` are copied into a new one, and an instance of a subclass of them into a
 new instance of that subclass, made as the instances of classes are made: by the `createInstance` option (see
 [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)), or else by its constructor
-called without arguments. Their elements and entries are transformed as any other value, and are all that is copied: the
-other properties of an instance of such a subclass, such as its fields, keep what its constructor or `createInstance`
-gives them.
+called without arguments, and then emptied of the elements or entries that the constructor added. The copy holds only
+the elements and entries of the collection, transformed as any other value, and they are all that is copied: the other
+properties of an instance of such a subclass, such as its fields, keep what its constructor or `createInstance` gives
+them.
 
 ```typescript
 import { instanceToInstance } from '@kken94/class-transformer';
@@ -878,6 +887,10 @@ With `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, the
 the declared type, so `collection` can be left out. `instanceToPlain` turns Sets and arrays into arrays and Maps into
 plain objects, and `instanceToInstance` copies each collection into a new one of its class.
 
+`plainToInstance` makes an instance of a subclass of `Array`, `Set` or `Map`, such as `AlbumCollection`, as
+[`instanceToInstance`](#instancetoinstance) makes its copies: it holds only the transformed elements or entries of the
+plain value.
+
 A property that holds a record, a plain object whose values all have one type, gives `collection: Object`: each value is
 transformed to the type, as the elements of an array are, and the keys stay as they are.
 
@@ -1045,14 +1058,15 @@ const total = plainToInstance(Money, { amount: 7, currency: 'EUR' }, withConstru
 ```
 
 The function is called for each instance of a class that the transformation makes, nested ones and those of
-discriminators included, and for each instance of a subclass of `Array`, `Set` or `Map` that `instanceToInstance`
-copies, with the collection as the source: the transformation then adds the copies of its elements or entries, and the
-other properties of the new collection keep what the function gave them. It is never called for arrays, Sets and Maps
-themselves, records, plain objects and built-in values, nor for the collections that `plainToInstance` makes. It must
-return an object, though not necessarily an instance of the class, and for a subclass of `Array`, `Set` or `Map` a new,
-empty collection of that kind, which neither an object made with `Object.create` nor the collection it receives is:
-anything else makes the transformation throw a `TypeError`. With `exposeDefaultValues`, the properties keep the values
-that it gave them. `instanceToPlain` calls it only to learn the declared properties of a class (see
+discriminators included, and for each instance of a subclass of `Array`, `Set` or `Map` that the transformation fills,
+with the value that fills it as the source: the collection that `instanceToInstance` copies, or the array, `Set`, `Map`
+or plain object whose elements or entries `plainToInstance` transforms. The transformation then adds the transformed
+elements or entries, and the other properties of the new collection keep what the function gave them. It is never called
+for arrays, Sets and Maps themselves, records, plain objects and built-in values. It must return an object, though not
+necessarily an instance of the class, and for a subclass of `Array`, `Set` or `Map` a new, empty collection of that
+kind, which neither an object made with `Object.create` nor the collection it receives is: anything else makes the
+transformation throw a `TypeError`. With `exposeDefaultValues`, the properties keep the values that it gave them.
+`instanceToPlain` calls it only to learn the declared properties of a class (see
 [Enforcing type-safe instances](#enforcing-type-safe-instances)), with an empty object as the source: never the instance
 being transformed, whose extra properties would count as declared if the function copied them.
 

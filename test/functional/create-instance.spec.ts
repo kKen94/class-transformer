@@ -1,5 +1,6 @@
 import {
   type ClassConstructor,
+  type ClassTransformOptions,
   Expose,
   instanceToInstance,
   instanceToPlain,
@@ -186,12 +187,12 @@ describe('the createInstance option', () => {
         new (cls as new (data: object) => object)(from);
 
       expect(() => instanceToInstance(source, { createInstance: (_cls, from) => from })).toThrow(
-        error('the collection being copied'),
+        error('the collection being transformed'),
       );
       // An empty one too: the copy would be the collection itself.
       const empty = new (source.constructor as new () => object)();
       expect(() => instanceToInstance(empty, { createInstance: (_cls, from) => from })).toThrow(
-        error('the collection being copied'),
+        error('the collection being transformed'),
       );
       expect(() => instanceToInstance(source, { createInstance: fromSource })).toThrow(
         error('a collection that is not empty'),
@@ -202,6 +203,119 @@ describe('the createInstance option', () => {
     },
   );
 
+  describe('with the subclasses of Array, Set and Map that plainToInstance fills', () => {
+    type CreateInstance = NonNullable<ClassTransformOptions['createInstance']>;
+    class Lines extends Array<unknown> {}
+    class Tags extends Set<unknown> {}
+    class Ledger extends Map<unknown, unknown> {}
+    class Shelf {
+      @Type(() => String, { collection: Lines })
+      lines: Lines;
+    }
+
+    /**
+     * Makes plainToInstance fill a new instance of the subclass from an array, a Set or a Map of the same kind, with the
+     * function given for the subclass: any other class, such as the one whose property holds the array, is built with
+     * new.
+     */
+    const fill = (cls: new () => object, source: object, createInstance: CreateInstance): object => {
+      const options: ClassTransformOptions = {
+        createInstance: (type, from) => (type === cls ? createInstance(type, from) : new type()),
+      };
+      return cls === Lines
+        ? plainToInstance(Shelf, { lines: source }, options).lines
+        : plainToInstance(cls as ClassConstructor<object>, source, options);
+    };
+
+    it('builds them from the values that fill them, as instanceToInstance builds its copies', () => {
+      class Order {
+        @Type(() => Money, { collection: Lines })
+        lines: Lines;
+
+        @Type(() => String, { collection: Tags })
+        tags: Tags;
+
+        @Type(() => Ledger)
+        ledger: Ledger;
+      }
+      const sources: [string, object][] = [];
+      const createInstance = (cls: ClassConstructor<object>, source: object): object => {
+        sources.push([cls.name, source]);
+        return build(cls, source);
+      };
+      const plain = { lines: [{ currency: 'EUR', amount: 1 }], tags: ['paid'], ledger: { vat: 2 } };
+      const set = new Set(['new']);
+      const map = new Map([['vat', 3]]);
+
+      const order = plainToInstance(Order, plain, { createInstance });
+      const tags = plainToInstance(Tags, set, { createInstance });
+      const ledger = plainToInstance(Ledger, map, { createInstance });
+
+      expect(order.lines).toBeInstanceOf(Lines);
+      expect([...order.lines]).toEqual([Object.assign(new Money('EUR'), { amount: 1 })]);
+      expect(order.tags).toBeInstanceOf(Tags);
+      expect([...order.tags]).toEqual(['paid']);
+      expect(order.ledger).toBeInstanceOf(Ledger);
+      expect([...order.ledger]).toEqual([['vat', 2]]);
+      expect(tags).toBeInstanceOf(Tags);
+      expect([...tags]).toEqual(['new']);
+      expect(ledger).toBeInstanceOf(Ledger);
+      expect([...ledger]).toEqual([['vat', 3]]);
+      expect(sources).toEqual([
+        ['Order', plain],
+        ['Lines', plain.lines],
+        ['Money', plain.lines[0]],
+        ['Tags', plain.tags],
+        ['Ledger', plain.ledger],
+        ['Tags', set],
+        ['Ledger', map],
+      ]);
+      expect(sources[1]?.[1]).toBe(plain.lines);
+      expect(sources[5]?.[1]).toBe(set);
+    });
+
+    it.each<[string, string, new () => object, () => object, object[]]>([
+      ['array', 'Array', Lines, () => ['a'], [new Set(), new Map(), {}]],
+      ['Set', 'Set', Tags, () => new Set(['a']), [[], new Map(), {}]],
+      ['Map', 'Map', Ledger, () => new Map([['a', 1]]), [[], new Set(), {}]],
+    ])(
+      'throws a TypeError that names the subclass when it does not return a new, empty %s',
+      (kind, base, cls, source, others) => {
+        const error = (shown: string): TypeError =>
+          new TypeError(
+            `createInstance returned ${shown} for ${cls.name}, a subclass of ${base}: it must return a new, empty ${kind}.`,
+          );
+        const results: [unknown, string][] = [
+          ...others.map((other): [unknown, string] => [other, 'another object']),
+          [Object.create(cls.prototype), 'another object'],
+          [null, 'null'],
+          [5, 'a number'],
+        ];
+        for (const [result, shown] of results) {
+          expect(() => fill(cls, source(), () => result as object)).toThrow(error(shown));
+        }
+        // A constructor that takes the data of a collection fills the new one with the elements of the source.
+        const fromSource = (type: ClassConstructor<object>, from: object): object =>
+          new (type as new (data: object) => object)(from);
+        expect(() => fill(cls, source(), fromSource)).toThrow(error('a collection that is not empty'));
+        // The instance that it returns again holds what the first transformation put in it.
+        const shared = new cls();
+        const reused = (): object => shared;
+        expect(fill(cls, source(), reused)).toBe(shared);
+        expect(() => fill(cls, source(), reused)).toThrow(error('a collection that is not empty'));
+        expect(() => fill(cls, source(), (_type, from) => from)).toThrow(error('the collection being transformed'));
+      },
+    );
+
+    it('throws a TypeError when it returns the object whose properties fill a subclass of Map', () => {
+      expect(() => plainToInstance(Ledger, { a: 1 }, { createInstance: (_cls, from) => from })).toThrow(
+        new TypeError(
+          'createInstance returned another object for Ledger, a subclass of Map: it must return a new, empty Map.',
+        ),
+      );
+    });
+  });
+
   it('is not called by instanceToPlain, which makes plain objects', () => {
     const createInstance = jest.fn(build);
     const invoice = Object.assign(new Invoice(), { total: new Money('EUR') });
@@ -210,13 +324,31 @@ describe('the createInstance option', () => {
     expect(createInstance).not.toHaveBeenCalled();
   });
 
-  it('is not called for the objects without a class, the Maps and the built-in values', () => {
+  it('is not called for the objects without a class, Array, Set and Map themselves and the built-in values', () => {
+    class Shelf {
+      @Type(() => String, { collection: Set })
+      tags: Set<string>;
+
+      @Type(() => String, { collection: Map })
+      labels: Map<string, string>;
+
+      @Type(() => String)
+      names: string[];
+    }
     const createInstance = jest.fn(build);
 
     expect(plainToInstance(Object, { a: 1 }, { createInstance })).toEqual({ a: 1 });
     expect(plainToInstance(Map, { a: 1 }, { createInstance })).toEqual(new Map([['a', 1]]));
+    expect(plainToInstance(Set, new Set([1]), { createInstance })).toEqual(new Set([1]));
     expect(plainToInstance(Date, '2026-12-16T10:00:00Z', { createInstance })).toBeInstanceOf(Date);
+    expect(plainToInstance(URL, 'https://example.com/', { createInstance })).toBeInstanceOf(URL);
     expect(createInstance).not.toHaveBeenCalled();
+    const shelf = plainToInstance(Shelf, { tags: ['a'], labels: { b: 'c' }, names: ['d'] }, { createInstance });
+    expect(shelf.tags).toEqual(new Set(['a']));
+    expect(shelf.labels).toEqual(new Map([['b', 'c']]));
+    expect(shelf.names).toEqual(['d']);
+    // Only the instance of Shelf.
+    expect(createInstance).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the values it sets with exposeDefaultValues', () => {

@@ -113,12 +113,13 @@ export interface ClassTransformOptions {
    * Builds the instances of the classes instead of `new cls()`, for classes whose constructors need arguments. It
    * receives the class and the object being transformed: the plain object, or the instance being copied. Every
    * property is then set as usual. It is called for every class the transformation makes an instance of, nested and
-   * discriminated classes included, and for the subclasses of `Array`, `Set` and `Map` whose instances
-   * `instanceToInstance` copies, with the collection as the source: only the copies of the elements or entries are then
-   * added, and the other properties of the new collection keep what this function gave them. It is never called for
-   * arrays, Sets and Maps themselves, records, plain objects and the built-in classes, nor for the collections that
-   * `plainToInstance` makes. What it returns must be an object, and for a subclass of `Array`, `Set` or `Map` a new,
-   * empty collection of that kind, never the one it receives, or the transformation throws a `TypeError`.
+   * discriminated classes included, and for the subclasses of `Array`, `Set` and `Map` whose instances the
+   * transformation fills, with the value that fills them as the source: only the transformed elements or entries are
+   * then added, and the other properties of the new collection keep what this function gave them. It is never called
+   * for arrays, Sets and Maps themselves, records, plain objects and the built-in classes. What it returns must be an
+   * object, and for a subclass of `Array`, `Set` or `Map` a new, empty collection of that kind, never the one it
+   * receives, or the transformation throws a `TypeError`. Without it, `new cls()` makes such a collection, emptied of
+   * what the constructor added.
    *
    * `instanceToPlain` calls it only to learn the properties that the instances of a class declare, for
    * `excludeExtraneousValues`, and gives it an empty object as the source: never the instance being transformed, whose

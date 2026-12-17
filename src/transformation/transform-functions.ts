@@ -28,11 +28,10 @@ export function instanceToPlain(object: unknown, options?: ClassTransformOptions
  * function throws a `TypeError`, and its types accept objects, arrays, `null` and `undefined` only. `null` and
  * `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or a `URL`,
  * is copied as in a property, whatever the class. A `Map` or a `Set` given with its class, or a subclass of it, becomes
- * a new instance of that class with its entries or elements, transformed as those of a property that holds one. `URL`
- * and its subclasses, whose instances are made from a string that no object holds, take a `URL`, which they copy into
- * their class, or an array of them: any other value but `null` and `undefined` makes the function throw a `TypeError`.
- * The classes of {@link ConversionTarget}, such as `Number` and `Date`, take values of any type, which they convert as
- * `@Type` does: a value they cannot convert is returned as it is, so their result is `unknown`.
+ * a new instance of that class, made as {@link instanceToInstance} makes the copies of collections, that holds only its
+ * entries or elements, transformed as those of a property that holds one. The classes of {@link ConversionTarget},
+ * such as `Number`, `Date` and `URL`, take values of any type, which they convert as `@Type` does: a value they cannot
+ * convert is returned as it is, so their result is `unknown`.
  *
  * A promise in the value becomes a promise of its transformed value, and a `@Transform` function that returns a promise
  * of its own throws a `TypeError`: {@link plainToInstanceAsync} waits for them.
@@ -68,8 +67,9 @@ export function plainToInstance(
 /**
  * Converts a class instance to a new instance of its class, or an array of instances, mutable or read-only, to a new
  * array of instances. An array, a `Set` or a `Map`, or an instance of a subclass of them, becomes a new collection of
- * the same class, with the copies of its elements or entries: the other properties of an instance of a subclass keep
- * what its constructor, or the `createInstance` option, gives them.
+ * the same class that holds only the copies of its elements or entries: those that the constructor of a subclass adds
+ * are removed first, and the other properties of an instance of a subclass keep what its constructor, or the
+ * `createInstance` option, gives them.
  *
  * A promise in the value becomes a promise of its transformed value, and a `@Transform` function that returns a promise
  * of its own throws a `TypeError`: {@link instanceToInstanceAsync} waits for them.

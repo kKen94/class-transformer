@@ -9,15 +9,21 @@ import {
   forEachElement,
   isBufferSource,
   isCollectionClass,
-  isConversionTarget,
   NodeBuffer,
   toBuffer,
 } from './built-in-values.js';
-import { convertValue, copyURL, isStrictTarget } from './conversions.js';
+import { convertValue, copyURL, isConversionTarget, isStrictTarget } from './conversions.js';
 import { applyCustomTransforms, type TransformCall } from './custom-transforms.js';
 import { type DiscriminatedMetadata, discriminate, type Target, writeDiscriminator } from './discriminators.js';
 import { PathWriter, readPath } from './path-writer.js';
-import { checkInstanceSource, isCollectionOf, isProtectedMember, newCollection, newInstance } from './instances.js';
+import {
+  checkInstanceSource,
+  copyClassOf,
+  isCollectionOf,
+  isProtectedMember,
+  newCollection,
+  newInstance,
+} from './instances.js';
 import { KeyExtrasFinder } from './key-extras-finder.js';
 import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
 import { defineRecordValue, finishWalk, put, SKIPPED, type Walk, writeAtPath, writeProperty } from './object-writes.js';
@@ -153,14 +159,18 @@ export class TransformOperationExecutor {
 
   /**
    * Transforms a `Map` or a `Set` given to `plainToInstance` with a class of its kind, by itself or in an array: into a
-   * new instance of the class, made with `new`, whose entries or elements are its own, transformed as values without a
-   * class, as those of a property that holds a `Map` or a `Set` are.
+   * new instance of the class, made as `newCollection` makes it, whose entries or elements are its own, transformed as
+   * values without a class, as those of a property that holds a `Map` or a `Set` are.
    */
   #transformOwnCollection(value: Map<unknown, unknown> | Set<unknown>, cls: AnyClass): unknown {
     if (value instanceof Set) return this.#transformArray(value, undefined, cls, true);
     this.#enter(value, true);
     try {
-      return this.#transformEntries(value, undefined, new (cls as new () => Map<unknown, unknown>)());
+      return this.#transformEntries(
+        value,
+        undefined,
+        newCollection(this.#options, cls, value) as Map<unknown, unknown>,
+      );
     } finally {
       this.#leave(value, true);
     }
@@ -227,8 +237,9 @@ export class TransformOperationExecutor {
   }
 
   /**
-   * Transforms the elements of an array or a `Set` into a new collection: an array, or a collection of the class that
-   * `arrayType` gives, transforming to a class, or of the class of the value, copying it.
+   * Transforms the elements of an array or a `Set` into a new collection, made as `newCollection` makes it: an array,
+   * or a collection of the class that `arrayType` gives, transforming to a class, or of the class of the value, copying
+   * it.
    *
    * @param isInstance - Whether the collection is the instance that `plainToInstance` makes, whose elements are data.
    */
@@ -239,13 +250,16 @@ export class TransformOperationExecutor {
     isInstance = false,
   ): unknown {
     const type = this.#transformationType;
+    const collection = value as unknown[] | Set<unknown>;
     // Only Array, Set and their subclasses make collections.
-    const newValue =
+    const cls =
       type === TransformationType.CLASS_TO_CLASS
-        ? newCollection(this.#options, value as unknown[] | Set<unknown>)
+        ? copyClassOf(collection)
         : type === TransformationType.PLAIN_TO_CLASS && isCollectionClass(arrayType)
-          ? new (arrayType as new () => unknown[] | Set<unknown>)()
-          : [];
+          ? arrayType
+          : undefined;
+    const newValue =
+      cls === undefined ? [] : (newCollection(this.#options, cls, collection) as unknown[] | Set<unknown>);
     // An async transformation fills the collection once its elements have resolved, in their order.
     const items: unknown[] | undefined = this.#async ? [] : undefined;
     this.#enter(value, isInstance);
@@ -313,7 +327,7 @@ export class TransformOperationExecutor {
    * Transforms the entries of a `Map`, or of a plain object that holds them, into a `Map`, or into a plain object when
    * transforming to a plain object. Each value is transformed to the target as an element of an array is, with its
    * discriminator: the keys are data, which the decorators of the class of the values never apply to. A `Map` that
-   * `instanceToInstance` copies keeps its class.
+   * `instanceToInstance` copies keeps its class, made as `newCollection` makes it.
    *
    * @param newMap - The new `Map`, when the class of the value does not give it.
    */
@@ -321,7 +335,9 @@ export class TransformOperationExecutor {
     const type = this.#transformationType;
     const map = value instanceof Map ? (value as Map<unknown, unknown>) : undefined;
     const copy =
-      type === TransformationType.CLASS_TO_CLASS && map !== undefined ? newCollection(this.#options, map) : undefined;
+      type === TransformationType.CLASS_TO_CLASS && map !== undefined
+        ? (newCollection(this.#options, copyClassOf(map), map) as Map<unknown, unknown>)
+        : undefined;
     const newValue = type === TransformationType.CLASS_TO_PLAIN ? {} : (newMap ?? copy ?? new Map<unknown, unknown>());
     const walk: Walk = { value: value as AnyObject, newValue, cls: undefined, metadata: undefined, writes: undefined };
     for (const key of map === undefined ? Object.keys(value) : [...map.keys()]) {
@@ -346,12 +362,8 @@ export class TransformOperationExecutor {
   ): unknown {
     const type = this.#transformationType;
     const toPlain = type === TransformationType.CLASS_TO_PLAIN;
-    let newValue: AnyObject = {};
-    if (!toPlain && cls !== undefined && cls !== Object) {
-      newValue = this.#options.createInstance
-        ? newInstance(this.#options, cls, value)
-        : new (cls as new () => AnyObject)();
-    }
+    const newValue: AnyObject =
+      !toPlain && cls !== undefined && cls !== Object ? newInstance(this.#options, cls, value) : {};
     const extras =
       this.#extrasByOptions || metadata?.hasPaths === true
         ? (this.#keyExtras ??= new KeyExtrasFinder(type, this.#options)).find(cls, metadata, newValue)

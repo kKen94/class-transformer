@@ -31,8 +31,8 @@ export interface URLConstructor {
 export const URLClass: URLConstructor | undefined = (globalThis as { URL?: URLConstructor }).URL;
 
 /**
- * Tells `URL` and its subclasses, whose instances are made from a string: an object holds none of what their
- * constructor needs.
+ * Tells `URL` and its subclasses, whose instances are made from a string: the conversions make them from a string that
+ * holds a URL, and copy a URL into them.
  */
 export function isURLClass(type: unknown): type is URLConstructor {
   if (URLClass === undefined || typeof type !== 'function') return false;
@@ -168,16 +168,6 @@ export function toBuffer(value: unknown, buffer: BufferClass): unknown {
   if (isByteArray(value)) return buffer.from(value);
   if (isBufferJson(value)) return buffer.from(value.data);
   return value;
-}
-
-/**
- * Tells whether `plainToInstance` converts primitive values into instances of a class: `String`, `Number`,
- * `Boolean`, `Date` and `Buffer` do. The instances of the other classes are objects, made from objects only.
- */
-export function isConversionTarget(cls: unknown): boolean {
-  return (
-    cls === String || cls === Number || cls === Boolean || cls === Date || (cls !== undefined && cls === NodeBuffer)
-  );
 }
 
 /**
