@@ -13,6 +13,8 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+## [1.0.0][v1.0.0] - 2026-12-17
+
 First release of the fork, published on npm as `@kken94/class-transformer`. It brings the library to current TypeScript
 and Node.js: standard decorators, ESM and CommonJS builds, and the removal of the APIs deprecated in 0.5. See
 [Migrating from 0.5](#migrating-from-05) below.
