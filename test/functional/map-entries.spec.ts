@@ -68,6 +68,31 @@ describe('the entries of a Map', () => {
       expect(copy.get('photo')).toEqual({ id: 7 });
     });
 
+    it('plainToInstance with Map, or a subclass of it, transforms them into a new Map of that class', async () => {
+      class Registry extends Map<unknown, unknown> {}
+
+      for (const cls of [Map, Registry]) {
+        const map = mixedMap();
+        const results = [plainToInstance(cls, map), await plainToInstanceAsync(cls, map)];
+        for (const result of results as Map<unknown, unknown>[]) {
+          expect(Object.getPrototypeOf(result)).toBe(cls.prototype);
+          expect(result).not.toBe(map);
+          expect([...result.keys()]).toEqual(['a', 'b', 'photo', 1, true]);
+          expect(result.get('b')).toEqual({ c: 2 });
+          expect(result.get('b')).not.toBe(map.get('b'));
+          expect(result.get('photo')).toBeInstanceOf(Photo);
+          expect(result.get('photo')).toEqual({ id: 7 });
+        }
+      }
+    });
+
+    it('plainToInstance with Map transforms each Map of an array the same way', () => {
+      const [first, second] = plainToInstance(Map, [new Map([['a', { b: 1 }]]), { c: 2 }]);
+
+      expect(first).toEqual(new Map([['a', { b: 1 }]]));
+      expect(second).toEqual(new Map([['c', 2]]));
+    });
+
     it('leaves out an entry that refers to an object being transformed, which instanceToInstance keeps', async () => {
       const map = new Map<string, unknown>([['leaf', { name: 'leaf' }]]);
       map.set('self', map);

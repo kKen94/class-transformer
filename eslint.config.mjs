@@ -6,8 +6,8 @@ import jest from 'eslint-plugin-jest';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  // The base, the same in class-transformer, class-validator and routing-controllers. class-transformer adds no blocks
-  // of its own: no file turns rules off.
+  // The base, the same in class-transformer, class-validator and routing-controllers, down to the blocks of this
+  // repository.
   // The files git ignores, such as the builds and the coverage, as Prettier does.
   includeIgnoreFile(join(import.meta.dirname, '.gitignore')),
   js.configs.recommended,
@@ -38,8 +38,8 @@ export default defineConfig(
     },
   },
   {
-    // The scripts, the benchmark and the configuration files, in JavaScript. scripts/tsconfig.json type-checks them, and
-    // the compiler reports the names that are not defined, as it does in the TypeScript files.
+    // The scripts, the benchmark and the configuration files, in JavaScript. scripts/tsconfig.json type-checks them,
+    // and the compiler reports the names that are not defined, as it does in the TypeScript files.
     files: ['*.{js,mjs,cjs}', 'scripts/**/*.{js,mjs,cjs}', 'bench/**/*.{js,mjs,cjs}'],
     rules: {
       'no-undef': 'off',
@@ -54,4 +54,6 @@ export default defineConfig(
       'max-lines-per-function': ['error', { max: 50, skipBlankLines: true, skipComments: true }],
     },
   },
+
+  // The blocks of class-transformer.
 );

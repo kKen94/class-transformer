@@ -45,8 +45,14 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
 - **Size budgets.** `scripts/check-builds.mjs` bundles each entry of the package for the browser with esbuild, fails if
   a module of Node.js reaches the bundle, and holds the budgets of the bundle and of the tarball. A change that needs
   more raises the number in the same pull request, and says why.
-- **Documentation comments.** Every export has a TSDoc comment. `npm run docs` builds the API reference with TypeDoc
-  into `docs/`, which git ignores, and fails on any warning, such as a link to a name that does not exist.
+- **Packing.** `scripts/pack.mjs` packs the tarball that CD publishes, and the package checks and the clean install of
+  CI pack theirs with it. It leaves out of the packed package.json the scripts that npm runs when it installs a package,
+  such as `prepare`, which installs the git hooks of this repository: npm warns the users of a package that has them,
+  unless their allowScripts covers them. The package checks install the tarball in a new project with
+  `--strict-allow-scripts`, which fails on any.
+- **Documentation comments.** Every export, and every member of an exported class, interface or object, has a TSDoc
+  comment. `npm run docs` builds the API reference with TypeDoc into `docs/`, which git ignores, and fails on any
+  warning, such as a missing comment or a link to a name that does not exist.
 - **Unused code.** Knip fails on files, exports and dependencies that nothing uses.
 - **Dependencies.** A new dependency of the package needs a license that `scripts/check-licenses.mjs` accepts. Every
   action in `.github/workflows` is pinned to a full commit SHA, with its version in a comment.
@@ -62,6 +68,10 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
 - **Speed.** `npm run bench` compares the transformations of the build in `dist/` with the previous release, which it
   fetches from npm into a temporary folder, or with the release that `npm run bench -- <spec>` names: run it before and
   after a change to the transformation or to the metadata storage.
+- **Release notes.** CD drafts the GitHub release with the section of the version in CHANGELOG.md and the link
+  definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs` fails
+  when a section would be longer: a long text goes to a file of its own, which the section links. The migration guide,
+  [Migrating from 0.5](CHANGELOG.md#migrating-from-05), is part of the section of 1.0.0, so it counts toward the limit.
 
 Besides `npm run verify`, CI runs:
 
@@ -106,9 +116,9 @@ trusted publisher on npmjs.com.
 
 4. CD checks that the tag matches the version of `package.json`, that the commit is on `main` and that CHANGELOG.md
    dates the version; then it runs `npm audit signatures`, `npm audit --omit=dev --audit-level=high` and
-   `npm run verify`. It packs the package, stages the tarball on npm with provenance (dist-tag `latest`, or `next` for a
-   prerelease), and drafts the GitHub release with the notes of the version, the tarball, its SBOM in CycloneDX format
-   and `SHA256SUMS`.
+   `npm run verify`. It packs the package with `scripts/pack.mjs`, stages the tarball on npm with provenance (dist-tag
+   `latest`, or `next` for a prerelease), and drafts the GitHub release with the notes of the version, the tarball, its
+   SBOM in CycloneDX format and `SHA256SUMS`.
 5. Check the staged version in the Staged Packages tab of npmjs.com, or with `npm stage list @kken94/class-transformer`,
    `npm stage view <stage-id>` and `npm stage download <stage-id>`, and compare the tarball with `SHA256SUMS` of the
    draft release. Approve it with `npm stage approve <stage-id>`, or refuse it with `npm stage reject <stage-id>`: both

@@ -167,6 +167,14 @@ function getOwnMetadata(target: AnyClass): OwnMetadata {
   };
 }
 
+/** The strategy that `@Expose()` or `@Exclude()` on a class itself sets: 'none' with both, undefined without them. */
+function ownStrategy(metadata: OwnMetadata): ClassMetadata['strategy'] | undefined {
+  const exclude = metadata.excludes.get(undefined) !== undefined;
+  const expose = metadata.exposes.get(undefined) !== undefined;
+  if (exclude === expose) return exclude ? 'none' : undefined;
+  return exclude ? 'excludeAll' : 'exposeAll';
+}
+
 /** The class and its ancestors, the nearest first. */
 function getChain(target: AnyClass): readonly AnyClass[] {
   let chain = chains.get(target);
@@ -228,7 +236,10 @@ export class ClassMetadata {
   /** The classes of the chain that had no decorator metadata of their own: they may be in the middle of their
    * definition, and get it later. */
   readonly pending: readonly AnyClass[];
-  /** The strategy that `@Expose` or `@Exclude` on the class itself sets; 'none' without them, or with both. */
+  /**
+   * The strategy that `@Expose()` or `@Exclude()` on the class itself sets, or without them the one of its nearest
+   * ancestor that has one of them; 'none' with both, and when no class of the chain has them.
+   */
   readonly strategy: 'excludeAll' | 'exposeAll' | 'none';
   /** `@Type` by property. */
   readonly types: ReadonlyMap<string, TypeMetadata>;
@@ -253,9 +264,7 @@ export class ClassMetadata {
     this.#target = target;
     this.pending = chain.filter(cls => !hasOwnMetadata(cls));
     const own = chain.map(getOwnMetadata);
-    const exclude = own[0]?.excludes.get(undefined);
-    const expose = own[0]?.exposes.get(undefined);
-    this.strategy = (exclude && expose) || (!exclude && !expose) ? 'none' : exclude ? 'excludeAll' : 'exposeAll';
+    this.strategy = own.map(ownStrategy).find(strategy => strategy !== undefined) ?? 'none';
     this.types = nearest(own, metadata => metadata.types);
     this.exposes = nearest(own, metadata => metadata.exposes);
     this.excludes = nearest(own, metadata => metadata.excludes);

@@ -32,9 +32,11 @@ export class ClassTransformer {
    * A class whose instances are objects is made from objects: given anything else, or an array with anything else,
    * the method throws a `TypeError`, and its types accept objects, arrays, `null` and `undefined` only. `null` and
    * `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or a `URL`,
-   * is copied as in a property, whatever the class. The classes of {@link ConversionTarget}, such as `Number` and
-   * `Date`, take values of any type, which they convert as `@Type` does: a value they cannot convert is returned as it
-   * is, so their result is `unknown`.
+   * is copied as in a property, whatever the class. `URL` and its subclasses, whose instances are made from a string
+   * that no object holds, take a `URL`, which they copy into their class, or an array of them: any other value but
+   * `null` and `undefined` makes the method throw a `TypeError`. The classes of {@link ConversionTarget}, such as
+   * `Number` and `Date`, take values of any type, which they convert as `@Type` does: a value they cannot convert is
+   * returned as it is, so their result is `unknown`.
    */
   plainToInstance(
     cls: ClassConstructor<unknown> & ConversionTarget,

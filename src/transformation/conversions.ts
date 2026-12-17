@@ -1,3 +1,5 @@
+import { isURLClass, URLClass, type URLConstructor } from './built-in-values.js';
+
 /**
  * A decimal number: an optional sign, digits, an optional fraction and an optional exponent. No blanks, no hexadecimal,
  * binary or octal prefixes, no `Infinity` and no `NaN`.
@@ -11,15 +13,24 @@ const DECIMAL = /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:[Zz]|([+-])(\d{2}):(\d{2}))$/;
 
 /**
- * The classes whose conversions are strict: `Number`, `Boolean` and `Date`.
+ * The classes whose conversions are strict: `String`, `Number`, `Boolean`, `Date`, and `URL` and its subclasses.
  */
-export type StrictTarget = NumberConstructor | BooleanConstructor | DateConstructor;
+export type StrictTarget =
+  StringConstructor | NumberConstructor | BooleanConstructor | DateConstructor | URLConstructor;
 
 /**
  * Tells the classes whose conversions are strict.
  */
 export function isStrictTarget(type: unknown): type is StrictTarget {
-  return type === Number || type === Boolean || type === Date;
+  return type === String || type === Number || type === Boolean || type === Date || isURLClass(type);
+}
+
+/**
+ * The copy of a URL given to `URL` or to a subclass of it: a URL of that class, made from the `href` of the value.
+ * Undefined for the other classes and values.
+ */
+export function copyURL(type: StrictTarget, value: object): object | undefined {
+  return URLClass !== undefined && value instanceof URLClass && isURLClass(type) ? new type(value.href) : undefined;
 }
 
 /**
@@ -56,31 +67,47 @@ function parseDateTime(text: string): Date | undefined {
   return new Date(date.getTime() - offsetMinutes * 60_000);
 }
 
+/** The date of a date-time of RFC 3339, or of a finite number of milliseconds since 1970; else the value itself. */
+function toDate(value: unknown): unknown {
+  if (typeof value === 'string') return parseDateTime(value) ?? value;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date;
+}
+
 /**
- * Converts a value to a string with `String()`, for `@Type(() => String)` and implicit conversion. Undefined when
- * `String()` throws, as it does on an object whose `toString` and `valueOf` give no primitive, such as the
- * `{ "toString": null }` that a JSON body can hold.
+ * The URL of a string that the class, `URL` or a subclass of it, parses without a base, which `URL.canParse` tells;
+ * else the value itself. Where the platform lacks `URL.canParse`, the constructor tells it by throwing.
  */
-export function convertToString(value: unknown): string | undefined {
+function toURL(url: URLConstructor, value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  if (typeof url.canParse === 'function') return url.canParse(value) ? new url(value) : value;
   try {
-    return String(value);
+    return new url(value);
   } catch {
-    return undefined;
+    return value;
   }
 }
 
 /**
- * Converts a value that is not an object to a `Number`, a `Boolean` or a `Date`, for `@Type` and implicit conversion.
- * The conversions are strict:
+ * Converts a value that is not an object to a `String`, a `Number`, a `Boolean`, a `Date` or a `URL`, for `@Type`
+ * and implicit conversion. The conversions are strict:
  *
+ * - a string comes from a string, a finite number, a bigint or a boolean, with `String()`;
  * - a number comes from a finite number, or from a string holding a finite decimal number;
  * - a boolean comes from `true`, `false`, `1`, `0`, `'true'`, `'false'`, `'1'` and `'0'`;
  * - a date comes from a date-time of RFC 3339 with an offset whose fields are a real date and time, such as
- *   `2026-12-16T10:00:00Z`, or from a finite number of milliseconds since 1970 within the range of dates.
+ *   `2026-12-16T10:00:00Z`, or from a finite number of milliseconds since 1970 within the range of dates;
+ * - a URL, or an instance of a subclass of `URL`, comes from a string that `URL.canParse` accepts without a base.
  *
- * Any other value is returned as it is, for the validation to reject.
+ * Any other value, such as a symbol, a function, `NaN` or an infinity, is returned as it is, for the validation to
+ * reject.
  */
 export function convertValue(type: StrictTarget, value: unknown): unknown {
+  if (type === String) {
+    const primitive = ['string', 'bigint', 'boolean'].includes(typeof value) || Number.isFinite(value);
+    return primitive ? String(value) : value;
+  }
   if (type === Boolean) {
     if (value === true || value === 1 || value === 'true' || value === '1') return true;
     if (value === false || value === 0 || value === 'false' || value === '0') return false;
@@ -90,8 +117,5 @@ export function convertValue(type: StrictTarget, value: unknown): unknown {
     const number = typeof value === 'string' && DECIMAL.test(value) ? Number(value) : NaN;
     return Number.isFinite(number) ? number : value;
   }
-  if (typeof value === 'string') return parseDateTime(value) ?? value;
-  if (typeof value !== 'number' || !Number.isFinite(value)) return value;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date;
+  return type === Date ? toDate(value) : toURL(type as URLConstructor, value);
 }

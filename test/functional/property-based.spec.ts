@@ -141,11 +141,25 @@ describe('conversions of generated values', () => {
     );
   });
 
-  it('converts every value but null and undefined with String()', () => {
-    const value = fc.oneof(fc.string(), fc.double(), fc.bigInt(), fc.boolean());
+  it('converts every string, finite number, bigint and boolean with String(), and no other primitive', () => {
+    const convertible = fc.oneof(
+      fc.string(),
+      fc.double({ noNaN: true, noDefaultInfinity: true }),
+      fc.bigInt(),
+      fc.boolean(),
+    );
     fc.assert(
-      fc.property(value, input => {
+      fc.property(convertible, input => {
         expect(plainToInstance(String, input)).toBe(String(input));
+      }),
+    );
+    const other = fc.oneof(
+      fc.constantFrom(NaN, Infinity, -Infinity),
+      fc.string().map(description => Symbol(description)),
+    );
+    fc.assert(
+      fc.property(other, input => {
+        expect(plainToInstance(String, input)).toBe(input);
       }),
     );
   });

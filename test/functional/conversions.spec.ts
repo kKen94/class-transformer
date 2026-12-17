@@ -9,6 +9,12 @@ class Values {
 
   @Type(() => Date)
   at: unknown;
+
+  @Type(() => String)
+  name: unknown;
+
+  @Type(() => URL)
+  link: unknown;
 }
 
 function convert(property: keyof Values, value: unknown): unknown {
@@ -20,8 +26,8 @@ function utc(...fields: [number, number, number, number?, number?, number?, numb
   return Date.UTC(...fields);
 }
 
-// Booleans, numbers and dates come only from values that hold one without doubt: any other value is left as it is,
-// for the validation to reject.
+// Strings, booleans, numbers, dates and URLs come only from values that hold one without doubt: any other value is left
+// as it is, for the validation to reject.
 describe('strict conversions', () => {
   describe('to Boolean', () => {
     it.each([
@@ -165,10 +171,130 @@ describe('strict conversions', () => {
     });
   });
 
+  describe('to String', () => {
+    it.each([
+      ['text', 'text'],
+      ['', ''],
+      [42, '42'],
+      [-1.5, '-1.5'],
+      [-0, '0'],
+      [1e21, '1e+21'],
+      [10n, '10'],
+      [true, 'true'],
+      [false, 'false'],
+    ])('converts %p to %p', (value, expected) => {
+      expect(convert('name', value)).toBe(expected);
+    });
+
+    it.each([[NaN], [Infinity], [-Infinity], [Symbol('name')], [() => 'name']])('leaves %p as it is', value => {
+      expect(convert('name', value)).toBe(value);
+    });
+
+    it('copies a class instance as an instance of its class, never as text', () => {
+      class Person {
+        name = 'Ada';
+
+        toString(): string {
+          return this.name;
+        }
+      }
+      const person = new Person();
+      const copy = convert('name', person);
+
+      expect(copy).toBeInstanceOf(Person);
+      expect(copy).toEqual(person);
+      expect(copy).not.toBe(person);
+    });
+
+    it.each([['{"toString":null}'], ['{"toString":"x","valueOf":1}'], ['{"toString":{},"valueOf":[]}']])(
+      'copies the object of %s as an object without a class, whatever its toString and valueOf',
+      json => {
+        const object = JSON.parse(json) as object;
+        const result = convert('name', object);
+
+        expect(result).toEqual(object);
+        expect(result).not.toBe(object);
+        expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      },
+    );
+  });
+
+  describe('to URL', () => {
+    it.each([
+      ['https://example.com/a?b=c#d', 'https://example.com/a?b=c#d'],
+      ['HTTPS://EXAMPLE.COM', 'https://example.com/'],
+      ['mailto:ada@example.com', 'mailto:ada@example.com'],
+      ['urn:isbn:0451450523', 'urn:isbn:0451450523'],
+    ])('converts %p to the URL %p', (value, href) => {
+      const url = convert('link', value);
+
+      expect(url).toBeInstanceOf(URL);
+      expect((url as URL).href).toBe(href);
+    });
+
+    it.each([
+      ['/a/b'],
+      ['example.com'],
+      ['//example.com/a'],
+      ['https://'],
+      ['http://exa mple.com'],
+      [''],
+      [42],
+      [true],
+    ])('leaves %p, which no URL is made of without a base, as it is', value => {
+      expect(convert('link', value)).toBe(value);
+    });
+
+    it('copies a URL', () => {
+      const link = new URL('https://example.com/a');
+      const copy = convert('link', link);
+
+      expect(copy).toBeInstanceOf(URL);
+      expect(copy).not.toBe(link);
+      expect((copy as URL).href).toBe(link.href);
+    });
+
+    it('converts a string into a subclass of URL, copies a URL into it, and never calls its constructor with nothing', () => {
+      class Link extends URL {}
+      class Bookmark {
+        @Type(() => Link)
+        link: unknown;
+      }
+      const convertLink = (value: unknown): unknown => plainToInstance(Bookmark, { link: value }).link;
+
+      for (const [value, href] of [
+        ['https://example.com/a', 'https://example.com/a'],
+        [new URL('https://example.com/b'), 'https://example.com/b'],
+        [new Link('https://example.com/c'), 'https://example.com/c'],
+      ] as const) {
+        const url = convertLink(value);
+
+        expect(url).toBeInstanceOf(Link);
+        expect(url).not.toBe(value);
+        expect((url as Link).href).toBe(href);
+      }
+      expect(convertLink('/a/b')).toBe('/a/b');
+      expect(convertLink({ href: 'https://example.com/' })).toStrictEqual({ href: 'https://example.com/' });
+    });
+
+    it('tells the strings with the constructor where the platform has no URL.canParse', () => {
+      const canParse = Object.getOwnPropertyDescriptor(URL, 'canParse') as PropertyDescriptor;
+      Object.defineProperty(URL, 'canParse', { ...canParse, value: undefined });
+      try {
+        expect((convert('link', 'https://example.com/') as URL).href).toBe('https://example.com/');
+        expect(convert('link', '/a/b')).toBe('/a/b');
+      } finally {
+        Object.defineProperty(URL, 'canParse', canParse);
+      }
+    });
+  });
+
   it.each([
     ['flag', { value: true }],
     ['count', { value: 1 }],
     ['at', { time: 0 }],
+    ['name', { first: 'Ada' }],
+    ['link', { href: 'https://example.com/' }],
   ] as const)('copies an object given to %s as an object without a class', (property, object) => {
     const result = convert(property, object);
 
@@ -181,6 +307,8 @@ describe('strict conversions', () => {
     ['flag', new Boolean(true)],
     ['count', new Number(5)],
     ['at', new Number(7)],
+    ['name', new String('Ada')],
+    ['link', new String('https://example.com/')],
   ] as const)(
     'copies an object that wraps a primitive, given to %s, with the primitive it holds',
     (property, wrapper) => {
@@ -192,41 +320,50 @@ describe('strict conversions', () => {
     },
   );
 
-  it('copies a Date given to Number or Boolean, which holds no number or boolean', () => {
+  it('copies a Date given to Number, Boolean, String or URL, which holds no number, boolean, text or URL', () => {
     const date = new Date(utc(2026, 11, 16));
 
-    for (const property of ['count', 'flag'] as const) {
+    for (const property of ['count', 'flag', 'name', 'link'] as const) {
       const copy = convert(property, date);
       expect(copy).toEqual(date);
       expect(copy).not.toBe(date);
     }
   });
 
-  it('converts the value of a promise given to Number, Boolean or Date once it resolves', async () => {
+  it('converts the value of a promise given to Number, Boolean, Date, String or URL once it resolves', async () => {
     const count = convert('count', Promise.resolve('42'));
     const flag = convert('flag', Promise.resolve('true'));
     const at = convert('at', Promise.resolve('2026-12-16T10:00:00Z'));
+    const name = convert('name', Promise.resolve(7));
+    const link = convert('link', Promise.resolve('https://example.com/'));
 
     expect(count).toBeInstanceOf(Promise);
     await expect(count).resolves.toBe(42);
     await expect(flag).resolves.toBe(true);
     await expect(at).resolves.toEqual(new Date(utc(2026, 11, 16, 10)));
+    await expect(name).resolves.toBe('7');
+    await expect(link).resolves.toEqual(new URL('https://example.com/'));
   });
 
-  it.each([['flag'], ['count'], ['at']] as const)('keeps null and undefined given to %s', property => {
-    expect(convert(property, null)).toBeNull();
-    expect(convert(property, undefined)).toBeUndefined();
-  });
+  it.each([['flag'], ['count'], ['at'], ['name'], ['link']] as const)(
+    'keeps null and undefined given to %s',
+    property => {
+      expect(convert(property, null)).toBeNull();
+      expect(convert(property, undefined)).toBeUndefined();
+    },
+  );
 
   it('converts each element of an array, and leaves the ones it cannot convert', () => {
     expect(convert('count', ['1', 'x', 2])).toEqual([1, 'x', 2]);
     expect(convert('flag', ['true', 'yes'])).toEqual([true, 'yes']);
+    expect(convert('name', ['a', 1, NaN, ['b', 2]])).toEqual(['a', '1', NaN, ['b', '2']]);
+    expect(convert('link', ['https://example.com/', '/a'])).toEqual([new URL('https://example.com/'), '/a']);
   });
 
   it('converts the values of an instance to a plain object the same way', () => {
-    const values = Object.assign(new Values(), { flag: '0', count: '12.5', at: '2026-12-16' });
+    const values = Object.assign(new Values(), { flag: '0', count: '12.5', at: '2026-12-16', name: 5, link: 'x' });
 
-    expect(instanceToPlain(values)).toEqual({ flag: false, count: 12.5, at: '2026-12-16' });
+    expect(instanceToPlain(values)).toEqual({ flag: false, count: 12.5, at: '2026-12-16', name: '5', link: 'x' });
   });
 
   it('converts the values given to plainToInstance with a built-in class the same way', () => {
@@ -235,57 +372,9 @@ describe('strict conversions', () => {
     expect(plainToInstance(Boolean, 'false')).toBe(false);
     expect(plainToInstance(Date, '2026-12-16')).toBe('2026-12-16');
     expect(plainToInstance(Number, ['1', 'x'])).toEqual([1, 'x']);
-  });
-});
-
-// String converts any value with String(), but for an object that String() cannot convert, which a JSON body can hold.
-describe('conversions to String', () => {
-  class Named {
-    @Type(() => String)
-    name: unknown;
-  }
-
-  function nameOf(value: unknown): unknown {
-    return plainToInstance(Named, { name: value }).name;
-  }
-
-  it.each([
-    [42, '42'],
-    [true, 'true'],
-    [{}, '[object Object]'],
-    [
-      ['a', 'b'],
-      ['a', 'b'],
-    ],
-  ])('converts %p to %p', (value, expected) => {
-    expect(nameOf(value)).toEqual(expected);
-  });
-
-  it.each([['{"toString":null}'], ['{"toString":"x","valueOf":1}'], ['{"toString":{},"valueOf":[]}']])(
-    'copies the object of %s, which String() cannot convert, as an object without a class',
-    json => {
-      const object = JSON.parse(json) as object;
-      const result = nameOf(object);
-
-      expect(result).toEqual(object);
-      expect(result).not.toBe(object);
-      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
-    },
-  );
-
-  it('copies an object whose own conversion to a string throws', () => {
-    const object = {
-      toString(): string {
-        throw new Error('no text');
-      },
-    };
-
-    expect(nameOf(object)).toEqual(object);
-    expect(plainToInstance(String, object)).toEqual(object);
-  });
-
-  it('converts the value given to plainToInstance with String the same way', () => {
     expect(plainToInstance(String, 5)).toBe('5');
+    expect(plainToInstance(String, Symbol.iterator)).toBe(Symbol.iterator);
     expect(plainToInstance(String, JSON.parse('{"toString":null}') as object)).toEqual({ toString: null });
+    expect(plainToInstance(String, new Date(0))).toEqual(new Date(0));
   });
 });

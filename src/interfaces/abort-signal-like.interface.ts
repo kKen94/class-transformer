@@ -21,6 +21,12 @@ export interface AbortSignalLike {
  * {@link AbortSignalLike}: the type of the `signal` option of the async transformations, and of the `signal` that
  * `@Transform` functions receive there.
  */
-export type PlatformAbortSignal = typeof globalThis extends { AbortSignal: { prototype: infer Signal } }
+export type PlatformAbortSignal = typeof globalThis extends {
+  /** The `AbortSignal` class, when the type declarations of the application declare one. */
+  AbortSignal: {
+    /** The prototype of the class, whose type is the type of its instances. */
+    prototype: infer Signal;
+  };
+}
   ? Signal
   : AbortSignalLike;

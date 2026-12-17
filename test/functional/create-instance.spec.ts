@@ -110,6 +110,98 @@ describe('the createInstance option', () => {
     expect(sources).toEqual([invoice, total]);
   });
 
+  it('builds the subclasses of Array, Set and Map that instanceToInstance copies, from the collections it copies', () => {
+    class Lines extends Array<Money> {
+      readonly currency: string;
+
+      constructor(currency: string) {
+        super();
+        this.currency = currency;
+      }
+    }
+    class Tags extends Set<string> {}
+    class Ledger extends Map<string, Money> {}
+    const lines = Object.assign(new Lines('EUR'), { 0: new Money('EUR') });
+    const tags = new Tags(['paid']);
+    const ledger = new Ledger([['vat', new Money('CHF')]]);
+    const sources: object[] = [];
+    const createInstance = (cls: ClassConstructor<object>, source: object): object => {
+      sources.push(source);
+      return cls === Lines ? new Lines((source as Lines).currency) : build(cls, source);
+    };
+
+    const copy = instanceToInstance({ lines, tags, ledger, plain: [1], set: new Set([1]) }, { createInstance });
+
+    expect(copy.lines).toBeInstanceOf(Lines);
+    expect(copy.lines.currency).toBe('EUR');
+    expect(copy.lines[0]).toEqual(new Money('EUR'));
+    expect(copy.tags).toBeInstanceOf(Tags);
+    expect([...copy.tags]).toEqual(['paid']);
+    expect(copy.ledger).toBeInstanceOf(Ledger);
+    expect(copy.ledger.get('vat')?.currency).toBe('CHF');
+    // Array, Set and Map themselves, and plain objects, never call it.
+    expect(sources).toEqual([lines, lines[0], tags, ledger, ledger.get('vat')]);
+  });
+
+  it.each<[string, string, new () => object, object[]]>([
+    ['array', 'Array', class Lines extends Array<string> {}, [new Set(), new Map(), {}]],
+    ['Set', 'Set', class Tags extends Set<string> {}, [[], new Map(), {}]],
+    ['Map', 'Map', class Ledger extends Map<string, string> {}, [[], new Set(), {}]],
+  ])(
+    'throws a TypeError that names the subclass when it does not return a new, empty %s',
+    (kind, base, cls, others) => {
+      // An object made from the prototype of the subclass holds no data of the collection either.
+      const results: [unknown, string][] = [
+        ...others.map((other): [unknown, string] => [other, 'another object']),
+        [Object.create(cls.prototype), 'another object'],
+        [null, 'null'],
+        [5, 'a number'],
+      ];
+      for (const [result, shown] of results) {
+        expect(() => instanceToInstance(new cls(), { createInstance: () => result as object })).toThrow(
+          new TypeError(
+            `createInstance returned ${shown} for ${cls.name}, a subclass of ${base}: it must return a new, empty ${kind}.`,
+          ),
+        );
+      }
+    },
+  );
+
+  it.each<[string, string, (item: object) => Iterable<unknown> & object]>([
+    ['array', 'Array', item => class Lines extends Array<object> {}.from([item])],
+    ['Set', 'Set', item => new (class Tags extends Set<object> {})([item])],
+    ['Map', 'Map', item => new (class Ledger extends Map<string, object> {})([['vat', item]])],
+  ])(
+    'throws a TypeError when it returns the %s it copies, or one that is not empty, and leaves the source as it is',
+    (kind, base, make) => {
+      const item = { id: 1 };
+      const source = make(item);
+      const error = (shown: string): TypeError =>
+        new TypeError(
+          `createInstance returned ${shown} for ${source.constructor.name}, a subclass of ${base}: it must return a ` +
+            `new, empty ${kind}.`,
+        );
+      // A constructor that takes the data of a collection fills the new one with the elements of the source.
+      const fromSource = (cls: ClassConstructor<object>, from: object): object =>
+        new (cls as new (data: object) => object)(from);
+
+      expect(() => instanceToInstance(source, { createInstance: (_cls, from) => from })).toThrow(
+        error('the collection being copied'),
+      );
+      // An empty one too: the copy would be the collection itself.
+      const empty = new (source.constructor as new () => object)();
+      expect(() => instanceToInstance(empty, { createInstance: (_cls, from) => from })).toThrow(
+        error('the collection being copied'),
+      );
+      expect(() => instanceToInstance(source, { createInstance: fromSource })).toThrow(
+        error('a collection that is not empty'),
+      );
+      // The source still holds its one element or entry, which no copy replaced.
+      expect([...source]).toHaveLength(1);
+      expect([...source].flat()).toContain(item);
+    },
+  );
+
   it('is not called by instanceToPlain, which makes plain objects', () => {
     const createInstance = jest.fn(build);
     const invoice = Object.assign(new Invoice(), { total: new Money('EUR') });

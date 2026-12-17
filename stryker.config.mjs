@@ -8,7 +8,7 @@ export default {
   checkers: ['typescript'],
   tsconfigFile: 'tsconfig.json',
   // Stryker turns off the type checks of the files that the tests load, so that every mutant reaches the tests.
-  // test/types is left out: Jest never runs it, and Stryker cannot parse its `accessor` fields next to the
+  // test/types is left out: Jest never runs it, and Stryker cannot parse `accessor` fields next to the
   // `@ts-expect-error` comments that it would have to remove.
   disableTypeChecks: '{src/**/*,test/*,test/!(types)/**/*}.ts',
   // The files that leave code in the JavaScript, as for the coverage in jest.config.js.

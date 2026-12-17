@@ -17,9 +17,28 @@ type AnyConstructor = abstract new (...args: never) => object;
 export const NodeBuffer: BufferClass | undefined = (globalThis as { Buffer?: BufferClass }).Buffer;
 
 /**
+ * The `URL` class of Node.js and of the web, with the members the transformer uses.
+ */
+export interface URLConstructor {
+  new (url: string): { readonly href: string };
+  /** Tells a string that the constructor parses without a base. Browsers released before the end of 2023 lack it. */
+  readonly canParse?: (url: string) => boolean;
+}
+
+/**
  * The `URL` class of Node.js and of the web, which the ES2022 library of TypeScript does not declare.
  */
-const URLClass = (globalThis as { URL?: new (url: string) => { readonly href: string } }).URL;
+export const URLClass: URLConstructor | undefined = (globalThis as { URL?: URLConstructor }).URL;
+
+/**
+ * Tells `URL` and its subclasses, whose instances are made from a string: an object holds none of what their
+ * constructor needs.
+ */
+export function isURLClass(type: unknown): type is URLConstructor {
+  if (URLClass === undefined || typeof type !== 'function') return false;
+  const prototype: unknown = type.prototype;
+  return type === URLClass || prototype instanceof URLClass;
+}
 
 /**
  * The stream classes of Node.js and of the web. A stream can be neither copied nor walked, so values of these classes

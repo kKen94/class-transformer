@@ -95,8 +95,10 @@ describe('a property that a class and its parent both expose', () => {
   });
 });
 
-describe('@Exclude() on a class', () => {
-  it('sets the strategy of that class only, never of its subclasses', () => {
+// A class without @Exclude() or @Expose() of its own takes the strategy of its nearest ancestor that has one: a subclass
+// of a class that exposes only some of its properties never transforms the others.
+describe('@Exclude() and @Expose() on a class', () => {
+  function users() {
     @Exclude()
     class User {
       @Expose()
@@ -107,13 +109,80 @@ describe('@Exclude() on a class', () => {
 
     class Customer extends User {}
 
-    @Exclude()
+    class VipCustomer extends Customer {}
+
+    @Expose()
     class Employee extends User {}
 
-    const withPassword = <T extends User>(user: T): T => Object.assign(user, { id: 1, password: 'secret' });
+    class Manager extends Employee {}
 
-    expect(instanceToPlain(withPassword(new User()))).toStrictEqual({ id: 1 });
-    expect(instanceToPlain(withPassword(new Customer()))).toStrictEqual({ id: 1, password: 'secret' });
-    expect(instanceToPlain(withPassword(new Employee()))).toStrictEqual({ id: 1 });
+    @Exclude()
+    @Expose()
+    class Guest extends User {}
+
+    class Visitor extends Guest {}
+
+    return { User, Customer, VipCustomer, Employee, Manager, Guest, Visitor };
+  }
+
+  const withPassword = <T extends object>(user: T): T => Object.assign(user, { id: 1, password: 'secret' });
+  const plain = { id: 1, password: 'secret' };
+
+  it('set the strategy of the subclasses that have neither, from their nearest ancestor that has one', () => {
+    const { User, Customer, VipCustomer } = users();
+
+    for (const cls of [User, Customer, VipCustomer]) {
+      expect(instanceToPlain(withPassword(new cls()))).toStrictEqual({ id: 1 });
+      for (const result of [instanceToInstance(withPassword(new cls())), plainToInstance(cls, plain)]) {
+        expect(result).toBeInstanceOf(cls);
+        expect(result.id).toBe(1);
+        expect(result.password).toBeUndefined();
+      }
+    }
+  });
+
+  it('let a class with one of its own keep it, and give it to its subclasses', () => {
+    const { Employee, Manager } = users();
+
+    for (const cls of [Employee, Manager]) {
+      expect(instanceToPlain(withPassword(new cls()))).toStrictEqual(plain);
+      expect(instanceToInstance(withPassword(new cls())).password).toBe('secret');
+      expect(plainToInstance(cls, plain).password).toBe('secret');
+    }
+  });
+
+  it('let a class with both take the strategy of the options, and its subclasses too', () => {
+    const { Guest, Visitor } = users();
+
+    for (const cls of [Guest, Visitor]) {
+      expect(instanceToPlain(withPassword(new cls()))).toStrictEqual(plain);
+      expect(instanceToPlain(withPassword(new cls()), { strategy: 'excludeAll' })).toStrictEqual({ id: 1 });
+    }
+  });
+
+  it('win over the strategy of the options, inherited as well', () => {
+    const { Customer, Manager } = users();
+
+    expect(instanceToPlain(withPassword(new Customer()), { strategy: 'exposeAll' })).toStrictEqual({ id: 1 });
+    expect(instanceToPlain(withPassword(new Manager()), { strategy: 'excludeAll' })).toStrictEqual(plain);
+  });
+
+  it('let excludeExtraneousValues keep the properties of a new instance of a subclass of a class with @Expose()', () => {
+    @Expose()
+    class Settings {
+      theme = 'light';
+    }
+
+    class UserSettings extends Settings {
+      language = 'en';
+    }
+
+    const settings = plainToInstance(
+      UserSettings,
+      { theme: 'dark', language: 'it', extra: 1 },
+      { excludeExtraneousValues: true },
+    );
+
+    expect(settings).toStrictEqual(Object.assign(new UserSettings(), { theme: 'dark', language: 'it' }));
   });
 });

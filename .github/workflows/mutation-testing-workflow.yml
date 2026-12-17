@@ -16,7 +16,10 @@ jobs:
   mutation:
     name: Mutation testing
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    # class-transformer, class-validator and routing-controllers share this file, with the timeout of the longest run:
+    # in routing-controllers, Stryker tests about 5,300 mutants, and the functional tests that cover them start servers.
+    # On four processes of a fast machine, that run takes most of an hour, and the runners of GitHub are slower.
+    timeout-minutes: 180
     permissions:
       contents: read
     steps:

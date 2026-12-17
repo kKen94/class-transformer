@@ -65,7 +65,7 @@ describe('metadata storage API', () => {
     ]);
   });
 
-  it('tells the strategy that @Expose or @Exclude on a class sets', () => {
+  it('tells the strategy that @Expose or @Exclude on a class, or on its nearest ancestor that has one, sets', () => {
     @Expose()
     class Exposed {}
 
@@ -73,10 +73,20 @@ describe('metadata storage API', () => {
     @Exclude()
     class Both {}
 
+    class Customer extends User {}
+
+    @Expose()
+    class Employee extends Customer {}
+
+    class Guest extends Both {}
+
     expect(defaultMetadataStorage.getStrategy(User)).toBe('excludeAll');
     expect(defaultMetadataStorage.getStrategy(Exposed)).toBe('exposeAll');
     expect(defaultMetadataStorage.getStrategy(Both)).toBe('none');
     expect(defaultMetadataStorage.getStrategy(Photo)).toBe('none');
+    expect(defaultMetadataStorage.getStrategy(Customer)).toBe('excludeAll');
+    expect(defaultMetadataStorage.getStrategy(Employee)).toBe('exposeAll');
+    expect(defaultMetadataStorage.getStrategy(Guest)).toBe('none');
   });
 
   it('accepts targets that are not classes', () => {

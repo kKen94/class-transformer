@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pack } from './pack.mjs';
 import { COMPILER_OPTIONS, PRELUDE, readExamples } from './readme-examples.mjs';
 
 const [target] = process.argv.slice(2);
@@ -24,13 +25,8 @@ const entries = Object.keys(manifest.exports)
   .map(entry => manifest.name + entry.slice(1));
 
 mkdirSync(join(folder, 'examples'), { recursive: true });
-/** @type {[{ filename: string }]} */
-const [pack] = JSON.parse(
-  execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', folder], {
-    cwd: root,
-    encoding: 'utf8',
-  }),
-);
+// The tarball that the release publishes.
+const packed = pack(folder);
 
 /**
  * Writes a file of the project.
@@ -48,7 +44,7 @@ write(
       private: true,
       type: 'module',
       dependencies: {
-        [manifest.name]: `file:./${pack.filename}`,
+        [manifest.name]: `file:./${packed.filename}`,
         // An example of the README imports it, for the features of experimentalDecorators that need it.
         'reflect-metadata': manifest.devDependencies['reflect-metadata'],
       },
@@ -99,4 +95,4 @@ write(
 );
 
 execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: folder, stdio: 'inherit' });
-console.log(`The project in ${folder} installs ${pack.filename}.`);
+console.log(`The project in ${folder} installs ${packed.filename}.`);

@@ -9,16 +9,18 @@ export interface ClassTransformOptions {
   /**
    * Which properties are transformed by default: `'exposeAll'` transforms every property of the value, as when the
    * option is left out; `'excludeAll'` transforms only the properties with `@Expose`. `@Expose()` or `@Exclude()` on a
-   * class sets the strategy of that class, which wins over this option. Given here, `'exposeAll'` also makes
-   * `excludeExtraneousValues` keep the properties that the classes declare, which the default does not.
+   * class sets the strategy of that class and of its subclasses that have neither, which wins over this option. Given
+   * here, `'exposeAll'` also makes `excludeExtraneousValues` keep the properties that the classes declare, which the
+   * default does not.
    */
   strategy?: 'excludeAll' | 'exposeAll';
 
   /**
    * Keeps only the properties exposed with `@Expose`, in both directions: when converting a plain value to a class,
-   * this drops the properties that the class does not declare. With `@Expose()` on the class, or the `'exposeAll'`
-   * strategy given in these options, it also keeps the properties that a new instance of the class has: fields with
-   * initializers, fields that `useDefineForClassFields` defines, and properties that the constructor sets.
+   * this drops the properties that the class does not declare. With `@Expose()` on the class or on the ancestor it
+   * takes its strategy from, or the `'exposeAll'` strategy given in these options, it also keeps the properties that a
+   * new instance of the class has: fields with initializers, fields that `useDefineForClassFields` defines, and
+   * properties that the constructor sets.
    */
   excludeExtraneousValues?: boolean;
 
@@ -41,8 +43,8 @@ export interface ClassTransformOptions {
   excludePrefixes?: string[];
 
   /**
-   * Ignores `@Expose` and `@Exclude`, to copy every property of the value whatever they say. `excludeExtraneousValues`
-   * still keeps only the properties that they decorate.
+   * Ignores `@Expose` and `@Exclude`, on the properties and on the classes, to copy every property of the value whatever
+   * they say. `excludeExtraneousValues` still keeps only the properties that they decorate.
    */
   ignoreDecorators?: boolean;
 
@@ -111,8 +113,12 @@ export interface ClassTransformOptions {
    * Builds the instances of the classes instead of `new cls()`, for classes whose constructors need arguments. It
    * receives the class and the object being transformed: the plain object, or the instance being copied. Every
    * property is then set as usual. It is called for every class the transformation makes an instance of, nested and
-   * discriminated classes included, never for arrays, Sets, Maps, records, plain objects and the built-in classes.
-   * What it returns must be an object, or the transformation throws a `TypeError`.
+   * discriminated classes included, and for the subclasses of `Array`, `Set` and `Map` whose instances
+   * `instanceToInstance` copies, with the collection as the source: only the copies of the elements or entries are then
+   * added, and the other properties of the new collection keep what this function gave them. It is never called for
+   * arrays, Sets and Maps themselves, records, plain objects and the built-in classes, nor for the collections that
+   * `plainToInstance` makes. What it returns must be an object, and for a subclass of `Array`, `Set` or `Map` a new,
+   * empty collection of that kind, never the one it receives, or the transformation throws a `TypeError`.
    *
    * `instanceToPlain` calls it only to learn the properties that the instances of a class declare, for
    * `excludeExtraneousValues`, and gives it an empty object as the source: never the instance being transformed, whose

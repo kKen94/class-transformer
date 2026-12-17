@@ -55,15 +55,15 @@ describe('built-in values', () => {
     }
   });
 
-  it('@Type(() => URL) converts no string, and makes an instance of an object with new URL()', () => {
+  it('@Type(() => URL) makes a URL of a string that holds one, and never calls new URL() with an object', () => {
     class Link {
       @Type(() => URL)
       href: unknown;
     }
 
-    expect(plainToInstance(Link, { href: 'https://example.com/' }).href).toBe('https://example.com/');
-    // The TypeError comes from Node.js, whose classes are not the ones of the test.
-    expect(() => plainToInstance(Link, { href: {} })).toThrow(expect.objectContaining({ name: 'TypeError' }));
+    expect(plainToInstance(Link, { href: 'https://example.com/' }).href).toEqual(new URL('https://example.com/'));
+    expect(plainToInstance(Link, { href: {} }).href).toEqual({});
+    expect(plainToInstance(Link, { href: [] }).href).toEqual([]);
   });
 
   it('walks an object that inherits from Number without holding a number, as any other object', () => {

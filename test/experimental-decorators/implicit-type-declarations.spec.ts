@@ -175,17 +175,35 @@ describe('implicit conversion follows the rules of @Type', () => {
     expect(form).toEqual({ count: 'twelve', agreed: 'no', at: '2026-12-16' });
   });
 
-  it('copies an object that String() cannot convert, given to a property declared as a string', () => {
+  it('converts only primitives to a property declared as a string, and copies an object as it is', () => {
     class Comment {
       @Expose()
       readonly text: string;
     }
-    const body = JSON.parse('{"text":{"toString":null}}') as object;
+    const options = { enableImplicitConversion: true };
 
-    const comment = plainToInstance(Comment, body, { enableImplicitConversion: true });
+    for (const json of ['{"text":{"toString":null}}', '{"text":{}}']) {
+      const text: unknown = plainToInstance(Comment, JSON.parse(json) as object, options).text;
+      expect(text).toEqual((JSON.parse(json) as { text: object }).text);
+      expect(Object.getPrototypeOf(text)).toBe(Object.prototype);
+    }
+    expect(plainToInstance(Comment, { text: new Date(0) }, options).text).toEqual(new Date(0));
+    expect(plainToInstance(Comment, { text: NaN }, options).text).toBe(NaN);
+    expect(plainToInstance(Comment, { text: 12n }, options).text).toBe('12');
+  });
 
-    expect(comment.text).toEqual({ toString: null });
-    expect(Object.getPrototypeOf(comment.text)).toBe(Object.prototype);
-    expect(plainToInstance(Comment, { text: {} }, { enableImplicitConversion: true }).text).toBe('[object Object]');
+  it('converts a string that makes a URL to a property declared as a URL, and leaves the other values', () => {
+    class Bookmark {
+      @Expose()
+      readonly link: URL;
+    }
+    const options = { enableImplicitConversion: true };
+
+    const bookmark = plainToInstance(Bookmark, { link: 'https://example.com/a' }, options);
+
+    expect(bookmark.link).toBeInstanceOf(URL);
+    expect(bookmark.link.href).toBe('https://example.com/a');
+    expect(plainToInstance(Bookmark, { link: '/a' }, options).link).toBe('/a');
+    expect(plainToInstance(Bookmark, { link: { href: '/a' } }, options).link).toEqual({ href: '/a' });
   });
 });

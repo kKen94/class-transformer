@@ -58,15 +58,32 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
 - With `exposeDefaultValues`, the `@Transform` functions of a property that the plain object lacks receive its
   initializer, or `undefined` without one. In 0.5 they did not run
   ([typestack/class-transformer#1330](https://github.com/typestack/class-transformer/issues/1330)).
-- The conversions to `Boolean`, `Number` and `Date`, by `@Type`, by `enableImplicitConversion` and by `plainToInstance`
-  with these classes, are strict: they convert a value that holds a boolean, a number or a date without doubt, and leave
-  any other value as it is, for the validation to reject. Booleans come from `true`, `false`, `1`, `0`, `'true'`,
-  `'false'`, `'1'` and `'0'`; numbers from finite numbers and from strings that hold a finite decimal number; dates from
-  date-times of RFC 3339 with an offset whose fields make a real date and time, from finite numbers and from `Date`
-  objects. Any other object is transformed as without `@Type`, so a plain object is copied as an object without a class.
-  In 0.5 they called `Boolean()`, `Number()` and `new Date()`, so that `'false'` became `true`, `''` became `0`, `'abc'`
-  became `NaN` and `'2026-12-25'` a date at midnight UTC
+- The conversions to `Boolean`, `Number`, `Date` and `String`, by `@Type`, by `enableImplicitConversion` and by
+  `plainToInstance` with these classes, are strict: they convert a value that holds a boolean, a number, a date or a
+  string without doubt, and leave any other value as it is, for the validation to reject. Booleans come from `true`,
+  `false`, `1`, `0`, `'true'`, `'false'`, `'1'` and `'0'`; numbers from finite numbers and from strings that hold a
+  finite decimal number; dates from date-times of RFC 3339 with an offset whose fields make a real date and time, from
+  finite numbers and from `Date` objects; strings from strings, finite numbers, bigints and booleans. Any other object
+  is transformed as without `@Type`, so a plain object is copied as an object without a class, and a `Date` or an
+  instance of a class keeps its class. In 0.5 they called `Boolean()`, `Number()`, `new Date()` and `String()`, so that
+  `'false'` became `true`, `''` became `0`, `'abc'` became `NaN`, `'2026-12-25'` a date at midnight UTC and a plain
+  object `'[object Object]'`, and an object that `String()` cannot convert, such as the `{ "toString": null }` of a JSON
+  body, made the transformation throw
   ([typestack/class-transformer#550](https://github.com/typestack/class-transformer/issues/550)).
+- `@Type(() => URL)`, and a property declared as a `URL` with `enableImplicitConversion`, convert a string that
+  `URL.canParse` accepts without a base into a `URL`, copy a `URL`, and leave any other value as it is, for the
+  validation to reject; a subclass of `URL` converts them into instances of itself. `plainToInstance` given `URL` or a
+  subclass of it copies a `URL` into that class, and throws a `TypeError` on any other value but `null` and `undefined`.
+  In 0.5 a string stayed a string, and an object made the transformation throw, since `new URL()` needs an argument.
+- `@Exclude()` and `@Expose()` on a class set the strategy of its subclasses too: a class with neither takes the
+  strategy of its nearest ancestor that has one, and the decorator of a class itself always wins. `getStrategy` of the
+  metadata storage returns that strategy. In 0.5 the decorator applied to its class only, so that a subclass of a class
+  with `@Exclude()` transformed every property that it did not exclude.
+- `instanceToInstance` keeps the class of collections: a `Set` stays a `Set`, and an instance of a subclass of `Array`,
+  `Set` or `Map` becomes a new instance of that subclass, made by the `createInstance` option, which must return a new,
+  empty collection of that kind, or by its constructor without arguments. Only the elements and entries are copied: the
+  other properties of the new instance keep what its constructor or `createInstance` gives them. In 0.5 a `Set` and an
+  instance of a subclass of `Array` became arrays, and a `Map` held by a property became a `Map`, whatever its class.
 - The public types have no `any` left:
   - `TransformFnParams.value` is `unknown`, and `TransformFnParams.obj` is `Record<string, unknown>`: a `@Transform`
     function checks the value before using it.
@@ -126,8 +143,8 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   from the declared type. In 0.5 every `@Type` called `Reflect.getMetadata`, and failed without it.
 - The ESM and CommonJS builds, and every other copy of this major version, share the metadata of the decorators, so
   classes decorated through one are known to the others, whichever copy loaded first.
-- With `@Expose()` on the class, or `strategy: 'exposeAll'` given in the options, `excludeExtraneousValues` keeps the
-  properties that the class declares instead of none
+- With `@Expose()` on the class, or on the ancestor it takes its strategy from, or `strategy: 'exposeAll'` given in the
+  options, `excludeExtraneousValues` keeps the properties that the class declares instead of none
   ([typestack/class-transformer#740](https://github.com/typestack/class-transformer/issues/740)).
 - A `@Transform` function that returns a promise throws a `TypeError` in the sync functions, unless the promise is the
   value it received: use the async functions.
@@ -150,7 +167,9 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   zizmor.
 - Releases are staged on npm from GitHub Actions with trusted publishing and provenance, and published once the
   maintainer approves them with two-factor authentication. Each GitHub release carries the tarball, its SBOM in
-  CycloneDX format and their SHA-256 checksums.
+  CycloneDX format and their SHA-256 checksums. The release and the package checks pack the tarball with one script,
+  which leaves out of its package.json the install scripts, such as `prepare`, that npm warns about when the
+  allowScripts of a project does not cover them: as in 0.5.1, the package has none.
 
 ### Fixed
 
@@ -201,12 +220,20 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
 - The method decorators wait for an object with a `then` method only, as the rest of the library does: a function with a
   `then` method is a value like any other.
 - A discriminator no longer fails on `null` elements and values.
-- `@Type(() => String)` and implicit conversion no longer throw on an object that `String()` cannot convert, such as the
-  `{ "toString": null }` of a JSON body: such an object is transformed as without `@Type`, for the validation to reject.
-  In 0.5 the transformation threw the `TypeError` of `String()`.
 - In class-to-plain transformations, an instance whose class is not among the subtypes of a discriminator throws a
   `TypeError` that names the class and the discriminator.
-- Plain objects with a property named `constructor` no longer make the transformation fail, and keep the property.
+- Plain objects with a property named `constructor` no longer make the transformation fail, and keep the property. The
+  class of an object is read from its prototype: an instance that holds such a property, as JSON can give it, keeps its
+  class, its decorators and its subtype of a discriminator. In 0.5 the transformations read the class from that
+  property.
+- `targetMaps` names a property only with a key of its own: a property named like a member of `Object.prototype`, such
+  as `constructor` or `toString`, no longer takes that member for its class.
+- `ignoreDecorators` also ignores `@Exclude()` and `@Expose()` on a class, and the strategy that a subclass takes from
+  its ancestors, so that it copies every property, as documented. In 0.5 the strategy of the class still applied, so
+  that a class with `@Exclude()` copied none of its properties, and code that relied on it changes.
+- `plainToInstance` given a `Map` with `Map`, or a `Set` with `Set`, or with a subclass of them, returns a new instance
+  of that class with the entries or the elements of the value, transformed as those of a property that holds one. In 0.5
+  the `Map` came back empty, and the `Set` became an array.
 - A getter is read once per transformation.
 - The method decorators work on getters with `experimentalDecorators`: in 0.5 they failed when the class was defined.
 - An error thrown while transforming the value of a promise rejects the promise returned for it. In 0.5 that promise
@@ -252,15 +279,23 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
    where the value may be a string, a number or another primitive.
 9. For a `Buffer` sent as a string in base64 or hex, replace `@Type(() => Buffer)` with a `@Transform` that calls
    `Buffer.from(value, 'base64')` or `Buffer.from(value, 'hex')`.
-10. Send dates as RFC 3339 date-times with an offset, such as `2026-12-16T10:00:00Z`, and booleans and numbers as the
-    README lists them: other values now reach the validation unconverted. To accept dates without a time, such as
-    `2026-12-25`, convert them with a `@Transform`, as the README shows.
+10. Send dates as RFC 3339 date-times with an offset, such as `2026-12-16T10:00:00Z`, and booleans, numbers, strings and
+    URLs as the README lists them: other values now reach the validation unconverted, such as an object given to
+    `@Type(() => String)`. To accept dates without a time, such as `2026-12-25`, convert them with a `@Transform`, as
+    the README shows.
 11. Check the `value` of a `@Transform` function, and the values of what `instanceToPlain` returns, before using them:
     their type is `unknown`. Where `plainToInstance` converts to a built-in class, check the result too.
 12. Move the `@Transform` functions that return promises to `plainToInstanceAsync`, `instanceToPlainAsync` and
     `instanceToInstanceAsync`, which wait for them.
 13. With `@Expose()` on a class and `excludeExtraneousValues`, check that the class declares only the properties you
     want: they are now kept.
+14. Subclasses now take the strategy of their nearest ancestor with `@Exclude()` or `@Expose()`: give `@Expose()` to a
+    subclass of a class with `@Exclude()` that must transform every property, and check the subclasses of a class with
+    `@Expose()`, which no longer follow a `strategy: 'excludeAll'` given in the options.
+15. Where code reads the copies that `instanceToInstance` makes of Sets and of subclasses of `Array`, `Set` and `Map`,
+    expect their class: they are no longer arrays and Maps. With the `createInstance` option, return a new, empty
+    instance of such a subclass, or a new, empty array, `Set` or `Map` of its kind, with the other properties that the
+    copy needs: only the elements and entries are copied.
 
 ## [0.5.1][v0.5.1] [BREAKING CHANGE] - 2021-11-22
 

@@ -1,5 +1,12 @@
 import 'reflect-metadata';
-import { instanceToInstance, instanceToPlain, plainToInstance, Expose } from '../../src/index';
+import {
+  Exclude,
+  Expose,
+  instanceToInstance,
+  instanceToInstanceAsync,
+  instanceToPlain,
+  plainToInstance,
+} from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Type } from '../../src/decorators';
 
@@ -389,9 +396,16 @@ describe('collections given with the collection option', () => {
     expect(instanceToPlain(item)).toEqual(plainItem);
   });
 
-  it('instanceToInstance copies a Set and a subclass of Array into arrays, and a subclass of Map into a Map', () => {
+  it('instanceToInstance keeps the class of an array, a Set, a Map and their subclasses', () => {
     class Skills extends Array<string> {}
+    class Tags extends Set<string> {}
     class Registry extends Map<string, number> {}
+    class Photo {
+      id: number;
+
+      @Exclude()
+      secret: string;
+    }
 
     class Player {
       @Type(() => String, { collection: Set })
@@ -402,21 +416,108 @@ describe('collections given with the collection option', () => {
 
       @Type(() => Number, { collection: Map })
       scores: Registry;
+
+      tags: Tags;
+
+      photos: Set<Photo>;
     }
 
     const player = Object.assign(new Player(), {
       skills: new Set(['run']),
       moves: Skills.from(['jump']),
       scores: new Registry([['round', 1]]),
+      tags: new Tags(['new']),
+      photos: new Set([Object.assign(new Photo(), { id: 1, secret: 'hidden' })]),
     });
     const copy = instanceToInstance(player);
 
-    expect(copy.skills).toEqual(['run']);
-    expect(Object.getPrototypeOf(copy.moves)).toBe(Array.prototype);
-    expect(copy.moves).toEqual(['jump']);
-    expect(Object.getPrototypeOf(copy.scores)).toBe(Map.prototype);
+    expect(copy.skills).toBeInstanceOf(Set);
+    expect(copy.skills).not.toBe(player.skills);
+    expect([...copy.skills]).toEqual(['run']);
+    expect(Object.getPrototypeOf(copy.moves)).toBe(Skills.prototype);
+    expect([...copy.moves]).toEqual(['jump']);
+    expect(Object.getPrototypeOf(copy.scores)).toBe(Registry.prototype);
     expect([...copy.scores]).toEqual([['round', 1]]);
-    expect(instanceToInstance(new Set([1, 2]))).toEqual([1, 2]);
+    expect(Object.getPrototypeOf(copy.tags)).toBe(Tags.prototype);
+    expect([...copy.tags]).toEqual(['new']);
+    // The elements are transformed as before: an instance keeps its class, and its decorators apply.
+    const [photo] = [...copy.photos];
+    expect(photo).toBeInstanceOf(Photo);
+    expect(photo?.id).toBe(1);
+    expect(photo?.secret).toBeUndefined();
+    expect(photo).not.toBe([...player.photos][0]);
+  });
+
+  it('instanceToInstance copies only the elements and entries of a subclass, whose fields keep their initializers', () => {
+    class Lines extends Array<string> {
+      label = 'default';
+    }
+    class Registry extends Map<string, number> {
+      owner = 'nobody';
+    }
+    const lines = Object.assign(Lines.from(['a']), { label: 'custom' });
+    const registry = Object.assign(new Registry([['round', 1]]), { owner: 'ada' });
+
+    const copies = instanceToInstance([lines, registry]);
+
+    expect(copies[0]).toBeInstanceOf(Lines);
+    expect([...(copies[0] as Lines)]).toEqual(['a']);
+    expect((copies[0] as Lines).label).toBe('default');
+    expect(copies[1]).toBeInstanceOf(Registry);
+    expect([...(copies[1] as Registry)]).toEqual([['round', 1]]);
+    expect((copies[1] as Registry).owner).toBe('nobody');
+  });
+
+  it('instanceToInstance keeps the class of a collection given to it, also in an array and once it resolves', async () => {
+    class Skills extends Array<string> {}
+    class Tags extends Set<string> {}
+
+    const set = instanceToInstance(new Set([1, 2]));
+    const skills = instanceToInstance(Skills.from(['jump']));
+    const [inner] = instanceToInstance([new Set(['a'])]);
+    const tags = await instanceToInstanceAsync(new Tags([Promise.resolve('new') as unknown as string]));
+
+    expect(set).toEqual(new Set([1, 2]));
+    expect(Object.getPrototypeOf(skills)).toBe(Skills.prototype);
+    expect([...skills]).toEqual(['jump']);
+    expect(inner).toEqual(new Set(['a']));
+    expect(Object.getPrototypeOf(tags)).toBe(Tags.prototype);
+    expect([...tags]).toEqual(['new']);
+  });
+
+  it('plainToInstance with Set, or a subclass of it, transforms the elements of a Set into a new Set of that class', () => {
+    class Tags extends Set<unknown> {}
+    class Photo {
+      id: number;
+
+      @Exclude()
+      secret: string;
+    }
+    const plain = { b: 1 };
+    const photo = Object.assign(new Photo(), { id: 7, secret: 'hidden' });
+
+    for (const cls of [Set, Tags] as (new (values?: unknown[]) => Set<unknown>)[]) {
+      const result = plainToInstance(cls, new Set<unknown>(['a', 1, plain, photo]));
+      const [a, one, object, instance] = [...result] as [string, number, object, Photo];
+
+      expect(Object.getPrototypeOf(result)).toBe(cls.prototype);
+      expect([a, one, object]).toEqual(['a', 1, plain]);
+      expect(object).not.toBe(plain);
+      expect(instance).toBeInstanceOf(Photo);
+      expect(instance.id).toBe(7);
+      expect(instance.secret).toBeUndefined();
+      expect(plainToInstance(cls, [new Set([1])])).toEqual([new cls([1])]);
+    }
+  });
+
+  it('instanceToPlain still makes arrays of every collection, and a plain object of a Map', () => {
+    class Tags extends Set<string> {}
+    class Registry extends Map<string, number> {}
+
+    expect(instanceToPlain({ tags: new Tags(['new']), scores: new Registry([['round', 1]]) })).toStrictEqual({
+      tags: ['new'],
+      scores: { round: 1 },
+    });
   });
 
   it('writes the keys of a Map as the keys that the [] operator gives, transforming to a plain object', () => {

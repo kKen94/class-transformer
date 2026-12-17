@@ -86,6 +86,32 @@ describe('the value given to plainToInstance', () => {
     expect(name).not.toHaveBeenCalled();
   });
 
+  it('makes a URL, or an instance of a subclass of URL, of a URL only: no object holds what its constructor needs', () => {
+    class Link extends URL {}
+    const link = new URL('https://example.com/a');
+
+    for (const cls of [URL, Link]) {
+      const copy = plainToInstance(cls, link);
+
+      expect(copy).toBeInstanceOf(cls);
+      expect(copy).not.toBe(link);
+      expect(copy.href).toBe(link.href);
+      expect(plainToInstance(cls, [new Link(link.href), null])).toEqual([new cls(link.href), null]);
+      expect(plainToInstance(cls, undefined)).toBeUndefined();
+      for (const value of [{ href: link.href }, new Date(0), new Map(), user('Ana'), [link, { href: link.href }]]) {
+        expect(() => plainToInstance(cls, value)).toThrow(
+          new TypeError(
+            `plainToInstance cannot make an instance of ${cls.name} from an object: give it a URL, an array of URLs, ` +
+              'null or undefined.',
+          ),
+        );
+      }
+      expect(() => plainToInstance(cls, link.href as unknown as object)).toThrow(
+        `plainToInstance cannot make an instance of ${cls.name} from a string: give it a URL, an array of URLs`,
+      );
+    }
+  });
+
   it('is converted into String, Number, Boolean, Date and Buffer', () => {
     expect(plainToInstance(String, 5)).toBe('5');
     expect(plainToInstance(Number, '5')).toBe(5);

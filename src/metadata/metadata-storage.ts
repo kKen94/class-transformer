@@ -120,10 +120,12 @@ export class MetadataStorage {
   }
 
   /**
-   * The strategy that `@Expose` or `@Exclude` on the class itself sets.
+   * The strategy that `@Expose` or `@Exclude` on the class itself sets, or without them the one of its nearest ancestor
+   * that has one of them: the strategy that the transformations apply to the class.
    *
    * @param target - The class.
-   * @returns `'exposeAll'` for `@Expose()`, `'excludeAll'` for `@Exclude()`, and `'none'` without them, or with both.
+   * @returns `'exposeAll'` for `@Expose()`, `'excludeAll'` for `@Exclude()`, and `'none'` with both, or when neither
+   * the class nor an ancestor has them.
    */
   getStrategy(target: AnyClass): 'excludeAll' | 'exposeAll' | 'none' {
     return getClassMetadata(target).strategy;

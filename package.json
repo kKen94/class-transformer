@@ -54,6 +54,7 @@
     "bench": "npm run build && node bench/run.mjs",
     "check:package": "publint --strict && node scripts/check-builds.mjs && node scripts/check-readme.mjs",
     "check:actions": "node scripts/check-pinned-actions.mjs",
+    "check:changelog": "node scripts/check-changelog.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
     "docs": "typedoc",
     "knip": "knip",
@@ -67,7 +68,7 @@
     "test:watch": "jest --watch",
     "test:ci": "jest --runInBand --no-cache --coverage --verbose",
     "test:mutation": "stryker run",
-    "verify": "npm run prettier:check && npm run lint:check && npm run lint:secrets && npm run knip && npm run check:actions && npm run check:licenses && npm run typecheck && npm run docs && npm run test:ci && npm run build && npm run check:package",
+    "verify": "npm run prettier:check && npm run lint:check && npm run lint:secrets && npm run knip && npm run check:actions && npm run check:changelog && npm run check:licenses && npm run typecheck && npm run docs && npm run test:ci && npm run build && npm run check:package",
     "prepublishOnly": "npm run verify",
     "prepare": "husky"
   },

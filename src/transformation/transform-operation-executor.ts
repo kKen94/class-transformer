@@ -13,11 +13,11 @@ import {
   NodeBuffer,
   toBuffer,
 } from './built-in-values.js';
-import { convertToString, convertValue, isStrictTarget } from './conversions.js';
+import { convertValue, copyURL, isStrictTarget } from './conversions.js';
 import { applyCustomTransforms, type TransformCall } from './custom-transforms.js';
 import { type DiscriminatedMetadata, discriminate, type Target, writeDiscriminator } from './discriminators.js';
 import { PathWriter, readPath } from './path-writer.js';
-import { checkInstanceSource, isProtectedMember, newInstance } from './instances.js';
+import { checkInstanceSource, isCollectionOf, isProtectedMember, newCollection, newInstance } from './instances.js';
 import { KeyExtrasFinder } from './key-extras-finder.js';
 import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
 import { defineRecordValue, finishWalk, put, SKIPPED, type Walk, writeAtPath, writeProperty } from './object-writes.js';
@@ -121,7 +121,11 @@ export class TransformOperationExecutor {
     isMap: boolean,
     omittedKey?: string,
   ): unknown {
-    if (this.#objectDepth === 0 && this.#instanceClass !== undefined) checkInstanceSource(value, this.#instanceClass);
+    const instanceClass = this.#objectDepth === 0 ? this.#instanceClass : undefined;
+    if (instanceClass !== undefined) {
+      checkInstanceSource(value, instanceClass);
+      if (isCollectionOf(value, instanceClass)) return this.#transformOwnCollection(value, instanceClass);
+    }
     // Before the array path: an array of bytes becomes one Buffer, not an array of Buffers.
     if (!isMap && NodeBuffer !== undefined && targetType === NodeBuffer && isBufferSource(value, arrayType)) {
       return toBuffer(value, NodeBuffer);
@@ -131,18 +135,13 @@ export class TransformOperationExecutor {
     }
     let type = targetType;
     if (!isMap) {
-      if (type === String) {
-        if (value == null) return value;
-        const text = convertToString(value);
-        if (text !== undefined) return text;
-        // An object that String() cannot convert is transformed as a value without a target, for the validation to
-        // reject, as the objects given to the strict conversions are.
-        type = undefined;
-      }
       if (isStrictTarget(type)) {
         if (!isObject(value)) return value == null ? value : convertValue(type, value);
-        // An object is no number, boolean or date: it is transformed as a value without a target, which copies a Date
-        // and makes an object without a class of a plain object, for the validation to reject.
+        // A URL given to URL, or to a subclass of it, is copied into that class.
+        const url = copyURL(type, value);
+        if (url !== undefined) return url;
+        // Any other object is no string, number, boolean, date or URL: it is transformed as a value without a target,
+        // which copies a Date and makes an object without a class of a plain object, for the validation to reject.
         type = undefined;
       }
       if (value instanceof Date) return new Date(value.valueOf());
@@ -150,6 +149,21 @@ export class TransformOperationExecutor {
       if (copy !== undefined) return copy;
     }
     return isObject(value) ? this.#transformObject(value, type, isMap, omittedKey) : value;
+  }
+
+  /**
+   * Transforms a `Map` or a `Set` given to `plainToInstance` with a class of its kind, by itself or in an array: into a
+   * new instance of the class, made with `new`, whose entries or elements are its own, transformed as values without a
+   * class, as those of a property that holds a `Map` or a `Set` are.
+   */
+  #transformOwnCollection(value: Map<unknown, unknown> | Set<unknown>, cls: AnyClass): unknown {
+    if (value instanceof Set) return this.#transformArray(value, undefined, cls, true);
+    this.#enter(value, true);
+    try {
+      return this.#transformEntries(value, undefined, new (cls as new () => Map<unknown, unknown>)());
+    } finally {
+      this.#leave(value, true);
+    }
   }
 
   /**
@@ -212,19 +226,29 @@ export class TransformOperationExecutor {
     return this.#options.enableCircularCheck === true && this.#recursionStack.has(value);
   }
 
+  /**
+   * Transforms the elements of an array or a `Set` into a new collection: an array, or a collection of the class that
+   * `arrayType` gives, transforming to a class, or of the class of the value, copying it.
+   *
+   * @param isInstance - Whether the collection is the instance that `plainToInstance` makes, whose elements are data.
+   */
   #transformArray(
     value: readonly unknown[] | ReadonlySet<unknown>,
     targetType: Target,
     arrayType: AnyClass | undefined,
+    isInstance = false,
   ): unknown {
+    const type = this.#transformationType;
     // Only Array, Set and their subclasses make collections.
     const newValue =
-      this.#transformationType === TransformationType.PLAIN_TO_CLASS && isCollectionClass(arrayType)
-        ? new (arrayType as new () => unknown[] | Set<unknown>)()
-        : [];
+      type === TransformationType.CLASS_TO_CLASS
+        ? newCollection(this.#options, value as unknown[] | Set<unknown>)
+        : type === TransformationType.PLAIN_TO_CLASS && isCollectionClass(arrayType)
+          ? new (arrayType as new () => unknown[] | Set<unknown>)()
+          : [];
     // An async transformation fills the collection once its elements have resolved, in their order.
     const items: unknown[] | undefined = this.#async ? [] : undefined;
-    this.#enter(value, false);
+    this.#enter(value, isInstance);
     try {
       forEachElement(value, element => {
         // instanceToInstance keeps a circular reference as it is; the other transformations leave it out.
@@ -235,7 +259,7 @@ export class TransformOperationExecutor {
         else items.push(item);
       });
     } finally {
-      this.#leave(value, false);
+      this.#leave(value, isInstance);
     }
     if (items === undefined) return newValue;
     return new Pending(
@@ -288,17 +312,22 @@ export class TransformOperationExecutor {
   /**
    * Transforms the entries of a `Map`, or of a plain object that holds them, into a `Map`, or into a plain object when
    * transforming to a plain object. Each value is transformed to the target as an element of an array is, with its
-   * discriminator: the keys are data, which the decorators of the class of the values never apply to.
+   * discriminator: the keys are data, which the decorators of the class of the values never apply to. A `Map` that
+   * `instanceToInstance` copies keeps its class.
+   *
+   * @param newMap - The new `Map`, when the class of the value does not give it.
    */
-  #transformEntries(value: AnyObject, targetType: Target): unknown {
+  #transformEntries(value: object, targetType: Target, newMap?: Map<unknown, unknown>): unknown {
     const type = this.#transformationType;
-    const newValue = type === TransformationType.CLASS_TO_PLAIN ? {} : new Map<unknown, unknown>();
-    const walk: Walk = { value, newValue, cls: undefined, metadata: undefined, writes: undefined };
     const map = value instanceof Map ? (value as Map<unknown, unknown>) : undefined;
+    const copy =
+      type === TransformationType.CLASS_TO_CLASS && map !== undefined ? newCollection(this.#options, map) : undefined;
+    const newValue = type === TransformationType.CLASS_TO_PLAIN ? {} : (newMap ?? copy ?? new Map<unknown, unknown>());
+    const walk: Walk = { value: value as AnyObject, newValue, cls: undefined, metadata: undefined, writes: undefined };
     for (const key of map === undefined ? Object.keys(value) : [...map.keys()]) {
       // A key named __proto__ would set the prototype of the new object: only a Map keeps such an entry.
       if (key === '__proto__' && !(newValue instanceof Map)) continue;
-      const item = map === undefined ? value[key as string] : map.get(key);
+      const item = map === undefined ? (value as AnyObject)[key as string] : map.get(key);
       if (!this.#isCircular(item)) this.#write(walk, key, this.#transformItem(item, targetType, newValue));
       // instanceToInstance keeps a circular reference as it is; the other transformations leave it out.
       else if (type === TransformationType.CLASS_TO_CLASS) put(newValue, key, item);
@@ -369,7 +398,7 @@ export class TransformOperationExecutor {
    */
   #getObjectClass(value: AnyObject, targetType: Target): AnyClass | undefined {
     let cls = typeof targetType === 'function' ? targetType : undefined;
-    // A plain object can also have a property named constructor.
+    // From the prototype: a property named constructor, which a plain object or an instance may hold, is data.
     const valueClass = classOf(value);
     if (!cls && valueClass !== Object) cls = valueClass;
     return isCollectionClass(cls) ? undefined : cls;

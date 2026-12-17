@@ -1,4 +1,4 @@
-import { plainToInstance, type TargetMap } from '../../src/index';
+import { Exclude, instanceToPlain, plainToInstance, type TargetMap } from '../../src/index';
 
 class Address {
   city: string;
@@ -39,6 +39,23 @@ describe('the targetMaps option', () => {
 
     expect(supplier.address).not.toBeInstanceOf(Address);
     expect(supplier.address).toEqual({ city: 'Rome' });
+  });
+
+  it('names only the properties of its own, never the members of Object.prototype', () => {
+    class Photo {
+      id: number;
+
+      @Exclude()
+      secret: string;
+    }
+    const photo = (): Photo => Object.assign(new Photo(), { id: 1, secret: 'hidden' });
+    const customer = Object.assign(new Customer(), { name: 'Ada', constructor: photo(), toString: photo() });
+
+    expect(instanceToPlain(customer, { targetMaps })).toEqual({
+      name: 'Ada',
+      constructor: { id: 1 },
+      toString: { id: 1 },
+    });
   });
 
   it('takes the class of the last map that names a property', () => {

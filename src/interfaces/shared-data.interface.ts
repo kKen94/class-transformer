@@ -44,7 +44,27 @@ export interface ClassTransformerSharedData {
  * metadata of the decorators, for the class that has them as its own decorator metadata.
  */
 export type DecoratorEntry =
-  | { readonly kind: 'type'; readonly metadata: Omit<TypeMetadata, 'target'> }
-  | { readonly kind: 'transform'; readonly metadata: Omit<TransformMetadata, 'target'> }
-  | { readonly kind: 'expose'; readonly metadata: Omit<ExposeMetadata, 'target'> }
-  | { readonly kind: 'exclude'; readonly metadata: Omit<ExcludeMetadata, 'target'> };
+  | {
+      /** The decorator: `@Type()`. */
+      readonly kind: 'type';
+      /** Its metadata, without the class, which is the class that holds the entry. */
+      readonly metadata: Omit<TypeMetadata, 'target'>;
+    }
+  | {
+      /** The decorator: `@Transform()`. */
+      readonly kind: 'transform';
+      /** Its metadata, without the class, which is the class that holds the entry. */
+      readonly metadata: Omit<TransformMetadata, 'target'>;
+    }
+  | {
+      /** The decorator: `@Expose()`. */
+      readonly kind: 'expose';
+      /** Its metadata, without the class, which is the class that holds the entry. */
+      readonly metadata: Omit<ExposeMetadata, 'target'>;
+    }
+  | {
+      /** The decorator: `@Exclude()`. */
+      readonly kind: 'exclude';
+      /** Its metadata, without the class, which is the class that holds the entry. */
+      readonly metadata: Omit<ExcludeMetadata, 'target'>;
+    };

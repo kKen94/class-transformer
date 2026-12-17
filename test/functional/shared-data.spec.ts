@@ -273,7 +273,8 @@ describe('decorator entries written by another library', () => {
 
 /**
  * The rules of the README, written out: the chain of a class, its own records (the shared data, then its entries),
- * the nearest class that has a record, the transforms of the whole chain, and the strategy of the class itself.
+ * the nearest class that has a record, the transforms of the whole chain, and the strategy of the nearest class that
+ * sets one.
  */
 const reference = {
   chain(cls: AnyClass): AnyClass[] {
@@ -330,10 +331,13 @@ const reference = {
   },
 
   strategy(cls: AnyClass): 'excludeAll' | 'exposeAll' | 'none' {
-    const exclude = reference.own(cls, 'exclude', undefined).length > 0;
-    const expose = reference.own(cls, 'expose', undefined).length > 0;
-    if (exclude === expose) return 'none';
-    return exclude ? 'excludeAll' : 'exposeAll';
+    for (const member of reference.chain(cls)) {
+      const exclude = reference.own(member, 'exclude', undefined).length > 0;
+      const expose = reference.own(member, 'expose', undefined).length > 0;
+      if (exclude !== expose) return exclude ? 'excludeAll' : 'exposeAll';
+      if (exclude) return 'none';
+    }
+    return 'none';
   },
 };
 
@@ -343,11 +347,14 @@ describe('the resolution of the metadata of a hierarchy', () => {
   class Leaf extends Middle {}
   // A class with decorator metadata of its own but no entries: it must not read the entries of its parent as its own.
   class Empty extends Leaf {}
+  // A class with no strategy of its own: it takes the one of Middle, its nearest ancestor that sets one.
+  class Branch extends Middle {}
   const classes: [string, AnyClass][] = [
     ['Base', Base],
     ['Middle', Middle],
     ['Leaf', Leaf],
     ['Empty', Empty],
+    ['Branch', Branch],
   ];
   const properties = ['name', 'age', 'secret', 'nickname'];
 
@@ -420,6 +427,7 @@ describe('the resolution of the metadata of a hierarchy', () => {
     ]);
 
     setEntries(Empty, undefined);
+    setEntries(Branch, []);
   });
 
   it.each(classes)('of %s agrees with the rules of the README', (_name, cls) => {

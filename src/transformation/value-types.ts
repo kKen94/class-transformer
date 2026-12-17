@@ -39,7 +39,9 @@ function getUndecoratedType(
   if (options.targetMaps) {
     let target: AnyClass | undefined;
     for (const map of options.targetMaps) {
-      if (map.target === cls && map.properties[propertyName]) target = map.properties[propertyName];
+      // Only the own keys of a map name a property: constructor or toString would read the members of Object.prototype.
+      const named = map.target === cls && Object.hasOwn(map.properties, propertyName);
+      if (named && map.properties[propertyName]) target = map.properties[propertyName];
     }
     return { type: target, collection: undefined, isMap, isRecord: false };
   }

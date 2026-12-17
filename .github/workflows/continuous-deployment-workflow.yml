@@ -74,8 +74,8 @@ jobs:
         run: |
           out="$RUNNER_TEMP/release"
           mkdir -p "$out"
-          npm pack --ignore-scripts --pack-destination "$out" --json > "$RUNNER_TEMP/pack.json"
-          tarball="$(jq -r '.[0].filename' "$RUNNER_TEMP/pack.json")"
+          # The script that the package checks of verify pack with: the packed manifest has no install scripts.
+          tarball="$(node scripts/pack.mjs "$out")"
           sbom="${tarball%.tgz}.cdx.json"
           node scripts/create-sbom.mjs "$out/$sbom"
           # The section of this version, up to the next heading of a version, and the link definitions at the end

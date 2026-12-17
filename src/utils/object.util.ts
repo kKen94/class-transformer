@@ -21,9 +21,13 @@ export function isPlainObject(value: unknown): value is AnyObject {
   return prototype === Object.prototype || prototype === null;
 }
 
-/** The class of an object, from its `constructor` property, which a plain object may also have as data. */
-export function classOf(value: AnyObject): AnyClass | undefined {
-  const constructor = value.constructor;
+/**
+ * The class of an object: the `constructor` of its prototype. An own property named `constructor`, which the data of
+ * a plain object or of an instance may hold, never changes it.
+ */
+export function classOf(value: object): AnyClass | undefined {
+  const prototype = Object.getPrototypeOf(value) as { constructor?: unknown } | null;
+  const constructor = prototype?.constructor;
   return typeof constructor === 'function' ? (constructor as AnyClass) : undefined;
 }
 

@@ -1,7 +1,8 @@
 // Loads the package through its own exports, as the import and the require of a user do. Then bundles each entry for
-// the browser, as the bundler of an application does, and packs the tarball that npm publish would upload: it checks
-// the files of the tarball, the sizes of the tarball and of the bundles against the budget below, and runs Are the
-// Types Wrong on the tarball.
+// the browser, as the bundler of an application does, and packs the tarball that the release publishes (pack.mjs): it
+// checks the files of the tarball, the sizes of the tarball and of the bundles against the budget below, and runs Are
+// the Types Wrong on the tarball. A project then installs the tarball, as an application does, with the allowScripts of
+// npm: the manifest it gets has no install scripts.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
@@ -11,17 +12,22 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import * as esm from '@kken94/class-transformer';
+import { INSTALL_SCRIPTS, installTarball, pack } from './pack.mjs';
 
 // The size budget, in bytes. A change that makes the package bigger than this fails the check, so that the growth is
 // a decision rather than a surprise: raise a number in the change that needs it, and say why in its pull request.
 const BUDGET = {
   // The browser bundle of each entry with everything it exports, minified and gzipped, by entry of `exports`. Records,
-  // the async transformations, naming policies, paths in @Expose and createInstance raised it from 6832 to 10143 bytes
-  // (16 December 2026).
-  bundles: { '.': 10_200 },
+  // the async transformations, naming policies, paths in @Expose and createInstance raised it from 6832 to 10143 bytes;
+  // the conversions to strings and URLs, the copies of collections that keep their class, the Maps and Sets given to
+  // plainToInstance and the strategy that subclasses inherit, to 10456 bytes (16 December 2026); the subclasses of URL,
+  // the URLs that plainToInstance takes and the new, empty collections that createInstance must return, to 10640 bytes
+  // (17 December 2026).
+  bundles: { '.': 10_700 },
   // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
-  // raised it from 52048 to 81270 bytes (16 December 2026).
-  tarball: 83_000,
+  // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, and the subclasses of
+  // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026).
+  tarball: 86_500,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -204,30 +210,31 @@ for (const entry of entries) {
   sizes.push(`${entry} ${size} bytes gzipped (budget ${budget})`);
 }
 
-// Under `npm publish --dry-run`, npm passes its dry-run setting to this script as npm_config_dry_run, and npm pack would
-// then write no tarball. Turning it off packs the real file, into a folder that is removed at the end.
-const env = { ...process.env, npm_config_dry_run: 'false' };
+// The tarball goes into a folder that is removed at the end.
 const folder = mkdtempSync(join(tmpdir(), 'class-transformer-pack-'));
 try {
-  /** @type {[{ filename: string; size: number; files: { path: string }[] }]} */
-  const [pack] = JSON.parse(
-    execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', folder], {
-      encoding: 'utf8',
-      env,
-    }),
-  );
-  const unexpected = pack.files.map(file => file.path).filter(path => /\.(spec|test)\.|\.map$/.test(path));
+  const packed = pack(folder);
+  const tarball = join(folder, packed.filename);
+  const unexpected = packed.files.map(file => file.path).filter(path => /\.(spec|test)\.|\.map$/.test(path));
   if (unexpected.length > 0) throw new Error(`The tarball contains tests or source maps:\n${unexpected.join('\n')}`);
-  if (pack.size > BUDGET.tarball) {
-    throw new Error(`The tarball is ${pack.size} bytes, over its budget of ${BUDGET.tarball}.`);
+  if (packed.size > BUDGET.tarball) {
+    throw new Error(`The tarball is ${packed.size} bytes, over its budget of ${BUDGET.tarball}.`);
   }
+  const installed = installTarball(tarball);
+  const scripts = INSTALL_SCRIPTS.filter(script => installed.manifest.scripts?.[script] !== undefined);
+  check(scripts.length === 0, `The packed manifest has the install scripts ${scripts.join(', ')}.`);
 
   const attw = fileURLToPath(new URL('../node_modules/.bin/attw', import.meta.url));
-  execFileSync(attw, [join(folder, pack.filename)], { stdio: 'inherit', env });
+  execFileSync(attw, [tarball], { stdio: 'inherit' });
 
   console.log(`Both builds export ${names(esm)}.`);
   console.log(`Browser bundles: ${sizes.join('; ')}.`);
-  console.log(`The tarball has ${pack.files.length} files, ${pack.size} bytes (budget ${BUDGET.tarball}).`);
+  console.log(`The tarball has ${packed.files.length} files, ${packed.size} bytes (budget ${BUDGET.tarball}).`);
+  console.log(
+    installed.allowScripts
+      ? 'A project installs it under --strict-allow-scripts: its manifest has no install scripts.'
+      : 'A project installs it: its manifest has no install scripts. This npm has no allowScripts to check it with.',
+  );
 } finally {
   rmSync(folder, { recursive: true, force: true });
 }

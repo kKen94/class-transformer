@@ -48,10 +48,11 @@ export function writeDiscriminator(result: unknown, written: DiscriminatorName):
 
 /** The name of the subtype of an instance, which must be among the subtypes of the discriminator. */
 function getDiscriminatorName(discriminator: DiscriminatorDescriptor, value: AnyObject): string | number {
-  const subType = discriminator.subTypes.find(type => type.value === value.constructor);
+  const cls = classOf(value);
+  const subType = discriminator.subTypes.find(type => type.value === cls);
   if (!subType) {
     throw new TypeError(
-      `The discriminator "${discriminator.property}" has no subtype for the class ${String(classOf(value)?.name)}.`,
+      `The discriminator "${discriminator.property}" has no subtype for the class ${String(cls?.name)}.`,
     );
   }
   return subType.name;

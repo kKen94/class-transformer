@@ -316,6 +316,7 @@ describe('specifying target maps', () => {
     user.password = '123' as any;
     user.isActive = '1' as any;
     user.registrationDate = date.toISOString() as any;
+    // A Date holds no text: String leaves it as it is, copied, for the validation to reject.
     user.lastVisitDate = date as any;
 
     const fromPlainUser = {
@@ -335,7 +336,7 @@ describe('specifying target maps', () => {
       password: 123,
       isActive: true,
       registrationDate: new Date(date.toISOString()),
-      lastVisitDate: date.toString(),
+      lastVisitDate: date,
     });
 
     const transformedUser = plainToInstance(User, fromPlainUser, { strategy: 'exposeAll' });
@@ -346,7 +347,7 @@ describe('specifying target maps', () => {
       password: 123,
       isActive: true,
       registrationDate: new Date(date.toISOString()),
-      lastVisitDate: date.toString(),
+      lastVisitDate: date,
     });
 
     const classToClassUser = instanceToInstance(user, { strategy: 'exposeAll' });
@@ -358,7 +359,7 @@ describe('specifying target maps', () => {
       password: 123,
       isActive: true,
       registrationDate: new Date(date.toISOString()),
-      lastVisitDate: date.toString(),
+      lastVisitDate: date,
     });
   });
 

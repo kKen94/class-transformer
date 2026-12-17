@@ -1,5 +1,13 @@
 import 'reflect-metadata';
-import { Expose, instanceToInstance, instanceToPlain, plainToInstance, Transform, Type } from '../../src/index';
+import {
+  Exclude,
+  Expose,
+  instanceToInstance,
+  instanceToPlain,
+  plainToInstance,
+  Transform,
+  Type,
+} from '../../src/index';
 
 describe('edge cases', () => {
   abstract class Animal {
@@ -64,6 +72,34 @@ describe('edge cases', () => {
       constructor: 'text',
       size: 1,
     });
+  });
+
+  // The class of an object is the one of its prototype: data under the name constructor, which JSON can give an
+  // instance, never changes it.
+  it('keeps the class of an instance that holds a property named constructor, with its decorators', () => {
+    class Account {
+      name: string;
+
+      @Exclude()
+      password: string;
+    }
+    const json = '{"name":"Ada","password":"secret","constructor":{"id":1}}';
+    const account = Object.assign(new Account(), JSON.parse(json) as object);
+
+    const copy = instanceToInstance(account);
+
+    expect(copy).toBeInstanceOf(Account);
+    expect(copy.name).toBe('Ada');
+    expect(copy.password).toBeUndefined();
+    expect(instanceToPlain(account)).toEqual({ name: 'Ada', constructor: { id: 1 } });
+  });
+
+  it('names the subtype of an instance that holds a property named constructor', () => {
+    const zoo = new Zoo();
+    zoo.star = Object.assign(new Dog(), JSON.parse('{"name":"Rex","constructor":"data"}') as object);
+    zoo.animals = [];
+
+    expect(instanceToPlain(zoo)).toEqual({ animals: [], star: { kind: 'dog', name: 'Rex', constructor: 'data' } });
   });
 
   it('reads a getter once per transformation', () => {

@@ -394,6 +394,7 @@ describe('basic functionality', () => {
     user.password = '123' as any;
     user.isActive = '1' as any;
     user.registrationDate = date.toISOString() as any;
+    // A Date holds no text: String leaves it as it is, copied, for the validation to reject.
     user.lastVisitDate = date as any;
     user.uuidBuffer = uuid;
     user.nullableString = null;
@@ -425,7 +426,7 @@ describe('basic functionality', () => {
       password: 123,
       isActive: true,
       registrationDate: new Date(date.toISOString()),
-      lastVisitDate: date.toString(),
+      lastVisitDate: date,
       uuidBuffer: uuid,
       nullableString: null,
       nullableNumber: null,
@@ -442,7 +443,7 @@ describe('basic functionality', () => {
       password: 123,
       isActive: true,
       registrationDate: new Date(date.toISOString()),
-      lastVisitDate: date.toString(),
+      lastVisitDate: date,
       uuidBuffer: uuid,
       nullableString: null,
       nullableNumber: null,
@@ -460,7 +461,7 @@ describe('basic functionality', () => {
       password: 123,
       isActive: true,
       registrationDate: new Date(date.toISOString()),
-      lastVisitDate: date.toString(),
+      lastVisitDate: date,
       uuidBuffer: uuid,
       nullableString: null,
       nullableNumber: null,

@@ -72,7 +72,8 @@ function isExposed(
 
 /**
  * Tells whether `excludeExtraneousValues` keeps the properties that a new instance of the class has, besides the
- * exposed ones: with `@Expose()` on the class, or the `'exposeAll'` strategy given in the options.
+ * exposed ones: with `@Expose()` on the class or on the ancestor it takes its strategy from, or the `'exposeAll'`
+ * strategy given in the options.
  */
 export function keepsDeclaredProperties(metadata: ClassMetadata, options: ClassTransformOptions): boolean {
   if (!options.excludeExtraneousValues || options.ignoreDecorators) return false;
@@ -218,7 +219,8 @@ export function getPropertyKeys(
   options: ClassTransformOptions,
   extras?: KeyExtras,
 ): Map<string, string> {
-  let strategy = metadata?.strategy ?? 'none';
+  // ignoreDecorators ignores the @Exclude() or @Expose() of the class, or of the ancestor it takes its strategy from.
+  let strategy = options.ignoreDecorators === true ? 'none' : (metadata?.strategy ?? 'none');
   if (strategy === 'none') strategy = options.strategy ?? 'exposeAll';
   const ownKeys = strategy === 'exposeAll' ? Object.keys(object) : [];
 
