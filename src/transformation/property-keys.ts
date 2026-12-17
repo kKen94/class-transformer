@@ -127,10 +127,11 @@ function addInstanceKey(
   if (keys.has(key) || excluded.has(key) || (declared !== undefined && !declared.has(key))) return;
   if (!isExposed(metadata, key, expose, options)) return;
   if (type === TransformationType.CLASS_TO_PLAIN && expose?.options.path !== undefined) return;
-  // The naming policy applies to plain objects only: instanceToInstance keeps the names.
+  // The names of @Expose and of the naming policy are those of plain objects: instanceToInstance keeps the names of the
+  // class, and has no naming policy.
   const policy = extras?.policy;
   if (policy !== undefined) keys.set(key, renamedTo(expose) ?? policy.toPlain(key));
-  else keys.set(key, expose ? exposedName(expose) : key);
+  else keys.set(key, expose && type !== TransformationType.CLASS_TO_CLASS ? exposedName(expose) : key);
 }
 
 /**

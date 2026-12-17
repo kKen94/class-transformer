@@ -110,7 +110,7 @@ export class TransformOperationExecutor {
   /**
    * Transforms a value that is no promise.
    *
-   * @param arrayType - The class of the collection that the value fills, when it is an array.
+   * @param arrayType - The class of the collection that the value fills, when it is an array or a `Set`.
    * @param isMap - Whether the value holds the entries of a `Map`, which the target is the class of the values of.
    * @param omittedKey - The discriminator property to leave out of a new instance.
    */
@@ -512,7 +512,9 @@ export class TransformOperationExecutor {
 
   #transformTyped(value: unknown, { type, collection, isMap, isRecord, omittedKey }: ValueType): unknown {
     if (isRecord) return this.#transformRecord(value, type);
-    return this.#transformValue(value, type, Array.isArray(value) ? collection : undefined, isMap, omittedKey);
+    // Only an array or a Set fills the collection of the property, a Set as an array does.
+    const arrayType = Array.isArray(value) || value instanceof Set ? collection : undefined;
+    return this.#transformValue(value, type, arrayType, isMap, omittedKey);
   }
 
   /**

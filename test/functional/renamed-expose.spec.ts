@@ -91,6 +91,26 @@ describe('a property renamed by @Expose', () => {
     });
   });
 
+  it('keeps the name of its class in a copy made by instanceToInstance', () => {
+    class Account {
+      @Expose({ name: 'user_name' })
+      name: string;
+
+      @Expose({ name: 'full_name' })
+      getFullName(): string {
+        return `${this.name}!`;
+      }
+    }
+    const account = Object.assign(new Account(), { name: 'Ada' });
+
+    for (const copy of [instanceToInstance(account), instanceToInstance(account, { excludeExtraneousValues: true })]) {
+      expect(copy).toBeInstanceOf(Account);
+      expect(copy.name).toBe('Ada');
+      expect(copy.getFullName()).toBe('Ada!');
+      expect(Object.keys(copy)).toEqual(['name']);
+    }
+  });
+
   it('keeps its groups with excludeExtraneousValues when transformed to a plain object', () => {
     const note = Object.assign(new Note(), { title: 'Notes', secretNote: 'hidden', extra: 'x' });
 

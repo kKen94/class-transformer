@@ -520,7 +520,7 @@ export class User {
 
 A renamed property keeps the other options of its `@Expose`: `plainToInstance` reads it from the plain object under its
 exposed name only, and only within the `groups` and the versions of the decorator. An `@Expose` with `toClassOnly` or
-`toPlainOnly` renames the property in that direction only.
+`toPlainOnly` renames the property in that direction only. `instanceToInstance` keeps the names of the class.
 
 A property can also come from an object nested in the plain object: `@Expose({ path: ['customer', 'fullName'] })` reads
 `customer.fullName` of the plain object into the property, and writes it back there.

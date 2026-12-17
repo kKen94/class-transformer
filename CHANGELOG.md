@@ -84,6 +84,9 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   empty collection of that kind, or by its constructor without arguments. Only the elements and entries are copied: the
   other properties of the new instance keep what its constructor or `createInstance` gives them. In 0.5 a `Set` and an
   instance of a subclass of `Array` became arrays, and a `Map` held by a property became a `Map`, whatever its class.
+- `instanceToInstance` keeps the names of the class for the properties renamed by `@Expose({ name })`, as it does for
+  paths and naming policies. In 0.5 the copy held the value under the plain name, and the property of the class was left
+  empty.
 - The public types have no `any` left:
   - `TransformFnParams.value` is `unknown`, and `TransformFnParams.obj` is `Record<string, unknown>`: a `@Transform`
     function checks the value before using it.
@@ -213,6 +216,8 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
 - With `enableImplicitConversion`, a property declared as an array, a `Set` or a subclass of `Array` gets that
   collection with its elements as they are. In 0.5 the collection class became the class of each element, which turned
   objects into arrays, and a `Set` stayed an array.
+- A `Set` given for a property whose collection is a `Set`, or a subclass of `Set` or `Array`, fills that collection, as
+  an array does. In 0.5 it became an array.
 - `enableCircularCheck` also finds the circular references through arrays and Sets.
 - `since` and `until` of 0 apply: in 0.5 they meant no bound
   ([typestack/class-transformer#1851](https://github.com/typestack/class-transformer/issues/1851)).
@@ -296,6 +301,8 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
     expect their class: they are no longer arrays and Maps. With the `createInstance` option, return a new, empty
     instance of such a subclass, or a new, empty array, `Set` or `Map` of its kind, with the other properties that the
     copy needs: only the elements and entries are copied.
+16. Where code reads a property renamed by `@Expose({ name })` on a copy that `instanceToInstance` makes, read it under
+    the name of the class.
 
 ## [0.5.1][v0.5.1] [BREAKING CHANGE] - 2021-11-22
 

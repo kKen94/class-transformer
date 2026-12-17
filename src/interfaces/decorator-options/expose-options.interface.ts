@@ -3,7 +3,7 @@
  */
 export interface ExposeOptions {
   /**
-   * The name of the property in plain objects.
+   * The name of the property in plain objects. `instanceToInstance` ignores it.
    */
   name?: string;
 

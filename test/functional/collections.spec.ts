@@ -109,6 +109,45 @@ describe('collections given with the collection option', () => {
     });
   });
 
+  it('fills a collection from a Set as from an array', () => {
+    defaultMetadataStorage.clear();
+
+    class Tags extends Set<string> {}
+
+    class Weapon {
+      model: string;
+    }
+
+    class User {
+      @Type(() => Number, { collection: Set })
+      scores: Set<number>;
+
+      @Type(() => String, { collection: Tags })
+      tags: Tags;
+
+      @Type(() => Weapon, { collection: Set })
+      weapons: Set<Weapon>;
+
+      @Type(() => String)
+      names: string[];
+    }
+
+    const user = plainToInstance(User, {
+      scores: new Set(['1', 2]),
+      tags: new Set(['new']),
+      weapons: new Set([{ model: 'knife' }]),
+      names: new Set(['Max']),
+    });
+
+    expect(user.scores).toBeInstanceOf(Set);
+    expect([...user.scores]).toEqual([1, 2]);
+    expect(Object.getPrototypeOf(user.tags)).toBe(Tags.prototype);
+    expect([...user.tags]).toEqual(['new']);
+    expect(user.weapons).toBeInstanceOf(Set);
+    expect([...user.weapons]).toStrictEqual([Object.assign(new Weapon(), { model: 'knife' })]);
+    expect(user.names).toEqual(['Max']);
+  });
+
   it('using Map with objects', () => {
     defaultMetadataStorage.clear();
 
