@@ -20,7 +20,7 @@ export function Type(typeFunction?: TypeFunction, options: TypeOptions = {}): Me
       if (!typeFunction) {
         throw new TypeError(
           `@Type() on ${propertyName} needs a type function, such as @Type(() => Photo): standard decorators come ` +
-            'without the declared type of the property.'
+            'without the declared type of the property.',
         );
       }
       addStandardEntry('Type', key, {
@@ -36,7 +36,7 @@ export function Type(typeFunction?: TypeFunction, options: TypeOptions = {}): Me
     if (!resolvedTypeFunction) {
       throw new TypeError(
         `@Type() on ${cls.name}.${propertyName} needs a type function, such as @Type(() => Photo), or ` +
-          'emitDecoratorMetadata with reflect-metadata loaded.'
+          'emitDecoratorMetadata with reflect-metadata loaded.',
       );
     }
     defaultMetadataStorage.addTypeMetadata({

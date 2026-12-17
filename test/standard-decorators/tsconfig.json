@@ -1,16 +1,18 @@
 {
-  // The tests run in Jest as CommonJS, with the standard decorators of TypeScript 5.2 and later.
+  // The tests run in Jest as CommonJS, with the standard decorators of TypeScript 5.2 and later. They keep the strict
+  // settings of the library, but where a comment below says why.
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "module": "commonjs",
     "moduleResolution": "bundler",
     "verbatimModuleSyntax": false,
     "types": ["node", "jest"],
-    "strict": false,
-    "noUncheckedIndexedAccess": false,
-    "erasableSyntaxOnly": false,
-    "noImplicitReturns": false,
+    // The classes of the tests declare their fields without initializers, as the classes of an application do: the
+    // transformations set them.
+    "strictPropertyInitialization": false,
+    // The tests emit no declarations, which this option is for.
     "declaration": false,
+    "isolatedDeclarations": false,
     "noEmit": true,
     "rootDir": "../.."
   },

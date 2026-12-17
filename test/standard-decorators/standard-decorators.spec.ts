@@ -83,12 +83,28 @@ describe('standard decorators', () => {
     expect(plainToInstance(Sibling, plain)).toBeInstanceOf(Sibling);
   });
 
+  it('let the @Expose of an accessor in a subclass win over the one of its parent', () => {
+    class Account {
+      @Expose()
+      accessor role = 'user';
+    }
+
+    class AdminEditableAccount extends Account {
+      @Expose({ groups: ['admin'] })
+      override accessor role = 'user';
+    }
+
+    expect(plainToInstance(Account, { role: 'admin' }).role).toBe('admin');
+    expect(plainToInstance(AdminEditableAccount, { role: 'admin' }).role).toBe('user');
+    expect(plainToInstance(AdminEditableAccount, { role: 'admin' }, { groups: ['admin'] }).role).toBe('admin');
+  });
+
   it('give their metadata to the storage once the class is defined', () => {
     const exposedDuringDefinition: string[][] = [];
     const inspect = (value: abstract new () => unknown, context: ClassDecoratorContext): void => {
       void context;
       exposedDuringDefinition.push(
-        defaultMetadataStorage.getExposedProperties(value, TransformationType.CLASS_TO_PLAIN)
+        defaultMetadataStorage.getExposedProperties(value, TransformationType.CLASS_TO_PLAIN),
       );
     };
 
@@ -157,7 +173,7 @@ describe('standard decorators', () => {
         return User;
       }).toThrow(
         '@Type() on createdAt needs a type function, such as @Type(() => Photo): standard decorators come without ' +
-          'the declared type of the property.'
+          'the declared type of the property.',
       );
     });
 
@@ -173,7 +189,7 @@ describe('standard decorators', () => {
         }
         return User;
       }).toThrow(
-        '@Expose() cannot decorate the private member #secret: only public instance properties are transformed.'
+        '@Expose() cannot decorate the private member #secret: only public instance properties are transformed.',
       );
 
       expect(() => {
@@ -183,7 +199,7 @@ describe('standard decorators', () => {
         }
         return User;
       }).toThrow(
-        '@Exclude() cannot decorate the static member count: only public instance properties are transformed.'
+        '@Exclude() cannot decorate the static member count: only public instance properties are transformed.',
       );
     });
 
@@ -211,14 +227,14 @@ describe('standard decorators', () => {
       } as unknown as ClassFieldDecoratorContext;
       expect(() => Expose()(undefined, context)).toThrow(
         '@Expose() needs decorator metadata, which this compiler does not provide: use TypeScript 5.2 or later, ' +
-          'or experimentalDecorators.'
+          'or experimentalDecorators.',
       );
     });
 
     it('method decorators on fields', () => {
       const context = { kind: 'field', name: 'name', metadata: {} } as unknown as ClassMethodDecoratorContext;
       expect(() => TransformInstanceToPlain()(() => undefined, context)).toThrow(
-        '@TransformInstanceToPlain() can decorate methods and getters only.'
+        '@TransformInstanceToPlain() can decorate methods and getters only.',
       );
     });
   });

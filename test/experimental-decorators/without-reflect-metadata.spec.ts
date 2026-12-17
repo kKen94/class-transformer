@@ -43,7 +43,7 @@ describe('experimentalDecorators without reflect-metadata', () => {
       return User;
     }).toThrow(
       '@Type() on User.createdAt needs a type function, such as @Type(() => Photo), or emitDecoratorMetadata with ' +
-        'reflect-metadata loaded.'
+        'reflect-metadata loaded.',
     );
   });
 

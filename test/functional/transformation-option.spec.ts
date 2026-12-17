@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { instanceToPlain, plainToInstance } from '../../src/index';
+import { instanceToInstance, instanceToPlain, plainToInstance } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Exclude, Expose } from '../../src/decorators';
 
@@ -174,17 +174,25 @@ describe('filtering by transformation option', () => {
       lastName: string;
     }
 
-    expect(instanceToPlain(new User(), { exposeUnsetFields: false })).toEqual({});
-    expect(instanceToPlain(new User(), { exposeUnsetFields: true })).toEqual({
-      firstName: undefined,
-      lastName: undefined,
-    });
+    // toEqual would take a property that holds undefined for a missing one: the keys tell them apart.
+    expect(Object.keys(instanceToPlain(new User(), { exposeUnsetFields: false }))).toEqual([]);
+    expect(Object.keys(instanceToPlain(new User(), { exposeUnsetFields: true }))).toEqual(['firstName', 'lastName']);
+    expect(Object.keys(instanceToPlain(new User()))).toEqual(['firstName', 'lastName']);
+  });
 
-    const classedUser = plainToInstance(User, { exposeUnsetFields: false });
-    expect(classedUser).toBeInstanceOf(User);
-    expect(classedUser).toEqual({
-      firstName: undefined,
-      lastName: undefined,
-    });
+  it('should ignore undefined properties when exposeUnsetFields is set to false, making instances', () => {
+    defaultMetadataStorage.clear();
+
+    // The class declares no field, so that the keys of an instance are the ones the transformation writes.
+    class Note {}
+
+    const unset = { text: undefined, title: 'a' };
+
+    expect(Object.keys(plainToInstance(Note, unset, { exposeUnsetFields: false }))).toEqual(['title']);
+    expect(Object.keys(plainToInstance(Note, unset))).toEqual(['text', 'title']);
+    expect(plainToInstance(Note, unset, { exposeUnsetFields: false })).toBeInstanceOf(Note);
+    const note = Object.assign(new Note(), unset);
+    expect(Object.keys(instanceToInstance(note, { exposeUnsetFields: false }))).toEqual(['title']);
+    expect(Object.keys(instanceToInstance(note))).toEqual(['text', 'title']);
   });
 });

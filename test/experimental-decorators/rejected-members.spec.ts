@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Exclude, Expose, Transform, Type } from '../../src/index';
+import { Exclude, Expose, Transform, TransformInstanceToPlain, Type } from '../../src/index';
 
 describe('experimentalDecorators on members that are not transformed', () => {
   it('reject static members', () => {
@@ -37,5 +37,28 @@ describe('experimentalDecorators on members that are not transformed', () => {
       }
       return User;
     }).toThrow('@Transform() cannot decorate the symbol-named member Symbol(key)');
+  });
+
+  it('reject the decorators of methods on fields and on setters', () => {
+    const message = '@TransformInstanceToPlain() can decorate methods and getters only.';
+    expect(() => {
+      class User {
+        @(TransformInstanceToPlain() as unknown as PropertyDecorator)
+        name = '';
+      }
+      return User;
+    }).toThrow(message);
+
+    expect(() => {
+      class User {
+        names: string[] = [];
+
+        @(TransformInstanceToPlain() as MethodDecorator)
+        set name(value: string) {
+          this.names.push(value);
+        }
+      }
+      return User;
+    }).toThrow(message);
   });
 });

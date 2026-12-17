@@ -1,4 +1,5 @@
 import type { AnyClass, MethodOrGetterDecorator } from '../interfaces/index.js';
+import { isPromise } from './is-promise.util.js';
 
 type AnyFunction = (this: unknown, ...args: unknown[]) => unknown;
 
@@ -12,7 +13,7 @@ export function isDecoratorContext(value: unknown): value is DecoratorContext {
 function rejectMember(decorator: string, member: string, name: string | symbol): never {
   throw new TypeError(
     `@${decorator}() cannot decorate the ${member} member ${String(name)}: only public instance properties are ` +
-      'transformed.'
+      'transformed.',
   );
 }
 
@@ -34,7 +35,7 @@ export function getPropertyName(decorator: string, context: DecoratorContext): s
 export function getLegacyMember(
   decorator: string,
   target: unknown,
-  key: unknown
+  key: unknown,
 ): { target: AnyClass; propertyName: string } {
   if (typeof target === 'function') rejectMember(decorator, 'static', key as string | symbol);
   if (typeof key === 'symbol') rejectMember(decorator, 'symbol-named', key);
@@ -47,19 +48,11 @@ export function getLegacyMember(
 export function getLegacyTarget(
   decorator: string,
   target: unknown,
-  key: unknown
+  key: unknown,
 ): { target: AnyClass; propertyName: string | undefined } {
   return key === undefined
     ? { target: target as AnyClass, propertyName: undefined }
     : getLegacyMember(decorator, target, key);
-}
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    (typeof value === 'object' || typeof value === 'function') &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === 'function'
-  );
 }
 
 /**
@@ -70,7 +63,7 @@ export function decorateResult(decorator: string, transform: (result: unknown) =
   const wrap = (original: AnyFunction): AnyFunction =>
     function (this: unknown, ...args: unknown[]): unknown {
       const result = original.apply(this, args);
-      return isThenable(result) ? result.then(transform) : transform(result);
+      return isPromise(result) ? result.then(transform) : transform(result);
     };
 
   const decorate = (target: unknown, key: unknown, descriptor?: PropertyDescriptor): AnyFunction | undefined => {

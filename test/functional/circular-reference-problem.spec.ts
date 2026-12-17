@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { instanceToInstance, instanceToPlain } from '../../src/index';
+import { instanceToInstance, instanceToPlain, MaxDepthExceededError, plainToInstance } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 
 describe('circular reference problem', () => {
@@ -119,12 +119,60 @@ describe('circular reference problem', () => {
     user.firstName = 'Umed Khudoiberdiev';
     user.self = user;
 
-    it('enableCircularCheck option is undefined (default): a circular reference recurses until the stack overflows', () => {
-      expect(() => instanceToPlain(user)).toThrow(RangeError);
+    it('enableCircularCheck option is undefined (default): a circular reference stops at the maxDepth limit', () => {
+      expect(() => instanceToPlain(user)).toThrow(MaxDepthExceededError);
     });
 
     it('enableCircularCheck option is true: a circular reference is skipped', () => {
       expect(instanceToPlain(user, { enableCircularCheck: true })).toEqual({ firstName: 'Umed Khudoiberdiev' });
+    });
+  });
+
+  // An array or a Set that holds itself, or holds an object that holds it, is a circular reference too.
+  describe('through arrays and Sets', () => {
+    class Folder {
+      name: string;
+      items: unknown[];
+      tags: Set<unknown>;
+    }
+
+    function folder(): Folder {
+      const value = Object.assign(new Folder(), { name: 'root', items: [] as unknown[], tags: new Set<unknown>() });
+      value.items.push(value.items, 'file');
+      value.tags.add(value.tags).add('tag');
+      return value;
+    }
+
+    it('instanceToPlain skips the reference', () => {
+      expect(instanceToPlain(folder(), { enableCircularCheck: true })).toEqual({
+        name: 'root',
+        items: ['file'],
+        tags: ['tag'],
+      });
+    });
+
+    it('instanceToInstance keeps the reference to the original', () => {
+      const value = folder();
+
+      const copy = instanceToInstance(value, { enableCircularCheck: true });
+
+      expect(copy.items).not.toBe(value.items);
+      expect(copy.items).toEqual([value.items, 'file']);
+      expect(copy.items[0]).toBe(value.items);
+    });
+
+    it('plainToInstance skips the reference', () => {
+      const items: unknown[] = ['file'];
+      items.push(items);
+
+      expect(plainToInstance(Folder, { name: 'root', items }, { enableCircularCheck: true })).toEqual({
+        name: 'root',
+        items: ['file'],
+      });
+    });
+
+    it('stops at the maxDepth limit without enableCircularCheck', () => {
+      expect(() => instanceToPlain(folder())).toThrow(MaxDepthExceededError);
     });
   });
 });

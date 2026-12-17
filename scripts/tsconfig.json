@@ -1,0 +1,18 @@
+{
+  // Type-checks the scripts, the benchmark and the configuration files, in JavaScript, with the types of their JSDoc
+  // comments. They run on Node.js 22 and later, as the tools of the project do.
+  "extends": "@tsconfig/node22/tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    // check-builds.mjs and the benchmark load the package through its exports, which lead to dist/: the types come from
+    // the sources instead, so that the check needs no build first.
+    "paths": { "@kken94/class-transformer": ["../src/index.ts"] }
+  },
+  "include": ["./**/*.js", "./**/*.mjs", "./**/*.cjs", "../bench/**/*.mjs", "../*.js", "../*.mjs", "../*.cjs"]
+}

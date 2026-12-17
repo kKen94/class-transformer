@@ -1,5 +1,7 @@
 {
   "compilerOptions": {
+    // The library runs on Node.js 22.12 and later, and in browsers through a bundler (README, Requirements): ES2022 is
+    // what both have, for the syntax and the built-in types, so this configuration extends no Node.js base.
     "target": "ES2022",
     "lib": ["ES2022"],
     "module": "nodenext",
@@ -14,6 +16,8 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "declaration": true,
+    // Every export spells out its type, so that its declaration can be written from its file alone.
+    "isolatedDeclarations": true,
     "rootDir": "src",
     "outDir": "dist/esm"
   },

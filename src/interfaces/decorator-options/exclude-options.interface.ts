@@ -1,5 +1,5 @@
 /**
- * Possible transformation options for the @Exclude decorator.
+ * Possible transformation options for the `@Exclude` decorator.
  */
 export interface ExcludeOptions {
   /**

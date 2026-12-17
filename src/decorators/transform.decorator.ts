@@ -10,7 +10,7 @@ import { getLegacyMember, getPropertyName, isDecoratorContext } from '../utils/d
  */
 export function Transform(
   transformFn: (params: TransformFnParams) => unknown,
-  options: TransformOptions = {}
+  options: TransformOptions = {},
 ): MemberDecorator {
   return (target: unknown, key: unknown): void => {
     if (isDecoratorContext(key)) {

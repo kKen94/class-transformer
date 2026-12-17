@@ -21,7 +21,7 @@ describe('implicit type conversion', () => {
         implicitTypeNumber: '100',
         implicitTypeString: 133123,
       },
-      { enableImplicitConversion: true }
+      { enableImplicitConversion: true },
     );
 
     const result2: SimpleExample = plainToInstance(
@@ -30,7 +30,7 @@ describe('implicit type conversion', () => {
         implicitTypeNumber: '100',
         implicitTypeString: 133123,
       },
-      { enableImplicitConversion: false }
+      { enableImplicitConversion: false },
     );
 
     expect(result1).toEqual({ implicitTypeNumber: 100, implicitTypeString: '133123' });
@@ -59,7 +59,7 @@ describe('implicit and explicity type declarations', () => {
       implicitTypeViaEmptyTypeDecorator: '100',
       explicitType: 100,
     },
-    { enableImplicitConversion: true }
+    { enableImplicitConversion: true },
   );
 
   it('should use implicitly defined design:type to convert value when no @Type decorator is used', () => {
@@ -115,7 +115,7 @@ describe('plainToInstance transforms built-in primitive types properly', () => {
       boolean: 1,
       boolean2: 0,
     },
-    { enableImplicitConversion: true }
+    { enableImplicitConversion: true },
   );
 
   it('should recognize and convert to Date', () => {
@@ -140,5 +140,52 @@ describe('plainToInstance transforms built-in primitive types properly', () => {
   it('should recognize and convert to boolean', () => {
     expect(result.boolean).toBeTruthy();
     expect(result.boolean2).toBeFalsy();
+  });
+});
+
+describe('implicit conversion follows the rules of @Type', () => {
+  class Form {
+    @Expose()
+    readonly count: number;
+
+    @Expose()
+    readonly agreed: boolean;
+
+    @Expose()
+    readonly at: Date;
+  }
+
+  it('converts the values that hold a number, a boolean or a date-time', () => {
+    const form = plainToInstance(
+      Form,
+      { count: '12', agreed: 'false', at: '2026-12-16T10:00:00Z' },
+      { enableImplicitConversion: true },
+    );
+
+    expect(form).toEqual({ count: 12, agreed: false, at: new Date('2026-12-16T10:00:00Z') });
+  });
+
+  it('leaves the other values as they are, for the validation to reject', () => {
+    const form = plainToInstance(
+      Form,
+      { count: 'twelve', agreed: 'no', at: '2026-12-16' },
+      { enableImplicitConversion: true },
+    );
+
+    expect(form).toEqual({ count: 'twelve', agreed: 'no', at: '2026-12-16' });
+  });
+
+  it('copies an object that String() cannot convert, given to a property declared as a string', () => {
+    class Comment {
+      @Expose()
+      readonly text: string;
+    }
+    const body = JSON.parse('{"text":{"toString":null}}') as object;
+
+    const comment = plainToInstance(Comment, body, { enableImplicitConversion: true });
+
+    expect(comment.text).toEqual({ toString: null });
+    expect(Object.getPrototypeOf(comment.text)).toBe(Object.prototype);
+    expect(plainToInstance(Comment, { text: {} }, { enableImplicitConversion: true }).text).toBe('[object Object]');
   });
 });

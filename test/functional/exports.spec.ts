@@ -6,6 +6,7 @@ describe('package exports', () => {
       'ClassTransformer',
       'Exclude',
       'Expose',
+      'MaxDepthExceededError',
       'Transform',
       'TransformInstanceToInstance',
       'TransformInstanceToPlain',
@@ -14,14 +15,12 @@ describe('package exports', () => {
       'Type',
       'defaultMetadataStorage',
       'instanceToInstance',
+      'instanceToInstanceAsync',
       'instanceToPlain',
+      'instanceToPlainAsync',
       'plainToInstance',
+      'plainToInstanceAsync',
+      'snakeCaseNaming',
     ]);
-  });
-
-  it('keeps the metadata storage on the global object, shared by every copy of this major version', () => {
-    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@kken94/class-transformer.metadata-storage.v1')]).toBe(
-      api.defaultMetadataStorage
-    );
   });
 });

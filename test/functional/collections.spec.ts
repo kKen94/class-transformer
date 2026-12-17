@@ -106,10 +106,13 @@ describe('collections given with the collection option', () => {
     defaultMetadataStorage.clear();
 
     class Weapon {
-      constructor(
-        public model: string,
-        public range: number
-      ) {}
+      model: string;
+      range: number;
+
+      constructor(model: string, range: number) {
+        this.model = model;
+        this.range = range;
+      }
     }
 
     class User {
@@ -196,10 +199,13 @@ describe('collections given with the collection option', () => {
     defaultMetadataStorage.clear();
 
     class Weapon {
-      constructor(
-        public model: string,
-        public range: number
-      ) {}
+      model: string;
+      range: number;
+
+      constructor(model: string, range: number) {
+        this.model = model;
+        this.range = range;
+      }
     }
 
     class User {
@@ -381,5 +387,52 @@ describe('collections given with the collection option', () => {
     expect([...item.labels]).toEqual(entries);
     expect([...instanceToInstance(item).labels]).toEqual(entries);
     expect(instanceToPlain(item)).toEqual(plainItem);
+  });
+
+  it('instanceToInstance copies a Set and a subclass of Array into arrays, and a subclass of Map into a Map', () => {
+    class Skills extends Array<string> {}
+    class Registry extends Map<string, number> {}
+
+    class Player {
+      @Type(() => String, { collection: Set })
+      skills: Set<string>;
+
+      @Type(() => String, { collection: Skills })
+      moves: Skills;
+
+      @Type(() => Number, { collection: Map })
+      scores: Registry;
+    }
+
+    const player = Object.assign(new Player(), {
+      skills: new Set(['run']),
+      moves: Skills.from(['jump']),
+      scores: new Registry([['round', 1]]),
+    });
+    const copy = instanceToInstance(player);
+
+    expect(copy.skills).toEqual(['run']);
+    expect(Object.getPrototypeOf(copy.moves)).toBe(Array.prototype);
+    expect(copy.moves).toEqual(['jump']);
+    expect(Object.getPrototypeOf(copy.scores)).toBe(Map.prototype);
+    expect([...copy.scores]).toEqual([['round', 1]]);
+    expect(instanceToInstance(new Set([1, 2]))).toEqual([1, 2]);
+  });
+
+  it('writes the keys of a Map as the keys that the [] operator gives, transforming to a plain object', () => {
+    const symbol = Symbol('key');
+    const map = new Map<unknown, string>([
+      [1, 'number'],
+      [true, 'boolean'],
+      [symbol, 'symbol'],
+      [{ id: 1 }, 'object'],
+    ]);
+
+    expect(instanceToPlain({ map }).map).toEqual({
+      '1': 'number',
+      true: 'boolean',
+      [symbol]: 'symbol',
+      '[object Object]': 'object',
+    });
   });
 });

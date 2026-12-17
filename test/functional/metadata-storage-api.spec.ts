@@ -1,12 +1,14 @@
 import 'reflect-metadata';
-import { defaultMetadataStorage, Exclude, Expose, Type } from '../../src/index';
+import { defaultMetadataStorage, Exclude, Expose, TransformationType, Type } from '../../src/index';
 
-// class-validator-jsonschema reads the metadata of the decorators through these methods.
+// Libraries that build on the decorators, such as the JSON Schema generator of @kken94/class-validator/json-schema, read
+// their metadata through these methods, which the README lists as stable.
 describe('metadata storage API', () => {
   class Photo {
     url: string;
   }
 
+  @Exclude()
   class User {
     @Expose({ name: 'full_name' })
     name: string;
@@ -25,12 +27,56 @@ describe('metadata storage API', () => {
 
     const exposed = defaultMetadataStorage.getExposedMetadatas(User).find(metadata => metadata.propertyName === 'name');
     expect(exposed?.options.name).toBe('full_name');
+    expect(defaultMetadataStorage.findExposeMetadataByCustomName(User, 'full_name')).toBe(exposed);
+    expect(defaultMetadataStorage.findExposeMetadataByCustomName(User, 'name')).toBeUndefined();
+    expect(defaultMetadataStorage.findExposeMetadata(User, 'name')).toBe(exposed);
+    expect(defaultMetadataStorage.findExposeMetadata(User, 'password')).toBeUndefined();
 
     expect(defaultMetadataStorage.findExcludeMetadata(User, 'password')?.propertyName).toBe('password');
     expect(defaultMetadataStorage.findExcludeMetadata(User, 'name')).toBeUndefined();
     expect(defaultMetadataStorage.getExcludedMetadatas(User).map(metadata => metadata.propertyName)).toEqual([
       'password',
     ]);
+  });
+
+  it('lists the properties that @Expose and @Exclude decorate in each direction', () => {
+    class Account {
+      @Expose()
+      id: number;
+
+      @Expose({ toClassOnly: true })
+      @Exclude({ toPlainOnly: true })
+      secret: string;
+
+      @Exclude({ toClassOnly: true })
+      createdAt: Date;
+    }
+
+    expect(defaultMetadataStorage.getExposedProperties(Account, TransformationType.PLAIN_TO_CLASS)).toEqual([
+      'id',
+      'secret',
+    ]);
+    expect(defaultMetadataStorage.getExposedProperties(Account, TransformationType.CLASS_TO_PLAIN)).toEqual(['id']);
+    expect(defaultMetadataStorage.getExcludedProperties(Account, TransformationType.PLAIN_TO_CLASS)).toEqual([
+      'createdAt',
+    ]);
+    expect(defaultMetadataStorage.getExcludedProperties(Account, TransformationType.CLASS_TO_PLAIN)).toEqual([
+      'secret',
+    ]);
+  });
+
+  it('tells the strategy that @Expose or @Exclude on a class sets', () => {
+    @Expose()
+    class Exposed {}
+
+    @Expose()
+    @Exclude()
+    class Both {}
+
+    expect(defaultMetadataStorage.getStrategy(User)).toBe('excludeAll');
+    expect(defaultMetadataStorage.getStrategy(Exposed)).toBe('exposeAll');
+    expect(defaultMetadataStorage.getStrategy(Both)).toBe('none');
+    expect(defaultMetadataStorage.getStrategy(Photo)).toBe('none');
   });
 
   it('accepts targets that are not classes', () => {

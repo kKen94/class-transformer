@@ -54,7 +54,7 @@ describe('serialization and deserialization objects', () => {
       JSON.stringify({
         firstName: 'Umed',
         lastName: 'Khudoiberdiev',
-      })
+      }),
     );
 
     const plainedUsers = JSON.stringify(instanceToPlain(users));
@@ -68,7 +68,7 @@ describe('serialization and deserialization objects', () => {
           firstName: 'Bakhrom',
           lastName: 'Baubekov',
         },
-      ])
+      ]),
     );
 
     const classedUser = plainToInstance(User, JSON.parse(JSON.stringify(plainUser)) as object);
@@ -110,8 +110,11 @@ describe('serialization and deserialization objects', () => {
     const result = plainToInstance(TestObject, JSON.parse(JSON.stringify(payload)) as object);
     expect(result).toBeInstanceOf(TestObject);
     expect(result.prop).toEqual('Hi');
-    // TODO: We should strip, but it's a breaking change
-    // (<any>result).extra.should.be.undefined;
+    // A key that the class does not declare is kept, as a plain object: excludeExtraneousValues drops it.
+    expect((result as TestObject & { extra?: unknown }).extra).toEqual({
+      anotherProp: "let's see how this works out!",
+    });
+    expect(Object.hasOwn(plainToInstance(TestObject, payload, { excludeExtraneousValues: true }), 'extra')).toBe(false);
   });
 
   it('should not overwrite non writable properties on deserialize', () => {

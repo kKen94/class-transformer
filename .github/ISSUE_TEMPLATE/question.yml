@@ -22,5 +22,6 @@ body:
   - type: input
     id: version
     attributes:
-      label: class-transformer version
+      label: '@kken94/class-transformer version'
+      description: The installed version, from `npm ls @kken94/class-transformer` or your lockfile.
       placeholder: 1.0.0

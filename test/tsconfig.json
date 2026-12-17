@@ -1,5 +1,6 @@
 {
-  // The tests run in Jest as CommonJS, with the decorators of experimentalDecorators and decorator metadata.
+  // The tests run in Jest as CommonJS, with the decorators of experimentalDecorators and decorator metadata. They keep
+  // the strict settings of the library, but where a comment below says why.
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "module": "commonjs",
@@ -8,14 +9,16 @@
     "types": ["node", "jest"],
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-    "strict": false,
-    "noUncheckedIndexedAccess": false,
-    "erasableSyntaxOnly": false,
-    "noImplicitReturns": false,
+    // The classes of the tests declare their fields without initializers, as the classes of an application do: the
+    // transformations set them.
+    "strictPropertyInitialization": false,
+    // The tests emit no declarations, which this option is for.
     "declaration": false,
+    "isolatedDeclarations": false,
     "noEmit": true,
     "rootDir": ".."
   },
   "include": ["./**/*.ts"],
-  "exclude": ["standard-decorators"]
+  // The standard decorators and the type tests have projects of their own.
+  "exclude": ["standard-decorators", "types"]
 }

@@ -13,12 +13,13 @@ class Attachment {
 
 describe('binary data and streams', () => {
   it.each([
-    ['instanceToPlain', instanceToPlain],
-    ['instanceToInstance', instanceToInstance],
+    ['instanceToPlain', (value: unknown): unknown => instanceToPlain(value)],
+    ['instanceToInstance', (value: unknown): unknown => instanceToInstance(value)],
   ])('%s copies typed arrays, DataView and ArrayBuffer and keeps their class', (_name, transform) => {
     const bytes = Uint8Array.from([1, 2, 3]);
     const floats = Float64Array.from([0.5, 1.5]);
-    const backing = Uint8Array.from([9, 8, 7, 6]).buffer;
+    // Six bytes, so that a view of bytes 1 and 2 ends far from the end of its buffer.
+    const backing = Uint8Array.from([9, 8, 7, 6, 5, 4]).buffer;
     const view = new DataView(backing, 1, 2);
     const raw = Uint8Array.from([4, 5]).buffer;
 

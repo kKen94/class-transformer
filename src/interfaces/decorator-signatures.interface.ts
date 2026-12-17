@@ -1,17 +1,17 @@
-/** A method, getter or setter, as a standard decorator receives it. */
-type AnyMethod = (this: any, ...args: any[]) => any;
+/** A method, getter or setter, as a standard decorator receives it, whatever its class, parameters and result. */
+type AnyMethod = (this: never, ...args: never[]) => unknown;
 
 /**
  * A decorator for a class and its members, such as `@Expose` and `@Exclude`. It works with `experimentalDecorators`
  * and with the standard decorators of TypeScript 5.2 and later.
  */
 export interface ClassOrMemberDecorator {
-  (value: abstract new (...args: any[]) => unknown, context?: ClassDecoratorContext): void;
+  (value: abstract new (...args: never[]) => unknown, context?: ClassDecoratorContext): void;
   (value: undefined, context: ClassFieldDecoratorContext): void;
-  (value: ClassAccessorDecoratorTarget<any, any>, context: ClassAccessorDecoratorContext): void;
+  (value: ClassAccessorDecoratorTarget<unknown, unknown>, context: ClassAccessorDecoratorContext): void;
   (
     value: AnyMethod,
-    context: ClassMethodDecoratorContext | ClassGetterDecoratorContext | ClassSetterDecoratorContext
+    context: ClassMethodDecoratorContext | ClassGetterDecoratorContext | ClassSetterDecoratorContext,
   ): void;
   (target: object, propertyKey: string | symbol, descriptor?: PropertyDescriptor): void;
 }
@@ -22,7 +22,7 @@ export interface ClassOrMemberDecorator {
  */
 export interface MemberDecorator {
   (value: undefined, context: ClassFieldDecoratorContext): void;
-  (value: ClassAccessorDecoratorTarget<any, any>, context: ClassAccessorDecoratorContext): void;
+  (value: ClassAccessorDecoratorTarget<unknown, unknown>, context: ClassAccessorDecoratorContext): void;
   (value: AnyMethod, context: ClassGetterDecoratorContext | ClassSetterDecoratorContext): void;
   (target: object, propertyKey: string | symbol, descriptor?: PropertyDescriptor): void;
 }

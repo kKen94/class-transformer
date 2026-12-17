@@ -1,80 +1,122 @@
+import type { ClassConstructor } from './class-constructor.type.js';
+import type { NamingPolicy } from './naming-policy.interface.js';
 import type { TargetMap } from './target-map.interface.js';
 
 /**
- * Options to be passed during transformation.
+ * The options of the transformations.
  */
 export interface ClassTransformOptions {
   /**
-   * Exclusion strategy. By default exposeAll is used, which means that it will expose all properties are transformed
-   * by default.
+   * Which properties are transformed by default: `'exposeAll'` transforms every property of the value, as when the
+   * option is left out; `'excludeAll'` transforms only the properties with `@Expose`. `@Expose()` or `@Exclude()` on a
+   * class sets the strategy of that class, which wins over this option. Given here, `'exposeAll'` also makes
+   * `excludeExtraneousValues` keep the properties that the classes declare, which the default does not.
    */
   strategy?: 'excludeAll' | 'exposeAll';
 
   /**
-   * Keeps only the properties exposed with `@Expose`, in both directions. When converting a plain value to a class,
-   * this drops the properties that the class does not declare.
+   * Keeps only the properties exposed with `@Expose`, in both directions: when converting a plain value to a class,
+   * this drops the properties that the class does not declare. With `@Expose()` on the class, or the `'exposeAll'`
+   * strategy given in these options, it also keeps the properties that a new instance of the class has: fields with
+   * initializers, fields that `useDefineForClassFields` defines, and properties that the constructor sets.
    */
   excludeExtraneousValues?: boolean;
 
   /**
-   * Only properties with given groups gonna be transformed.
+   * The groups of the transformation: an `@Expose` or `@Transform` that names groups takes part only when the
+   * transformation has one of them.
    */
   groups?: string[];
 
   /**
-   * Only properties with "since" > version < "until" gonna be transformed.
+   * The version of the transformation: a decorator with `since` or `until` takes part from its `since` version,
+   * included, to its `until` version, excluded. 0 is a version like any other.
    */
   version?: number;
 
   /**
-   * Excludes properties with the given prefixes. For example, if you mark your private properties with "_" and "__"
-   * you can set this option's value to ["_", "__"] and all private properties will be skipped.
-   * This works only for "exposeAll" strategy.
+   * Leaves out the properties whose name starts with one of these prefixes: with `['_']`, the properties named like
+   * `_password` are skipped. Transforming to a class, the prefixes apply to the keys of the plain object.
    */
   excludePrefixes?: string[];
 
   /**
-   * If set to true then class transformer will ignore the effect of all @Expose and @Exclude decorators.
-   * This option is useful if you want to kinda clone your object but do not apply decorators affects.
-   *
-   * __NOTE:__ You may still have to add the decorators to make other options work.
+   * Ignores `@Expose` and `@Exclude`, to copy every property of the value whatever they say. `excludeExtraneousValues`
+   * still keeps only the properties that they decorate.
    */
   ignoreDecorators?: boolean;
 
   /**
-   * Target maps allows to set a Types of the transforming object without using @Type decorator.
-   * This is useful when you are transforming external classes, or if you already have type metadata for
-   * objects and you don't want to set it up again.
+   * Gives the classes of the properties of a class without `@Type`, for classes that you cannot decorate. When more
+   * than one map names a property of a class, the last of them gives its class.
    */
   targetMaps?: TargetMap[];
 
   /**
-   * If set to true then class transformer will perform a circular check. (circular check is turned off by default)
-   * This option is useful when you know for sure that your types might have a circular dependency.
+   * Looks for circular references: a property or an element that refers to an object being transformed is left out,
+   * and `instanceToInstance` keeps it as it is. Without it, a circular reference throws a `MaxDepthExceededError`.
+   *
+   * DEFAULT: `false`
    */
   enableCircularCheck?: boolean;
 
   /**
-   * If set to true then class transformer will try to convert properties implicitly to their target type based on their typing information.
+   * Converts the values of the properties without `@Type` to their declared types, as `@Type` converts them.
    *
-   * The typing information is the type that TypeScript emits with `emitDecoratorMetadata` for decorated properties,
-   * read through reflect-metadata. Standard decorators come without it: give the type with `@Type` instead.
+   * The declared type is the one that TypeScript emits with `emitDecoratorMetadata` for decorated properties, read
+   * through reflect-metadata. Standard decorators come without it: give the type with `@Type` instead.
    *
    * DEFAULT: `false`
    */
   enableImplicitConversion?: boolean;
 
   /**
-   * If set to true then class transformer will take default values for unprovided fields.
-   * This is useful when you convert a plain object to a class and have an optional field with a default value.
+   * When transforming to a class, keeps the initial value that a new instance gives a property which the plain object
+   * lacks, or holds as `undefined`, instead of setting it to `undefined`.
+   *
+   * The `@Transform` functions of the property receive the initial value as they would receive a value of the plain
+   * object.
    */
   exposeDefaultValues?: boolean;
 
   /**
-   * When set to true, fields with `undefined` as value will be included in class to plain transformation. Otherwise
-   * those fields will be omitted from the result.
+   * Keeps the properties whose value is `undefined` in the result. When false, such properties are left out of the
+   * result, but for the values of records, which are data.
    *
    * DEFAULT: `true`
    */
   exposeUnsetFields?: boolean;
+
+  /**
+   * The deepest nesting the value may have. Each object, array, `Set` and `Map` that the transformation walks is a
+   * level, the value itself included. A deeper value makes the transformation throw a
+   * {@link MaxDepthExceededError} instead of overflowing the stack, and so does a circular reference without
+   * `enableCircularCheck`. A positive integer, or `Infinity` for no limit; any other value throws a `RangeError`.
+   *
+   * DEFAULT: `64`
+   */
+  maxDepth?: number;
+
+  /**
+   * Names the properties of classes in plain objects, such as `snakeCaseNaming`, which writes `userId` as `user_id`
+   * and reads it back. It names the properties of instances of classes only: the keys of Maps, of records and of plain
+   * objects without a class are data, which keep their names, and a name that `@Expose` gives wins. Transforming to a
+   * class, a plain key goes to the known property whose plain name it is: a property with decorators of this library,
+   * or one that a new instance has. The name of such a property in the class is not read, so that each property has
+   * one spelling; any other key goes to `toClass` of the policy, when it has one. `instanceToInstance` keeps the names.
+   */
+  namingPolicy?: NamingPolicy;
+
+  /**
+   * Builds the instances of the classes instead of `new cls()`, for classes whose constructors need arguments. It
+   * receives the class and the object being transformed: the plain object, or the instance being copied. Every
+   * property is then set as usual. It is called for every class the transformation makes an instance of, nested and
+   * discriminated classes included, never for arrays, Sets, Maps, records, plain objects and the built-in classes.
+   * What it returns must be an object, or the transformation throws a `TypeError`.
+   *
+   * `instanceToPlain` calls it only to learn the properties that the instances of a class declare, for
+   * `excludeExtraneousValues`, and gives it an empty object as the source: never the instance being transformed, whose
+   * extra properties would count as declared if the function copied them.
+   */
+  createInstance?: (cls: ClassConstructor<object>, source: object) => object;
 }

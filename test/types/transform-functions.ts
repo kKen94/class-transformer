@@ -1,0 +1,139 @@
+// The types of the transform functions and of the methods of ClassTransformer: what they take, and what they return,
+// as the README examples use them.
+import {
+  ClassTransformer,
+  instanceToInstance,
+  instanceToInstanceAsync,
+  instanceToPlain,
+  instanceToPlainAsync,
+  plainToInstance,
+  plainToInstanceAsync,
+} from '../../src/index.js';
+import type { ClassConstructor, PlatformAbortSignal } from '../../src/index.js';
+import type { Equal } from './equal.js';
+
+class User {
+  name = '';
+}
+
+class Admin extends User {
+  level: number;
+
+  constructor(level: number) {
+    super();
+    this.level = level;
+  }
+}
+
+abstract class Person {
+  name = '';
+}
+
+declare const plain: { name: string };
+declare const maybePlain: { name: string } | null;
+declare const plains: { name: string }[];
+declare const readonlyPlains: readonly { name: string }[];
+declare const json: string;
+declare const body: unknown;
+const transformer = new ClassTransformer();
+
+// plainToInstance makes an instance from an object, and an array of instances from an array, mutable or read-only.
+export const one = plainToInstance(User, plain);
+export const many = plainToInstance(User, plains);
+export const manyFromReadonly = plainToInstance(User, readonlyPlains);
+export const oneIsUser: Equal<typeof one, User> = true;
+export const manyAreUsers: Equal<typeof many, User[]> = true;
+export const readonlyGivesUsers: Equal<typeof manyFromReadonly, User[]> = true;
+
+// null and undefined come back as they are, which the result type tells.
+export const maybeOne = plainToInstance(User, maybePlain);
+export const nullComesBack: Equal<typeof maybeOne, User | null> = true;
+
+// The casts of the README: what JSON.parse returns is cast to an object or to an array.
+export const fromJson = plainToInstance(User, JSON.parse(json) as object);
+export const manyFromJson = plainToInstance(User, JSON.parse(json) as unknown[]);
+export const jsonObjectGivesUser: Equal<typeof fromJson, User> = true;
+export const jsonArrayGivesUsers: Equal<typeof manyFromJson, User[]> = true;
+
+// A value of type unknown is narrowed to an object first: typeof also lets null through, which comes back.
+// @ts-expect-error: a class whose instances are objects takes no value of type unknown.
+plainToInstance(User, body);
+// @ts-expect-error: nor a string.
+plainToInstance(User, 'Umed');
+export const fromBody = typeof body === 'object' ? plainToInstance(User, body) : undefined;
+export const narrowedBody: Equal<typeof fromBody, User | null | undefined> = true;
+
+// The built-in classes take values of any type, and may leave a value they cannot convert as it is.
+export const date = plainToInstance(Date, '2026-12-16T10:00:00Z');
+export const numbers = plainToInstance(Number, ['1', '2'] as const);
+export const dateIsUnknown: Equal<typeof date, unknown> = true;
+export const numbersAreUnknown: Equal<typeof numbers, unknown[]> = true;
+// @ts-expect-error: the result of a built-in class may not be an instance of it.
+export const notADate: Date = plainToInstance(Date, 'not a date');
+
+// A class whose constructor takes parameters is a class too; an abstract class cannot be instantiated.
+export const admin = plainToInstance(Admin, plain);
+export const adminIsAdmin: Equal<typeof admin, Admin> = true;
+export const adminClass: ClassConstructor<Admin> = Admin;
+// @ts-expect-error: plainToInstance creates instances with new.
+plainToInstance(Person, plain);
+
+// instanceToPlain gives plain objects, whose values have no known type.
+declare const user: User;
+declare const users: readonly User[];
+export const plainUser = instanceToPlain(user);
+export const plainUsers = instanceToPlain(users);
+export const plainIsRecord: Equal<typeof plainUser, Record<string, unknown>> = true;
+export const plainsAreRecords: Equal<typeof plainUsers, Record<string, unknown>[]> = true;
+// @ts-expect-error: a value of a plain object is unknown until it is checked.
+plainUser.name.toUpperCase();
+
+// instanceToInstance gives the class of what it is given, and an array for a read-only array.
+export const copy = instanceToInstance(user);
+export const copies = instanceToInstance(users);
+export const copyIsUser: Equal<typeof copy, User> = true;
+export const copiesAreUsers: Equal<typeof copies, User[]> = true;
+
+// The methods of ClassTransformer have the same types.
+export const methodOne: Equal<ReturnType<typeof transformer.plainToInstance<User, typeof plain>>, User> = true;
+export const methodMany = transformer.plainToInstance(User, readonlyPlains);
+export const methodPlain = transformer.instanceToPlain(users);
+export const methodCopy = transformer.instanceToInstance(users);
+export const methodManyAreUsers: Equal<typeof methodMany, User[]> = true;
+export const methodPlainsAreRecords: Equal<typeof methodPlain, Record<string, unknown>[]> = true;
+export const methodCopiesAreUsers: Equal<typeof methodCopy, User[]> = true;
+// @ts-expect-error: the method takes no value of type unknown either.
+transformer.plainToInstance(User, body);
+
+// The async functions and methods return promises of what the sync ones return.
+export const asyncOne = plainToInstanceAsync(User, plain);
+export const asyncMany = plainToInstanceAsync(User, readonlyPlains);
+export const asyncMaybe = plainToInstanceAsync(User, maybePlain);
+export const asyncDate = plainToInstanceAsync(Date, '2026-12-16T10:00:00Z');
+export const asyncPlain = instanceToPlainAsync(user);
+export const asyncPlains = instanceToPlainAsync(users);
+export const asyncCopy = instanceToInstanceAsync(user);
+export const asyncCopies = instanceToInstanceAsync(users);
+export const asyncOneIsUser: Equal<typeof asyncOne, Promise<User>> = true;
+export const asyncManyAreUsers: Equal<typeof asyncMany, Promise<User[]>> = true;
+export const asyncMaybeIsUser: Equal<typeof asyncMaybe, Promise<User | null>> = true;
+export const asyncDateIsUnknown: Equal<typeof asyncDate, Promise<unknown>> = true;
+export const asyncPlainIsRecord: Equal<typeof asyncPlain, Promise<Record<string, unknown>>> = true;
+export const asyncPlainsAreRecords: Equal<typeof asyncPlains, Promise<Record<string, unknown>[]>> = true;
+export const asyncCopyIsUser: Equal<typeof asyncCopy, Promise<User>> = true;
+export const asyncCopiesAreUsers: Equal<typeof asyncCopies, Promise<User[]>> = true;
+export const asyncMethodMany = transformer.plainToInstanceAsync(User, readonlyPlains);
+export const asyncMethodPlain = transformer.instanceToPlainAsync(users);
+export const asyncMethodCopy = transformer.instanceToInstanceAsync(user);
+export const asyncMethodManyAreUsers: Equal<typeof asyncMethodMany, Promise<User[]>> = true;
+export const asyncMethodPlainsAreRecords: Equal<typeof asyncMethodPlain, Promise<Record<string, unknown>[]>> = true;
+export const asyncMethodCopyIsUser: Equal<typeof asyncMethodCopy, Promise<User>> = true;
+// @ts-expect-error: the async functions take no value of type unknown either.
+void plainToInstanceAsync(User, body);
+// @ts-expect-error: nor a string.
+void plainToInstanceAsync(User, 'Umed');
+// The signal option is for the async functions only.
+declare const signal: PlatformAbortSignal;
+export const aborted = plainToInstanceAsync(User, plain, { signal });
+// @ts-expect-error: the sync functions take no signal.
+plainToInstance(User, plain, { signal });

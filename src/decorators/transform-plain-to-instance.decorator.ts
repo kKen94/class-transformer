@@ -1,5 +1,6 @@
+import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { ClassConstructor, ClassTransformOptions, MethodOrGetterDecorator } from '../interfaces/index.js';
-import { plainToInstance } from '../transformation/transform-functions.js';
+import { runTransformation } from '../transformation/run-transformation.js';
 import { decorateResult } from '../utils/decorator.util.js';
 
 /**
@@ -10,7 +11,9 @@ import { decorateResult } from '../utils/decorator.util.js';
  */
 export function TransformPlainToInstance(
   cls: ClassConstructor<unknown>,
-  options?: ClassTransformOptions
+  options?: ClassTransformOptions,
 ): MethodOrGetterDecorator {
-  return decorateResult('TransformPlainToInstance', result => plainToInstance(cls, result, options));
+  return decorateResult('TransformPlainToInstance', result =>
+    runTransformation(TransformationType.PLAIN_TO_CLASS, result, cls, options),
+  );
 }

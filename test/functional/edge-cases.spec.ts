@@ -53,14 +53,17 @@ describe('edge cases', () => {
     expect(() => instanceToPlain(zoo)).toThrow('The discriminator "kind" has no subtype for the class Bird.');
   });
 
-  it('transforms plain objects that have a property named constructor', () => {
+  it('transforms plain objects that have a property named constructor, and keeps it as data', () => {
     class Box {
       content: Record<string, unknown>;
     }
 
-    expect(instanceToPlain({ constructor: 'text', size: 1 })).toEqual({ size: 1 });
-    expect(instanceToInstance({ constructor: 'text', size: 1 })).toEqual({ size: 1 });
-    expect(plainToInstance(Box, { content: { constructor: 'text', size: 1 } }).content).toEqual({ size: 1 });
+    expect(instanceToPlain({ constructor: 'text', size: 1 })).toEqual({ constructor: 'text', size: 1 });
+    expect(instanceToInstance({ constructor: 'text', size: 1 })).toEqual({ constructor: 'text', size: 1 });
+    expect(plainToInstance(Box, { content: { constructor: 'text', size: 1 } }).content).toEqual({
+      constructor: 'text',
+      size: 1,
+    });
   });
 
   it('reads a getter once per transformation', () => {
@@ -94,7 +97,7 @@ describe('edge cases', () => {
         () => {
           throw new Error('cannot transform');
         },
-        { toPlainOnly: true }
+        { toPlainOnly: true },
       )
       name: string;
     }

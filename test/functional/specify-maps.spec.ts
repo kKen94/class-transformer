@@ -315,7 +315,7 @@ describe('specifying target maps', () => {
     user.lastName = 123 as any;
     user.password = '123' as any;
     user.isActive = '1' as any;
-    user.registrationDate = date.toString() as any;
+    user.registrationDate = date.toISOString() as any;
     user.lastVisitDate = date as any;
 
     const fromPlainUser = {
@@ -323,7 +323,7 @@ describe('specifying target maps', () => {
       lastName: 123,
       password: '123',
       isActive: '1',
-      registrationDate: date.toString(),
+      registrationDate: date.toISOString(),
       lastVisitDate: date,
     };
 
@@ -334,7 +334,7 @@ describe('specifying target maps', () => {
       lastName: '123',
       password: 123,
       isActive: true,
-      registrationDate: new Date(date.toString()),
+      registrationDate: new Date(date.toISOString()),
       lastVisitDate: date.toString(),
     });
 
@@ -345,7 +345,7 @@ describe('specifying target maps', () => {
       lastName: '123',
       password: 123,
       isActive: true,
-      registrationDate: new Date(date.toString()),
+      registrationDate: new Date(date.toISOString()),
       lastVisitDate: date.toString(),
     });
 
@@ -357,7 +357,7 @@ describe('specifying target maps', () => {
       lastName: '123',
       password: 123,
       isActive: true,
-      registrationDate: new Date(date.toString()),
+      registrationDate: new Date(date.toISOString()),
       lastVisitDate: date.toString(),
     });
   });

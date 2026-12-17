@@ -96,7 +96,7 @@ describe('basic functionality', () => {
     const instance = plainToInstance(
       ExampleClass,
       { valueOne: 42, valueTwo: 42, extra: true, _otherExtra: true },
-      transformationOptions
+      transformationOptions,
     );
 
     expect(instance).toBeInstanceOf(ExampleClass);
@@ -393,7 +393,7 @@ describe('basic functionality', () => {
     user.lastName = 123 as any;
     user.password = '123' as any;
     user.isActive = '1' as any;
-    user.registrationDate = date.toString() as any;
+    user.registrationDate = date.toISOString() as any;
     user.lastVisitDate = date as any;
     user.uuidBuffer = uuid;
     user.nullableString = null;
@@ -407,7 +407,7 @@ describe('basic functionality', () => {
       lastName: 123,
       password: '123',
       isActive: '1',
-      registrationDate: date.toString(),
+      registrationDate: date.toISOString(),
       lastVisitDate: date,
       uuidBuffer: uuid,
       nullableString: null as null | string,
@@ -424,7 +424,7 @@ describe('basic functionality', () => {
       lastName: '123',
       password: 123,
       isActive: true,
-      registrationDate: new Date(date.toString()),
+      registrationDate: new Date(date.toISOString()),
       lastVisitDate: date.toString(),
       uuidBuffer: uuid,
       nullableString: null,
@@ -441,7 +441,7 @@ describe('basic functionality', () => {
       lastName: '123',
       password: 123,
       isActive: true,
-      registrationDate: new Date(date.toString()),
+      registrationDate: new Date(date.toISOString()),
       lastVisitDate: date.toString(),
       uuidBuffer: uuid,
       nullableString: null,
@@ -459,7 +459,7 @@ describe('basic functionality', () => {
       lastName: '123',
       password: 123,
       isActive: true,
-      registrationDate: new Date(date.toString()),
+      registrationDate: new Date(date.toISOString()),
       lastVisitDate: date.toString(),
       uuidBuffer: uuid,
       nullableString: null,
@@ -1435,14 +1435,93 @@ describe('basic functionality', () => {
     expect(transformedClass).toBeInstanceOf(TestClass);
   });
 
-  it('should not pollute the prototype with a `__proto__` property', () => {
-    const plainObject = {};
-    expect((plainObject as any).admin).toEqual(undefined);
-  });
+  // CVE-2020-7637: the keys __proto__ and constructor of JSON data must not reach the prototypes of the results.
+  describe('keys that name prototypes', () => {
+    /** Tells whether an object gives `admin` through its own properties or its prototype chain. */
+    const hasAdmin = (value: unknown): boolean => (value as Record<string, unknown>).admin !== undefined;
 
-  it('should not pollute the prototype with a `constructor.prototype` property', () => {
-    const plainObject = {};
-    expect((plainObject as any).admin).toEqual(undefined);
+    // Other tests of this file clear the metadata: each test defines its classes.
+    function defineClasses() {
+      class Nested {
+        name: string;
+      }
+
+      class Target {
+        name: string;
+
+        @Type(() => Nested)
+        nested: Nested;
+
+        loose: Record<string, unknown>;
+
+        @Type(() => String, { collection: Map })
+        map: Map<string, string>;
+      }
+
+      return { Nested, Target };
+    }
+
+    /** Fails when a transformation has set a property on the prototype of every object. */
+    function expectObjectPrototypeUnchanged(): void {
+      expect(hasAdmin({})).toBe(false);
+    }
+
+    afterEach(expectObjectPrototypeUnchanged);
+
+    it('never set the prototype of a result from a __proto__ key, at the top or nested', () => {
+      const { Nested, Target } = defineClasses();
+      const payload = '{ "__proto__": { "admin": true }, "name": "x" }';
+      const plain = () => JSON.parse(`{ "name": "x", "nested": ${payload}, "loose": ${payload} }`) as object;
+
+      const instance = plainToInstance(Target, plain());
+      const copy = instanceToInstance(Object.assign(new Target(), plain()));
+      for (const result of [instance, copy]) {
+        expect(Object.getPrototypeOf(result)).toBe(Target.prototype);
+        expect(Object.getPrototypeOf(result.nested)).toBe(Nested.prototype);
+        expect(Object.getPrototypeOf(result.loose)).toBe(Object.prototype);
+        for (const value of [result, result.nested, result.loose]) {
+          expect(hasAdmin(value)).toBe(false);
+          expect(Object.hasOwn(value, '__proto__')).toBe(false);
+        }
+      }
+
+      const fromPlain = instanceToPlain(plain());
+      for (const value of [fromPlain, fromPlain.nested, fromPlain.loose]) {
+        expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+        expect(hasAdmin(value)).toBe(false);
+      }
+    });
+
+    it('never set the prototype of a plain object from the __proto__ key of a Map', () => {
+      const { Target } = defineClasses();
+      const plain = instanceToPlain({ map: new Map([['__proto__', { admin: true }]]) });
+
+      expect(Object.getPrototypeOf(plain.map)).toBe(Object.prototype);
+      expect(hasAdmin(plain.map)).toBe(false);
+      expect(plainToInstance(Target, JSON.parse('{ "map": { "__proto__": "kept" } }') as object).map).toEqual(
+        new Map([['__proto__', 'kept']]),
+      );
+    });
+
+    it('never replace the constructor of an instance from a constructor key, at the top or nested', () => {
+      const { Nested, Target } = defineClasses();
+      const payload = '{ "constructor": { "prototype": { "admin": true } }, "name": "x" }';
+
+      const top = `{ "constructor": { "prototype": { "admin": true } }, "nested": ${payload} }`;
+      const instance = plainToInstance(Target, JSON.parse(top) as object);
+      expect(Object.hasOwn(instance, 'constructor')).toBe(false);
+      expect(instance.constructor).toBe(Target);
+      const copy = instanceToInstance(
+        Object.assign(new Target(), { nested: JSON.parse(payload) as InstanceType<typeof Nested> }),
+      );
+      for (const nested of [instance.nested, copy.nested]) {
+        expect(Object.hasOwn(nested, 'constructor')).toBe(false);
+        expect(nested.constructor).toBe(Nested);
+        expect(nested.name).toBe('x');
+      }
+      expect(hasAdmin(Target.prototype)).toBe(false);
+      expect(hasAdmin(Nested.prototype)).toBe(false);
+    });
   });
 
   it('should default union types where the plain type is an array to an array result', () => {
@@ -1467,9 +1546,9 @@ describe('basic functionality', () => {
     expect(transformedClass).toBeInstanceOf(TestClass);
 
     expect(transformedClass.usersDefined).toBeInstanceOf(Array);
-    expect(transformedClass.usersDefined.length).toEqual(1);
-    expect(transformedClass.usersDefined[0]).toBeInstanceOf(User);
-    expect(transformedClass.usersDefined[0].name).toEqual('a-name');
+    expect(transformedClass.usersDefined?.length).toEqual(1);
+    expect(transformedClass.usersDefined?.[0]).toBeInstanceOf(User);
+    expect(transformedClass.usersDefined?.[0]?.name).toEqual('a-name');
 
     expect(transformedClass.usersUndefined).toBeUndefined();
   });

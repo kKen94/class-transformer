@@ -1,6 +1,11 @@
 import type { ClassTransformOptions } from '../interfaces/index.js';
 
 /**
+ * The deepest nesting a value may have when the options leave `maxDepth` out: 64 levels, as in System.Text.Json.
+ */
+export const DEFAULT_MAX_DEPTH = 64;
+
+/**
  * The options every transformation starts from.
  */
 export const defaultOptions: ClassTransformOptions = {
@@ -12,6 +17,7 @@ export const defaultOptions: ClassTransformOptions = {
   exposeUnsetFields: true,
   groups: undefined,
   ignoreDecorators: false,
+  maxDepth: DEFAULT_MAX_DEPTH,
   strategy: undefined,
   targetMaps: undefined,
   version: undefined,

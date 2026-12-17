@@ -1,45 +1,182 @@
 name: CD
+
+# A tag v<version> on main stages that version on npm, with provenance, and drafts its GitHub release. A maintainer then
+# approves the staged version on npm with two-factor authentication, and publishes the draft: CONTRIBUTING.md,
+# Releasing, has the steps.
 on:
-  release:
-    types: [published]
-permissions:
-  contents: read
-  # Lets npm publish through trusted publishing (OIDC) and attach provenance, without an npm token.
-  id-token: write
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+# The release never restores or saves a cache of GitHub Actions, which other runs could have filled.
+cache-mode: none
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  publish:
-    name: Publish to NPM
-    # Pre-releases are not published.
-    if: ${{ !github.event.release.prerelease }}
-    runs-on: ubuntu-latest
+  build:
+    name: Build and check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      dist-tag: ${{ steps.meta.outputs.dist-tag }}
+      node: ${{ steps.meta.outputs.node }}
+      tarball: ${{ steps.pack.outputs.tarball }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, so that the check below finds the tagged commit on main.
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
-      - name: Check that the release tag matches the package version
+          package-manager-cache: false
+      - id: meta
+        name: Check the tag, the branch and the changelog
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
-          expected="v$(jq -r .version package.json)"
-          if [ "$RELEASE_TAG" != "$expected" ]; then
-            echo "Release tag $RELEASE_TAG does not match the package version $expected" >&2
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag $TAG does not match the version $version of package.json."
             exit 1
           fi
-      - run: npm ci --ignore-scripts
-      - run: npm run verify
-      # The first version is published by hand, because npm trusted publishing can only be set up for a package that
-      # exists, so its GitHub release finds it on npm already. So does a re-run after a successful publish.
-      - name: Check whether this version is already on npm
-        id: registry
-        run: |
-          name="$(jq -r .name package.json)"
-          version="$(jq -r .version package.json)"
-          if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
-            echo "::notice::$name@$version is already on npm, so there is nothing to publish."
-            echo "published=true" >> "$GITHUB_OUTPUT"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tag $TAG is not on main, the release branch."
+            exit 1
           fi
-      # verify ran above: --ignore-scripts skips its second run in prepublishOnly.
-      - run: npm publish --access public --ignore-scripts
-        if: steps.registry.outputs.published != 'true'
+          # A version holds digits, letters, dots, hyphens and plus signs: the dots and plus signs become literal.
+          escaped="$(printf '%s' "$version" | sed 's/[.+]/\\&/g')"
+          if ! grep -Eq "^## \[$escaped\].* - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no heading for $version that ends with its release date, such as - 2026-12-17."
+            exit 1
+          fi
+          case "$version" in *-*) dist_tag=next ;; *) dist_tag=latest ;; esac
+          {
+            echo "version=$version"
+            echo "dist-tag=$dist_tag"
+            echo "node=$(node -p process.versions.node)"
+          } >> "$GITHUB_OUTPUT"
+      - run: npm ci --ignore-scripts
+      - run: npm audit signatures
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run verify
+      - id: pack
+        name: Pack, and write the SBOM, the release notes and the checksums
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          npm pack --ignore-scripts --pack-destination "$out" --json > "$RUNNER_TEMP/pack.json"
+          tarball="$(jq -r '.[0].filename' "$RUNNER_TEMP/pack.json")"
+          sbom="${tarball%.tgz}.cdx.json"
+          node scripts/create-sbom.mjs "$out/$sbom"
+          # The section of this version, up to the next heading of a version, and the link definitions at the end
+          # of the file, which its links may use.
+          {
+            awk -v version="$VERSION" '
+              /^## / && index($0, "[" version "]") { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md
+            echo
+            grep -E '^\[[^]]+\]: ' CHANGELOG.md || true
+          } > "$out/notes.md"
+          (cd "$out" && sha256sum -- "$tarball" "$sbom" > SHA256SUMS)
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Stage on npm
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    # The environment the trusted publisher of the package names: only a tag v* may deploy to it.
+    environment: npm
+    permissions:
+      contents: read
+      # npm trusted publishing: the job proves its identity to npm with an OIDC token, and npm signs the provenance.
+      id-token: write
+    steps:
+      # No checkout and no install: this job runs no code of the repository and no dependency.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The Node.js of the build job, the one .nvmrc names.
+          node-version: ${{ needs.build.outputs.node }}
+          package-manager-cache: false
+      - name: Check the versions of npm and Node.js
+        run: |
+          node -e '
+            const atLeast = (version, minimum) => {
+              const a = version.split(".").map(Number);
+              const b = minimum.split(".").map(Number);
+              for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+              return true;
+            };
+            const npm = process.argv[1];
+            if (!atLeast(npm, "11.15.0")) {
+              console.error("::error::npm " + npm + " is older than 11.15.0, which staged publishing needs.");
+              process.exit(1);
+            }
+            if (!atLeast(process.versions.node, "22.14.0")) {
+              console.error("::error::Node.js " + process.versions.node + " is older than 22.14.0, which trusted publishing needs.");
+              process.exit(1);
+            }
+          ' "$(npm --version)"
+      - name: Check the files
+        working-directory: release
+        run: sha256sum --check --strict SHA256SUMS
+      - name: Stage the version on npm
+        working-directory: release
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball }}
+          DIST_TAG: ${{ needs.build.outputs.dist-tag }}
+        run: |
+          npm stage publish "./$TARBALL" --provenance --access public --tag "$DIST_TAG" --json > "$RUNNER_TEMP/stage.json"
+          stage_id="$(jq -r '[.. | objects | .stageId? // empty][0]' "$RUNNER_TEMP/stage.json")"
+          {
+            echo "### Staged on npm"
+            echo "Stage id: $stage_id. Approve it with npm stage approve $stage_id, or in the Staged Packages tab of npmjs.com."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Draft the GitHub release
+    needs: [build, publish]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Draft the release with the tarball, the SBOM and the checksums
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          DIST_TAG: ${{ needs.build.outputs.dist-tag }}
+          TARBALL: ${{ needs.build.outputs.tarball }}
+        run: |
+          prerelease=()
+          if [ "$DIST_TAG" = next ]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md "${prerelease[@]}" \
+            "$TARBALL" "${TARBALL%.tgz}.cdx.json" SHA256SUMS

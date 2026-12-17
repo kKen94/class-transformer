@@ -1,0 +1,16 @@
+{
+  // Type tests. tsc checks them with the strict settings of the library and experimentalDecorators, as users with
+  // strict projects compile against its types; nothing runs them. Each line under @ts-expect-error must fail to compile.
+  // The standard decorators have a project of their own.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    // The tests emit no declarations, which this option is for.
+    "declaration": false,
+    "isolatedDeclarations": false,
+    "noEmit": true,
+    "rootDir": "../.."
+  },
+  "include": ["./*.ts"]
+}

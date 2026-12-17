@@ -1,6 +1,7 @@
 # Contributing
 
-This is a maintained fork of [typestack/class-transformer](https://github.com/typestack/class-transformer), published on npm as `@kken94/class-transformer`.
+This is a maintained fork of [typestack/class-transformer](https://github.com/typestack/class-transformer), published on
+npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Issues
 
@@ -8,22 +9,121 @@ This is a maintained fork of [typestack/class-transformer](https://github.com/ty
 - Use the issue forms: a bug report needs the version, the environment and a minimal reproduction.
 - Report security vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 
+## Branches
+
+- `develop` takes the pull requests.
+- `main` is the release branch. It moves only to the commit of a release, and every release tag `v<version>` points to
+  one of its commits. The links of the README point to `main`, so they show the files of the latest release.
+
 ## Pull requests
 
 1. For anything bigger than a small fix, open an issue first to agree on the approach.
 2. Fork the repository and branch from `develop`.
-3. Use the Node.js version in `.nvmrc` (`nvm use`), then run `npm ci`. Its `prepare` script installs a pre-commit hook that formats the staged files with Prettier.
+3. Use the Node.js version in `.nvmrc` (`nvm use`), then run `npm ci`. Its `prepare` script installs two git hooks: the
+   pre-commit hook runs secretlint, Prettier and ESLint on the staged files, and the commit-msg hook checks the message
+   with commitlint, which expects a [Conventional Commit](https://www.conventionalcommits.org/).
 4. Make the change with its tests. A bug fix comes with a test that fails without the fix.
-5. Run the checks of the CI, which also build the package and check its exports:
+5. Run the checks of the repository, which also build the package and check its exports:
 
    ```bash
    npm run verify
    ```
 
-   The tests in `test/functional` run twice, with standard decorators and with `experimentalDecorators`. Put a test
-   that applies to one implementation only in `test/standard-decorators` or `test/experimental-decorators`.
+   The tests in `test/functional` run twice, with standard decorators and with `experimentalDecorators`. Put a test that
+   applies to one implementation only in `test/standard-decorators` or `test/experimental-decorators`. Jest runs the
+   tests in a random order and prints its seed: `npm test -- --seed=<seed>` runs them again in the same order.
 
-6. Open the pull request against `develop`. Its title becomes the commit message, so write it as a [Conventional Commit](https://www.conventionalcommits.org/), for example `fix: keep Date values in nested arrays`.
+6. Open the pull request against `develop`. Its title becomes the commit message, so write it as a Conventional Commit,
+   for example `fix: keep Date values in nested arrays`. CI checks it with commitlint.
+
+### What the checks expect
+
+- **README examples.** `npm run check:package` compiles every `typescript` code block of the README against the build,
+  with both decorator implementations. `scripts/readme-examples.mjs` declares the names the examples share, such as
+  `User` and `userJson`. A block that cannot compile on its own, such as a fragment, gets the comment
+  `<!-- not compiled: <reason> -->` on the line before it.
+- **Size budgets.** `scripts/check-builds.mjs` bundles each entry of the package for the browser with esbuild, fails if
+  a module of Node.js reaches the bundle, and holds the budgets of the bundle and of the tarball. A change that needs
+  more raises the number in the same pull request, and says why.
+- **Documentation comments.** Every export has a TSDoc comment. `npm run docs` builds the API reference with TypeDoc
+  into `docs/`, which git ignores, and fails on any warning, such as a link to a name that does not exist.
+- **Unused code.** Knip fails on files, exports and dependencies that nothing uses.
+- **Dependencies.** A new dependency of the package needs a license that `scripts/check-licenses.mjs` accepts. Every
+  action in `.github/workflows` is pinned to a full commit SHA, with its version in a comment.
+- **Public types.** `test/types` holds the type tests of the public API, which `npm run typecheck` compiles with both
+  decorator implementations: a change of the public types updates them, and the CHANGELOG lists it.
+- **Shared data.** The shared data and the decorator entries are read by @kken94/class-validator: change them only as
+  the README allows, and update its fixture.
+- **Coverage.** The tests run every statement, branch, function and line of `src/`, and Jest fails the run below that: a
+  change comes with the tests of the code it adds.
+- **Property tests.** `test/functional/property-based.spec.ts` checks with fast-check the rules that hold for whole
+  ranges of values, such as the conversions and the round trips: a failure prints the smallest value that breaks the
+  rule, and the seed that repeats the run.
+- **Speed.** `npm run bench` compares the transformations of the build in `dist/` with the previous release, which it
+  fetches from npm into a temporary folder, or with the release that `npm run bench -- <spec>` names: run it before and
+  after a change to the transformation or to the metadata storage.
+
+Besides `npm run verify`, CI runs:
+
+- the tests on Node.js 22.12.0, the oldest version the package supports, and on the newest 22, 24 and 26, and once more
+  in UTC;
+- `npm audit --omit=dev --audit-level=high` and `npm audit signatures`, also every Monday, so that a new advisory
+  against a dependency shows even in a quiet week;
+- a clean install of the packed package in an empty project, which compiles the README examples and imports every entry
+  with TypeScript 5.2.2, 6.0 and 7, and loads every entry with `import` and `require` on Node.js 22.12.0, Bun and Deno
+  (`scripts/create-consumer.mjs` writes that project);
+- actionlint and zizmor on the files of `.github/workflows`.
+
+`npm run test:mutation` runs Stryker, which changes the code of `src/` one small step at a time and lists the changes
+that no test catches. It is much slower than the other checks, so it is not part of `npm run verify`: GitHub Actions
+runs it every month, and on demand, and keeps its report.
+
+## Releasing
+
+The maintainer releases from `main`. CD has no npm token: npm trusts the file
+`.github/workflows/continuous-deployment-workflow.yml` and its environment `npm` (trusted publishing), and only to stage
+a version, which a person then approves with two-factor authentication. Renaming the file or the environment needs a new
+trusted publisher on npmjs.com.
+
+1. On `develop`, in a pull request, set the version with `npm version <version> --no-git-tag-version`, and turn
+   `## [Unreleased]` of CHANGELOG.md into `## [<version>][v<version>] - <YYYY-MM-DD>`, with the link of the version at
+   the end of the file and a new, empty `## [Unreleased]` above it. The heading must end with the date of the release:
+   CD stops otherwise.
+2. After the merge, bring `main` to the release commit with a fast-forward, and wait for CI to pass on it:
+
+   ```bash
+   git switch main
+   git merge --ff-only develop
+   git push origin main
+   ```
+
+3. Tag that commit and push the tag:
+
+   ```bash
+   git tag -s v<version> -m v<version>
+   git push origin v<version>
+   ```
+
+4. CD checks that the tag matches the version of `package.json`, that the commit is on `main` and that CHANGELOG.md
+   dates the version; then it runs `npm audit signatures`, `npm audit --omit=dev --audit-level=high` and
+   `npm run verify`. It packs the package, stages the tarball on npm with provenance (dist-tag `latest`, or `next` for a
+   prerelease), and drafts the GitHub release with the notes of the version, the tarball, its SBOM in CycloneDX format
+   and `SHA256SUMS`.
+5. Check the staged version in the Staged Packages tab of npmjs.com, or with `npm stage list @kken94/class-transformer`,
+   `npm stage view <stage-id>` and `npm stage download <stage-id>`, and compare the tarball with `SHA256SUMS` of the
+   draft release. Approve it with `npm stage approve <stage-id>`, or refuse it with `npm stage reject <stage-id>`: both
+   ask for two-factor authentication.
+6. Publish the draft release on GitHub.
+7. Check the provenance with `npm view @kken94/class-transformer@<version> dist.attestations`, and the dist-tags with
+   `npm view @kken94/class-transformer dist-tags`.
+
+When a run fails:
+
+- A tag is never moved or reused. If CD fails before it stages the version, nothing reached npm: fix the cause on
+  `develop` and release the next version.
+- If the job that stages the version fails after npm received it, `npm stage list` shows the version: reject it with
+  `npm stage reject <stage-id>`, then re-run the failed jobs. npm refuses to stage a version twice.
+- If only the draft release fails, delete the partial draft, if there is one, and re-run the failed job.
 
 ## License
 

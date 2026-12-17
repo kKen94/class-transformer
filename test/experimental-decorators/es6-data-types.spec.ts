@@ -106,10 +106,13 @@ describe('es6 data types', () => {
     defaultMetadataStorage.clear();
 
     class Weapon {
-      constructor(
-        public model: string,
-        public range: number
-      ) {}
+      model: string;
+      range: number;
+
+      constructor(model: string, range: number) {
+        this.model = model;
+        this.range = range;
+      }
     }
 
     class User {
@@ -196,10 +199,13 @@ describe('es6 data types', () => {
     defaultMetadataStorage.clear();
 
     class Weapon {
-      constructor(
-        public model: string,
-        public range: number
-      ) {}
+      model: string;
+      range: number;
+
+      constructor(model: string, range: number) {
+        this.model = model;
+        this.range = range;
+      }
     }
 
     class User {

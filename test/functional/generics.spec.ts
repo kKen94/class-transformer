@@ -23,6 +23,6 @@ describe('generic classes made by a factory', () => {
     expect(page).toBeInstanceOf(UserPage);
     expect(page.total).toBe(1);
     expect(page.items[0]).toBeInstanceOf(User);
-    expect(page.items[0].name).toBe('Umed');
+    expect(page.items[0]?.name).toBe('Umed');
   });
 });

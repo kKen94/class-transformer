@@ -3,16 +3,17 @@
 [![CI](https://github.com/kKen94/class-transformer/actions/workflows/continuous-integration-workflow.yml/badge.svg)](https://github.com/kKen94/class-transformer/actions/workflows/continuous-integration-workflow.yml)
 [![npm version](https://img.shields.io/npm/v/@kken94/class-transformer)](https://www.npmjs.com/package/@kken94/class-transformer)
 
-Transform plain objects into instances of your classes and back, with decorators that choose what is exposed,
-renamed, converted or left out.
+Transform plain objects into instances of your classes and back, with decorators that choose what is exposed, renamed,
+converted or left out.
 
-> This is a maintained fork of [typestack/class-transformer](https://github.com/typestack/class-transformer), whose
-> last release is 0.5.1 (2021). Version 1.0.0 brings it to current TypeScript and Node.js: standard decorators, ESM
-> and CommonJS builds, and the removal of the APIs deprecated in 0.5. See the [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md) for the
-> changes and how to migrate from 0.5.
+> This is a maintained fork of [typestack/class-transformer](https://github.com/typestack/class-transformer), whose last
+> release is 0.5.1 (2021). Version 1.0.0 brings it to current TypeScript and Node.js: standard decorators, ESM and
+> CommonJS builds, and the removal of the APIs deprecated in 0.5. See the
+> [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md) for the changes and how to migrate
+> from 0.5.
 >
-> It is published on npm as [`@kken94/class-transformer`](https://www.npmjs.com/package/@kken94/class-transformer).
-> The original work is by the [TypeStack contributors](https://github.com/typestack/class-transformer/graphs/contributors).
+> It is published on npm as [`@kken94/class-transformer`](https://www.npmjs.com/package/@kken94/class-transformer). The
+> original work is by the [TypeStack contributors](https://github.com/typestack/class-transformer/graphs/contributors).
 
 ## Table of contents
 
@@ -21,16 +22,19 @@ renamed, converted or left out.
   - [Requirements](#requirements)
   - [Standard decorators and experimentalDecorators](#standard-decorators-and-experimentaldecorators)
   - [Class fields](#class-fields)
+  - [Compilers and runtimes](#compilers-and-runtimes)
 - [Methods](#methods)
   - [plainToInstance](#plaintoinstance)
   - [instanceToPlain](#instancetoplain)
   - [instanceToInstance](#instancetoinstance)
   - [ClassTransformer](#classtransformer)
+  - [Async transformation](#async-transformation)
 - [Enforcing type-safe instances](#enforcing-type-safe-instances)
 - [Working with nested objects](#working-with-nested-objects)
   - [Providing more than one type option](#providing-more-than-one-type-option)
 - [Exposing getters and method return values](#exposing-getters-and-method-return-values)
 - [Exposing properties with different names](#exposing-properties-with-different-names)
+- [Naming policies](#naming-policies)
 - [Skipping specific properties](#skipping-specific-properties)
 - [Skipping properties in one direction](#skipping-properties-in-one-direction)
 - [Skipping all properties of the class](#skipping-all-properties-of-the-class)
@@ -38,13 +42,16 @@ renamed, converted or left out.
 - [Using groups to control exposed properties](#using-groups-to-control-exposed-properties)
 - [Using versioning to control exposed and excluded properties](#using-versioning-to-control-exposed-and-excluded-properties)
 - [Converting date strings into Date objects](#converting-date-strings-into-date-objects)
-- [Working with arrays, Sets and Maps](#working-with-arrays-sets-and-maps)
+- [Working with arrays, Sets, Maps and records](#working-with-arrays-sets-maps-and-records)
 - [Additional data transformation](#additional-data-transformation)
 - [Transforming what methods return](#transforming-what-methods-return)
 - [Working with generics](#working-with-generics)
+- [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)
 - [Implicit type conversion](#implicit-type-conversion)
 - [Circular references](#circular-references)
+- [Limiting the nesting depth](#limiting-the-nesting-depth)
 - [The metadata storage](#the-metadata-storage)
+  - [Data shared with other libraries](#data-shared-with-other-libraries)
 - [Options](#options)
 - [Development](#development)
 - [Release notes](#release-notes)
@@ -69,10 +76,10 @@ and you have a `User` class:
 
 ```typescript
 export class User {
-  id: number;
-  firstName: string;
-  lastName: string;
-  age: number;
+  id!: number;
+  firstName!: string;
+  lastName!: string;
+  age!: number;
 
   getName() {
     return `${this.firstName} ${this.lastName}`;
@@ -104,26 +111,30 @@ npm install @kken94/class-transformer
 ```
 
 Coming from class-transformer 0.5, change your imports from `class-transformer` to `@kken94/class-transformer`: the
-[migration guide](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md#migrating-from-05) lists the other changes.
+[migration guide](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md#migrating-from-05) lists the other
+changes.
 
-Libraries built on the original package, such as routing-controllers 0.11 and class-validator-jsonschema 5, depend on
-it by name: npm installs it next to this one, and the two packages keep their metadata apart. Do not use those libraries
-together with this package.
+Libraries built on the original package, such as routing-controllers 0.11 and class-validator-jsonschema 5, depend on it
+by name: npm installs it next to this one, and the two packages keep their metadata apart. Do not use those libraries
+together with this package: [`@kken94/routing-controllers`](https://github.com/kKen94/routing-controllers) builds on
+this one, and [`@kken94/class-validator/json-schema`](https://github.com/kKen94/class-validator#json-schema-and-openapi)
+takes the place of class-validator-jsonschema.
 
 ### Requirements
 
 - Node.js 22.12 or later, or a browser through a bundler. The code targets ES2022.
 - TypeScript 5.2 or later, for the type declarations.
 
-The package has an ESM build for `import` and a CommonJS build for `require`. Both keep their metadata in one store,
-so classes decorated through one build are known to the other.
+The package has an ESM build for `import` and a CommonJS build for `require`. Both builds, and every other copy of this
+major version loaded in the process, share the metadata of the decorators, so classes decorated through one are known to
+the others (see [Data shared with other libraries](#data-shared-with-other-libraries)).
 
 ### Standard decorators and experimentalDecorators
 
 TypeScript has two implementations of decorators, and class-transformer works with both:
 
-- **Standard decorators**, the default since TypeScript 5.0, need no setting. class-transformer needs TypeScript 5.2
-  or later, which gives decorators their metadata.
+- **Standard decorators**, the default since TypeScript 5.0, need no setting. class-transformer needs TypeScript 5.2 or
+  later, which gives decorators their metadata.
 - **`experimentalDecorators`**, the earlier implementation, is turned on with `"experimentalDecorators": true` in
   `tsconfig.json`. Frameworks such as NestJS and routing-controllers use it.
 
@@ -135,8 +146,8 @@ Every decorator works in both, with these differences:
 | `enableImplicitConversion`             | no effect               | with `emitDecoratorMetadata` and reflect-metadata                   |
 | `Set`, `Map` and subclasses of `Array` | the `collection` option | the `collection` option, or the declared type with reflect-metadata |
 
-reflect-metadata is needed only for the features in the right column that name it. To use them, install it and import
-it once, before the decorated classes are loaded:
+reflect-metadata is needed only for the features in the right column that name it. To use them, install it and import it
+once, before the decorated classes are loaded:
 
 ```bash
 npm install reflect-metadata
@@ -154,10 +165,28 @@ with a symbol throws an error when the class is defined.
 
 ### Class fields
 
-From target ES2022, TypeScript compiles class fields with `useDefineForClassFields`: every field of a new instance is
-an own property, `undefined` until it gets a value. `plainToInstance` creates instances with `new`, so a field that the
+From target ES2022, TypeScript compiles class fields with `useDefineForClassFields`: every field of a new instance is an
+own property, `undefined` until it gets a value. `plainToInstance` creates instances with `new`, so a field that the
 plain object lacks is still an own property, holding `undefined` or its initializer. `JSON.stringify` leaves out
 `undefined` values.
+
+The examples declare their fields with `!`, such as `id!: number`: with `strictPropertyInitialization`, which `strict`
+turns on, it tells TypeScript that something other than the constructor sets the field, here the transformation.
+
+### Compilers and runtimes
+
+Decorators run in the JavaScript that a compiler emits for them, and the compilers differ:
+
+- `tsc` compiles both implementations of decorators. swc compiles `experimentalDecorators` with its `legacyDecorator`
+  setting, and records the declared types with `decoratorMetadata`, as `emitDecoratorMetadata` does.
+- esbuild, and the tools built on it such as tsx, compile `experimentalDecorators` but record no declared types: give a
+  type function to every `@Type`, and the `collection` option to Maps, Sets and subclasses of `Array`.
+  `enableImplicitConversion` has no effect there.
+- The type stripping of Node.js, which runs `.ts` files without compiling them, cannot run decorators: a decorated class
+  is a syntax error there.
+
+Standard decorators follow the TC39 proposals for decorators and for decorator metadata, at Stage 2.7 in December 2026:
+what TypeScript emits for them may change before they become part of JavaScript.
 
 ## Methods
 
@@ -172,9 +201,26 @@ const user = plainToInstance(User, userJson);
 const users = plainToInstance(User, usersJson);
 ```
 
+An instance of a class is an object, so `plainToInstance` makes it from an object: given a string, a number or any other
+value that is not an object, or an array that holds one, it throws a `TypeError`, and its types accept objects, arrays,
+`null` and `undefined` only. `null` and `undefined` come back as they are. A built-in object, such as a `Date`, a `URL`
+or a `Uint8Array`, comes back copied, as it would in a property, although the result type names the class: give
+`plainToInstance` only the objects that hold the properties. The built-in classes `String`, `Number`, `Boolean`, `Date`
+and `Buffer` take values of any type instead, and convert them as `@Type` does (see
+[Converting date strings into Date objects](#converting-date-strings-into-date-objects)): a value they cannot convert
+comes back as it is, so their result has the type `unknown`. A value of type `unknown`, such as what `JSON.parse`
+returns, is narrowed to an object first:
+
+```typescript
+import { plainToInstance } from '@kken94/class-transformer';
+
+const body: unknown = JSON.parse('{ "firstName": "Umed" }');
+const fromBody = typeof body === 'object' ? plainToInstance(User, body) : undefined;
+```
+
 A field that the plain object lacks keeps its initializer, unless the transformation sets it: an exposed property
-missing from the plain object, or one whose plain value is `undefined`, becomes `undefined`. The
-`exposeDefaultValues` option keeps the initializer in those cases too:
+missing from the plain object, or one whose plain value is `undefined`, becomes `undefined`. The `exposeDefaultValues`
+option keeps the initializer in those cases too:
 
 ```typescript
 import { Expose, plainToInstance } from '@kken94/class-transformer';
@@ -188,9 +234,13 @@ plainToInstance(User, {}).role; // undefined
 plainToInstance(User, {}, { exposeDefaultValues: true }).role; // 'user'
 ```
 
+The `@Transform` functions of such a property receive the initializer as its value, as they would receive a value of the
+plain object.
+
 ### instanceToPlain
 
-Transforms an instance into a plain object, ready for `JSON.stringify`.
+Transforms an instance into a plain object, ready for `JSON.stringify`. Its type is `Record<string, unknown>`, or an
+array of them for an array: the decorators choose its properties when the code runs, so check a value before using it.
 
 ```typescript
 import { instanceToPlain } from '@kken94/class-transformer';
@@ -201,7 +251,9 @@ const json = JSON.stringify(instanceToPlain(photo));
 
 ### instanceToInstance
 
-Transforms an instance into a new instance of its class: a deep copy that applies the decorators.
+Transforms an instance into a new instance of its class: a deep copy that applies the decorators. The collections are
+copied into arrays and Maps, whatever their class: a `Set` and a subclass of `Array` become arrays, and a subclass of
+`Map` becomes a `Map`.
 
 ```typescript
 import { instanceToInstance } from '@kken94/class-transformer';
@@ -213,7 +265,8 @@ Use the `ignoreDecorators` option to copy every property, whatever `@Expose` and
 
 ### ClassTransformer
 
-The `ClassTransformer` class has the three methods above, for code that receives it as a service:
+The `ClassTransformer` class has the three methods above, and the three of the next section, for code that receives it
+as a service:
 
 ```typescript
 import { ClassTransformer } from '@kken94/class-transformer';
@@ -221,6 +274,26 @@ import { ClassTransformer } from '@kken94/class-transformer';
 const transformer = new ClassTransformer();
 const user = transformer.plainToInstance(User, userJson);
 ```
+
+### Async transformation
+
+`plainToInstanceAsync`, `instanceToPlainAsync` and `instanceToInstanceAsync` take the same arguments as the functions
+above, and return a promise of their result. They wait for every promise they meet, held by a value or returned by a
+`@Transform` function, and transform what it resolves to with the type of its place: a lazy relation that holds a
+promise of a `Photo` becomes a `Photo`. They wait for all of them at once: the result keeps the order of the keys,
+whatever the order in which the promises resolve, and the first rejection rejects the call.
+
+```typescript
+import { plainToInstanceAsync } from '@kken94/class-transformer';
+
+const album = await plainToInstanceAsync(Album, albumJson, { signal: AbortSignal.timeout(1000) });
+```
+
+The `signal` option aborts the work: the promise rejects with the reason of the signal, and `AbortSignal.timeout` sets a
+time limit. The `@Transform` functions receive the signal as their `signal`, to stop their own work.
+
+The sync functions cannot wait. They leave a promise as a promise of its value, transformed with the type of its place,
+and throw a `TypeError` when a `@Transform` function returns a promise other than the one it received.
 
 ## Enforcing type-safe instances
 
@@ -230,9 +303,9 @@ By default `plainToInstance` sets _all_ properties of the plain object, even tho
 import { plainToInstance } from '@kken94/class-transformer';
 
 class User {
-  id: number;
-  firstName: string;
-  lastName: string;
+  id!: number;
+  firstName!: string;
+  lastName!: string;
 }
 
 const fromPlainUser = {
@@ -244,11 +317,15 @@ const fromPlainUser = {
 console.log(plainToInstance(User, fromPlainUser));
 
 // User {
-//   unknownProp: 'hello there',
+//   id: undefined,
 //   firstName: 'Umed',
 //   lastName: 'Khudoiberdiev',
+//   unknownProp: 'hello there'
 // }
 ```
+
+`id` is there, holding `undefined`, since every field is a property of new instances (see
+[Class fields](#class-fields)).
 
 To keep only the properties you declare, expose them all and use the `excludeExtraneousValues` option:
 
@@ -256,9 +333,9 @@ To keep only the properties you declare, expose them all and use the `excludeExt
 import { Expose, plainToInstance } from '@kken94/class-transformer';
 
 class User {
-  @Expose() id: number;
-  @Expose() firstName: string;
-  @Expose() lastName: string;
+  @Expose() id!: number;
+  @Expose() firstName!: string;
+  @Expose() lastName!: string;
 }
 
 console.log(plainToInstance(User, fromPlainUser, { excludeExtraneousValues: true }));
@@ -270,6 +347,30 @@ console.log(plainToInstance(User, fromPlainUser, { excludeExtraneousValues: true
 // }
 ```
 
+With `@Expose()` on the class, or `strategy: 'exposeAll'` given in the options, `excludeExtraneousValues` also keeps the
+properties that the class declares without decorators, and still drops the others:
+
+```typescript
+import { Expose, plainToInstance } from '@kken94/class-transformer';
+
+@Expose()
+class User {
+  id!: number;
+  firstName!: string;
+  lastName!: string;
+}
+
+console.log(plainToInstance(User, fromPlainUser, { excludeExtraneousValues: true }));
+
+// User { id: undefined, firstName: 'Umed', lastName: 'Khudoiberdiev' }
+```
+
+The declared properties are those that a new instance has: its fields (see [Class fields](#class-fields)) and the
+properties that its constructor sets. To learn them, `instanceToPlain` makes an instance of each class once per
+transformation, never from the instance it transforms: with `createInstance` when the options give it, from an empty
+object (see [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)). Without
+`createInstance`, a class whose constructor throws without arguments declares none.
+
 ## Working with nested objects
 
 To transform nested objects, the library must know their class. TypeScript does not keep types at runtime, so you give
@@ -279,16 +380,16 @@ the class of each nested property with the `@Type` decorator:
 import { Type, plainToInstance } from '@kken94/class-transformer';
 
 export class Photo {
-  id: number;
-  filename: string;
+  id!: number;
+  filename!: string;
 }
 
 export class Album {
-  id: number;
-  name: string;
+  id!: number;
+  name!: string;
 
   @Type(() => Photo)
-  photos: Photo[];
+  photos!: Photo[];
 }
 
 const album = plainToInstance(Album, albumJson);
@@ -297,9 +398,10 @@ const album = plainToInstance(Album, albumJson);
 
 ### Providing more than one type option
 
-When a nested object can be of several classes, give `@Type` a discriminator: the `property` that holds the name of
-the subtype, and the `subTypes`, each with the class as `value` and its `name`. The transformation removes the
-discriminator property, unless you set `keepDiscriminatorProperty: true`.
+When a nested object can be of several classes, give `@Type` a discriminator: the `property` that holds the name of the
+subtype, and the `subTypes`, each with the class as `value` and its `name`. The instances leave out the discriminator
+property, unless you set `keepDiscriminatorProperty: true`. The plain object keeps it: a transformation never changes
+the values it is given.
 
 ```json
 {
@@ -313,25 +415,25 @@ discriminator property, unless you set `keepDiscriminatorProperty: true`.
 import { Type, plainToInstance } from '@kken94/class-transformer';
 
 export abstract class Photo {
-  id: number;
-  filename: string;
+  id!: number;
+  filename!: string;
 }
 
 export class Landscape extends Photo {
-  panorama: boolean;
+  panorama!: boolean;
 }
 
 export class Portrait extends Photo {
-  person: string;
+  person!: string;
 }
 
 export class UnderWater extends Photo {
-  depth: number;
+  depth!: number;
 }
 
 export class Album {
-  id: number;
-  name: string;
+  id!: number;
+  name!: string;
 
   @Type(() => Photo, {
     discriminator: {
@@ -343,14 +445,15 @@ export class Album {
       ],
     },
   })
-  topPhoto: Landscape | Portrait | UnderWater;
+  topPhoto!: Landscape | Portrait | UnderWater;
 }
 
 const album = plainToInstance(Album, albumJson);
 // album.topPhoto is an UnderWater, without the __type property
 ```
 
-The same works for arrays of mixed subtypes. `instanceToPlain` writes the discriminator property back, and throws an
+The same works for the elements of arrays and Sets and for the values of Maps and records, each with its own subtype.
+`instanceToPlain` writes the discriminator property on the plain objects it makes, never on the instances, and throws an
 error for an instance whose class is not among the subtypes.
 
 ## Exposing getters and method return values
@@ -361,10 +464,10 @@ Give `@Expose()` to the getters and methods whose result the plain object should
 import { Expose } from '@kken94/class-transformer';
 
 export class User {
-  id: number;
-  firstName: string;
-  lastName: string;
-  password: string;
+  id!: number;
+  firstName!: string;
+  lastName!: string;
+  password!: string;
 
   @Expose()
   get name() {
@@ -389,14 +492,14 @@ import { Expose } from '@kken94/class-transformer';
 
 export class User {
   @Expose({ name: 'uid' })
-  id: number;
+  id!: number;
 
-  firstName: string;
+  firstName!: string;
 
-  lastName: string;
+  lastName!: string;
 
   @Expose({ name: 'secretKey' })
-  password: string;
+  password!: string;
 
   @Expose({ name: 'fullName' })
   getFullName() {
@@ -404,6 +507,72 @@ export class User {
   }
 }
 ```
+
+A renamed property keeps the other options of its `@Expose`: `plainToInstance` reads it from the plain object under its
+exposed name only, and only within the `groups` and the versions of the decorator. An `@Expose` with `toClassOnly` or
+`toPlainOnly` renames the property in that direction only.
+
+A property can also come from an object nested in the plain object: `@Expose({ path: ['customer', 'fullName'] })` reads
+`customer.fullName` of the plain object into the property, and writes it back there.
+
+```typescript
+import { Expose, instanceToPlain } from '@kken94/class-transformer';
+
+export class Order {
+  @Expose({ path: ['customer', 'id'] })
+  customerId!: number;
+
+  @Expose({ path: ['customer', 'fullName'] })
+  customerName!: string;
+}
+
+const order = Object.assign(new Order(), { customerId: 7, customerName: 'Ada Lovelace' });
+const plainOrder = instanceToPlain(order); // { customer: { id: 7, fullName: 'Ada Lovelace' } }
+```
+
+The path is a list of keys, so that a key may contain a dot. Transforming to a class, a key missing on the way, or an
+object on the way that is not a plain object, leaves the property out, as a missing key does; the first key, here
+`customer`, is not copied as a property of its own, unless a property of the class has that name. Transforming to a
+plain object, the properties whose paths start alike share the nested object, and two properties that would take one
+place throw a `TypeError` that names both. `instanceToInstance` keeps the names of the class. A path has two keys or
+more, each a string other than `''`, `__proto__`, `constructor` and `prototype`, and goes without the `name` option, on
+properties only: any other path throws a `TypeError` when the class is defined.
+
+## Naming policies
+
+The `namingPolicy` option writes the properties of classes under other names in plain objects, and reads them back.
+`snakeCaseNaming` turns `userId` into `user_id`:
+
+```typescript
+import { instanceToPlain, plainToInstance, snakeCaseNaming } from '@kken94/class-transformer';
+
+class Account {
+  userId!: number;
+  firstName!: string;
+}
+
+const account = plainToInstance(Account, { user_id: 1, first_name: 'Ada' }, { namingPolicy: snakeCaseNaming });
+const plainAccount = instanceToPlain(account, { namingPolicy: snakeCaseNaming }); // { user_id: 1, first_name: 'Ada' }
+```
+
+A policy is a `NamingPolicy`: its `toPlain` function gives the plain name of each property, and its optional `toClass`
+function reads a plain name back. Transforming to a class, a plain key goes to the property whose plain name it is, and
+a key that spells a property as the class does, such as `userId` here, is left out, so that each property has one
+spelling. Any other key goes to the property that `toClass` names, or stays as it is without `toClass`. The properties
+that a policy knows are those with the decorators of this library and those that a new instance has (see
+[Class fields](#class-fields)): two of them with one plain name, such as `userId` and `userID`, throw a `TypeError` that
+names both.
+
+The policy applies to the properties of classes only: the keys of Maps, of records and of plain objects without a class
+are data, and keep their names. `@Expose({ name })` and `@Expose({ path })` name their properties themselves, and
+`instanceToInstance` keeps the names of the class. The errors of class-validator name the properties of the class, such
+as `userId`, not their plain names.
+
+`snakeCaseNaming` puts an underscore before a capital letter that follows a lowercase letter or a digit, and before the
+last capital of a run that a lowercase letter follows, then writes the name in lowercase: `XMLHttpRequest` becomes
+`xml_http_request`, and `addressLine1` becomes `address_line1`. Its `toClass` removes an underscore between a letter or
+a digit and a lowercase letter, and writes that letter as a capital, so a run of capitals comes back as a word:
+`xml_http_request` becomes `xmlHttpRequest`.
 
 ## Skipping specific properties
 
@@ -413,12 +582,12 @@ To leave a property out of the transformation, use `@Exclude`:
 import { Exclude } from '@kken94/class-transformer';
 
 export class User {
-  id: number;
+  id!: number;
 
-  email: string;
+  email!: string;
 
   @Exclude()
-  password: string;
+  password!: string;
 }
 ```
 
@@ -430,12 +599,12 @@ The `toClassOnly` and `toPlainOnly` options limit a decorator to one direction:
 import { Exclude } from '@kken94/class-transformer';
 
 export class User {
-  id: number;
+  id!: number;
 
-  email: string;
+  email!: string;
 
   @Exclude({ toPlainOnly: true })
-  password: string;
+  password!: string;
 }
 ```
 
@@ -451,14 +620,17 @@ import { Exclude, Expose } from '@kken94/class-transformer';
 @Exclude()
 export class User {
   @Expose()
-  id: number;
+  id!: number;
 
   @Expose()
-  email: string;
+  email!: string;
 
-  password: string;
+  password!: string;
 }
 ```
+
+The decorator on a class sets the strategy of that class only, never of its subclasses: give each subclass its own
+`@Exclude()`, or a subclass of `User` transforms every property that it does not exclude, `password` included.
 
 Or set the strategy for one transformation, without decorating the class:
 
@@ -476,10 +648,10 @@ If you name your private properties with a prefix, such as `_`, the `excludePref
 import { Expose, instanceToPlain } from '@kken94/class-transformer';
 
 export class User {
-  id: number;
-  private _firstName: string;
-  private _lastName: string;
-  _password: string;
+  id!: number;
+  private _firstName!: string;
+  private _lastName!: string;
+  _password!: string;
 
   setName(firstName: string, lastName: string) {
     this._firstName = firstName;
@@ -509,15 +681,15 @@ Groups choose what each transformation exposes:
 import { Expose, instanceToPlain } from '@kken94/class-transformer';
 
 export class User {
-  id: number;
+  id!: number;
 
-  name: string;
+  name!: string;
 
   @Expose({ groups: ['user', 'admin'] }) // exposed only to the user and admin groups
-  email: string;
+  email!: string;
 
   @Expose({ groups: ['user'] }) // exposed only to the user group
-  password: string;
+  password!: string;
 }
 
 const user1 = instanceToPlain(user, { groups: ['user'] }); // id, name, email and password
@@ -532,15 +704,15 @@ For an API with several versions, `since` and `until` choose the versions that e
 import { Expose, instanceToPlain } from '@kken94/class-transformer';
 
 export class User {
-  id: number;
+  id!: number;
 
-  name: string;
+  name!: string;
 
   @Expose({ since: 0.7, until: 1 }) // exposed from version 0.7, until version 1 excluded
-  email: string;
+  email!: string;
 
   @Expose({ since: 2.1 }) // exposed from version 2.1
-  password: string;
+  password!: string;
 }
 
 const user1 = instanceToPlain(user, { version: 0.5 }); // id and name
@@ -550,6 +722,8 @@ const user4 = instanceToPlain(user, { version: 2 }); // id and name
 const user5 = instanceToPlain(user, { version: 2.1 }); // id, name and password
 ```
 
+0 is a version like any other: `@Expose({ until: 0 })` leaves a property out from version 0 on.
+
 ## Converting date strings into Date objects
 
 To turn a date string into a `Date`, give `Date` to `@Type`:
@@ -558,22 +732,88 @@ To turn a date string into a `Date`, give `Date` to `@Type`:
 import { Type } from '@kken94/class-transformer';
 
 export class User {
-  id: number;
+  id!: number;
 
-  email: string;
+  email!: string;
 
   @Type(() => Date)
-  registrationDate: Date;
+  registrationDate!: Date;
 }
 ```
 
-`Number`, `String` and `Boolean` convert values the same way.
+The conversions are strict: a value becomes a `Date`, a number or a boolean only when it holds one without doubt, and
+any other value stays as it is, for the validation to reject.
 
-Binary data needs no `@Type`: a `Buffer`, a typed array such as `Uint8Array`, a `DataView` or an `ArrayBuffer` is
-copied and keeps its class, and a `SharedArrayBuffer` is kept as it is. Streams, of Node.js or of the web, are kept as
-they are too, since they can be neither copied nor walked.
+- `Date` converts a date-time of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6) with an offset, such as
+  `2026-12-16T10:00:00Z` or `2026-12-16T11:00:00.5+01:00`, whose fields make a real date and time; a finite number of
+  milliseconds since 1970 within the range of `Date`; and a `Date`, which it copies. A date without a time, such as
+  `2026-12-25`, a date-time without an offset, whose time would depend on the time zone of the machine, February 30 and
+  the leap second `23:59:60` stay as they are.
+- `Number` converts a finite number and a string that holds a finite decimal number, with an optional sign, fraction and
+  exponent, such as `'42'`, `'-1.5'` and `'1e3'`. Blanks, hexadecimal, binary and octal numbers, `'Infinity'`, `'NaN'`
+  and the empty string stay as they are.
+- `Boolean` converts `true`, `false`, `1`, `0`, `'true'`, `'false'`, `'1'` and `'0'`. Values such as `'yes'` and
+  `'TRUE'` stay as they are.
+- `String` converts any value but `null` and `undefined` with `String()`, so that a plain object becomes
+  `'[object Object]'`. An object that `String()` cannot convert, such as `{ "toString": null }`, is transformed as it
+  would be without `@Type`.
 
-## Working with arrays, Sets and Maps
+Any other object given to `Date`, `Number` or `Boolean` is transformed as it would be without `@Type`: a plain object is
+copied as an object without a class, for the validation to reject. Implicit conversion follows the same rules.
+
+To accept the dates without a time, such as `2026-12-25`, convert them yourself, for example to the start of the day in
+UTC:
+
+```typescript
+import { plainToInstance, Transform } from '@kken94/class-transformer';
+
+export class Holiday {
+  @Transform(({ value }) => (typeof value === 'string' ? plainToInstance(Date, `${value}T00:00:00Z`) : value), {
+    toClassOnly: true,
+  })
+  day!: Date;
+}
+```
+
+`@Type(() => Buffer)` converts the values that hold bytes: a string, read as UTF-8; a `Buffer`, a typed array, a
+`DataView` or an `ArrayBuffer`, whose bytes it copies; an array of integers from 0 to 255; and the JSON form of a
+`Buffer`, `{ "type": "Buffer", "data": [...] }`. It leaves any other value as it is, for the validation to reject, so
+that no value makes it allocate more memory than the bytes it holds. It converts each element of any other array, for a
+property that holds Buffers. For a string in base64, give `@Transform` a function that calls
+`Buffer.from(value, 'base64')`.
+
+Built-in values need no `@Type`: a `Buffer`, a typed array such as `Uint8Array`, a `DataView` or an `ArrayBuffer` is
+copied and keeps its class, and a `SharedArrayBuffer` is kept as it is. A `URL` is copied from its `href`, and a
+`RegExp` from its source and flags. An object that wraps a primitive, such as `new Number(5)`, is copied with the
+primitive it holds. Streams, of Node.js or of the web, are kept as they are, since they can be neither copied nor
+walked, and so are the values of Temporal, such as `Temporal.Instant` and `Temporal.PlainDate`, which never change.
+
+Only `String`, `Number`, `Boolean`, `Date` and `Buffer` convert values with `@Type`. `@Type(() => URL)`, for one, leaves
+a string as it is, and makes an instance of any object with `new URL()`, which throws without arguments, as the
+constructor of any class that needs them does (see
+[Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)). To make URLs of strings, and
+leave the other values to the validation, give `@Transform` a function instead:
+
+```typescript
+import { Transform } from '@kken94/class-transformer';
+
+/** A URL made from a string, or the value as it is, for the validation to reject. */
+function toUrl(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return new URL(value);
+  } catch {
+    return value;
+  }
+}
+
+export class Bookmark {
+  @Transform(({ value }) => toUrl(value), { toClassOnly: true })
+  link!: URL;
+}
+```
+
+## Working with arrays, Sets, Maps and records
 
 For an array, `@Type` gives the class of its elements:
 
@@ -581,28 +821,28 @@ For an array, `@Type` gives the class of its elements:
 import { Type } from '@kken94/class-transformer';
 
 export class Photo {
-  id: number;
+  id!: number;
 
-  name: string;
+  name!: string;
 
   @Type(() => Album)
-  albums: Album[];
+  albums!: Album[];
 }
 ```
 
-For a `Set`, a `Map` or a subclass of `Array`, also give the collection with the `collection` option. A `Map` is
-built from the keys of the plain object.
+For a `Set`, a `Map` or a subclass of `Array`, also give the collection with the `collection` option. A `Map` is built
+from the keys of the plain object.
 
 ```typescript
 import { Type } from '@kken94/class-transformer';
 
 export class Skill {
-  name: string;
+  name!: string;
 }
 
 export class Weapon {
-  name: string;
-  range: number;
+  name!: string;
+  range!: number;
 }
 
 export class AlbumCollection extends Array<Album> {
@@ -610,22 +850,50 @@ export class AlbumCollection extends Array<Album> {
 }
 
 export class Player {
-  name: string;
+  name!: string;
 
   @Type(() => Skill, { collection: Set })
-  skills: Set<Skill>;
+  skills!: Set<Skill>;
 
   @Type(() => Weapon, { collection: Map })
-  weapons: Map<string, Weapon>;
+  weapons!: Map<string, Weapon>;
 
   @Type(() => Album, { collection: AlbumCollection })
-  albums: AlbumCollection;
+  albums!: AlbumCollection;
 }
 ```
 
 With `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, the library also reads the collection from
 the declared type, so `collection` can be left out. `instanceToPlain` turns Sets and arrays into arrays and Maps into
 plain objects.
+
+A property that holds a record, a plain object whose values all have one type, gives `collection: Object`: each value is
+transformed to the type, as the elements of an array are, and the keys stay as they are.
+
+```typescript
+import { Type } from '@kken94/class-transformer';
+
+export class Gallery {
+  @Type(() => Photo, { collection: Object })
+  photosByName!: Record<string, Photo>;
+}
+```
+
+Without the option, such a property holds a plain object like any other: TypeScript records the declared type `Object`
+for interfaces and unions too, so it cannot tell a record. A value that is no record, such as an array, a `Map` or a
+string, is transformed as a value without a type, for the validation to reject. A record keeps the keys whose value is
+`undefined`, with `exposeUnsetFields: false` too.
+
+Only an array or a `Set` fills a collection, so that an object such as `{ "4294967294": "x" }` cannot become an array of
+four billion elements. A property that holds a collection transforms any other object as one element: into the class of
+its elements, such as `Photo` for `@Type(() => Photo) photos!: Photo[]`, or into a plain copy when `@Type`, `targetMaps`
+or the declared type give `Array`, `Set` or one of their subclasses as the class: validate that such a property holds an
+array or a `Set`, to reject these values. The transformation visits the elements that an array has, and leaves out its
+holes.
+
+Keys are data, whatever their name: a `Map` keeps every entry, and a plain object or a record keeps keys such as
+`constructor` and `toString`, but for `__proto__`, which would set its prototype. Only an instance of a class keeps its
+methods and getters instead of the values of the plain object.
 
 ## Additional data transformation
 
@@ -635,10 +903,10 @@ The `@Transform` decorator changes a value with a function of yours:
 import { Transform } from '@kken94/class-transformer';
 
 export class Photo {
-  id: number;
+  id!: number;
 
-  @Transform(({ value }) => value.trim(), { toClassOnly: true })
-  title: string;
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value), { toClassOnly: true })
+  title!: string;
 }
 ```
 
@@ -651,10 +919,14 @@ The function receives one object:
 | `obj`     | The source object that holds the property.                                                                                                                |
 | `type`    | The direction of the transformation, a value of `TransformationType`.                                                                                     |
 | `options` | The options given to the transformation.                                                                                                                  |
+| `signal`  | The `signal` option of an async transformation; undefined in the sync ones.                                                                               |
 
-With several `@Transform` decorators on a property, they run from the top one to the bottom one, each receiving what
-the one above returned. `@Transform` also takes the `groups`, `since`, `until`, `toClassOnly` and `toPlainOnly`
-options.
+`value` has the type `unknown`, and so have the values of `obj`, a `Record<string, unknown>`: they come from the data,
+which may hold anything, so check a value before using it, as the example above does. In the async transformations, a
+property that holds a promise gives the value it resolves to, and so does a function above that returns one.
+
+With several `@Transform` decorators on a property, they run from the top one to the bottom one, each receiving what the
+one above returned. `@Transform` also takes the `groups`, `since`, `until`, `toClassOnly` and `toPlainOnly` options.
 
 ## Transforming what methods return
 
@@ -671,18 +943,18 @@ import { Exclude, Expose, TransformInstanceToPlain } from '@kken94/class-transfo
 
 @Exclude()
 class User {
-  id: number;
+  id!: number;
 
   @Expose()
-  firstName: string;
+  firstName!: string;
 
   @Expose()
-  lastName: string;
+  lastName!: string;
 
   @Expose({ groups: ['user.email'] })
-  email: string;
+  email!: string;
 
-  password: string;
+  password!: string;
 }
 
 class UserController {
@@ -711,10 +983,10 @@ import { plainToInstance, Type, type ClassConstructor } from '@kken94/class-tran
 
 function pageOf<T>(itemType: ClassConstructor<T>) {
   class Page {
-    total: number;
+    total!: number;
 
     @Type(() => itemType)
-    items: T[];
+    items!: T[];
   }
   return Page;
 }
@@ -726,12 +998,55 @@ const page = plainToInstance(UserPage, { total: 1, items: [{ name: 'Umed' }] });
 
 Make each class once, at module level, and reuse it: the metadata storage keeps every decorated class.
 
+## Classes whose constructors need arguments
+
+`plainToInstance` and `instanceToInstance` make each instance with `new` and no arguments, then set its properties. For
+a class whose constructor needs arguments, give the `createInstance` option a function that makes the instances: it
+receives the class and the object being transformed, the plain object or the instance being copied, and returns the new
+instance, whose properties the transformation then sets as usual.
+
+```typescript
+import { plainToInstance, type ClassTransformOptions } from '@kken94/class-transformer';
+
+class Money {
+  amount: number;
+  currency: string;
+
+  constructor(amount: number, currency: string) {
+    this.amount = amount;
+    this.currency = currency;
+  }
+}
+
+// Object.create makes an instance of the class without calling its constructor.
+const withoutConstructor: ClassTransformOptions = { createInstance: cls => Object.create(cls.prototype) as object };
+const price = plainToInstance(Money, { amount: 5, currency: 'EUR' }, withoutConstructor);
+
+// Or call the constructor with the values of the plain object.
+const withConstructor: ClassTransformOptions = {
+  createInstance: (cls, source) => {
+    const { amount, currency } = source as Record<string, unknown>;
+    return cls === Money ? new Money(Number(amount), String(currency)) : (Object.create(cls.prototype) as object);
+  },
+};
+const total = plainToInstance(Money, { amount: 7, currency: 'EUR' }, withConstructor);
+```
+
+The function is called for each instance of a class that the transformation makes, nested ones and those of
+discriminators included, and never for arrays, Sets, Maps, records, plain objects and built-in values. It must return an
+object, though not necessarily an instance of the class: anything else makes the transformation throw a `TypeError`.
+With `exposeDefaultValues`, the properties keep the values that it gave them. `instanceToPlain` calls it only to learn
+the declared properties of a class (see [Enforcing type-safe instances](#enforcing-type-safe-instances)), with an empty
+object as the source: never the instance being transformed, whose extra properties would count as declared if the
+function copied them.
+
 ## Implicit type conversion
 
 > **Note:** if you use class-validator together with class-transformer, you probably do not want this option.
 
-The `enableImplicitConversion` option converts values to the types TypeScript declares for the decorated properties.
-It needs `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, and has no effect with standard
+The `enableImplicitConversion` option converts values to the types TypeScript declares for the decorated properties, as
+`@Type` converts them (see [Converting date strings into Date objects](#converting-date-strings-into-date-objects)). It
+needs `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, and has no effect with standard
 decorators.
 
 ```typescript
@@ -739,7 +1054,7 @@ import { Expose, plainToInstance } from '@kken94/class-transformer';
 
 class MyPayload {
   @Expose()
-  prop: string;
+  prop!: string;
 }
 
 const result1 = plainToInstance(MyPayload, { prop: 1234 }, { enableImplicitConversion: true });
@@ -749,45 +1064,95 @@ const result2 = plainToInstance(MyPayload, { prop: 1234 }, { enableImplicitConve
 // result2 is { prop: 1234 }: the default
 ```
 
+A property declared as an array, a `Set`, a `Map` or a subclass of `Array` gets that collection, with its elements as
+they are: the declared type does not tell their class, which `@Type` gives.
+
 ## Circular references
 
-By default the library does not look for circular references: an object that refers to itself, directly or through
-other objects, makes the transformation fail with a `RangeError`.
+By default the library does not look for circular references: an object that refers to itself, directly or through other
+objects, arrays or Sets, makes the transformation fail with a `MaxDepthExceededError` (see
+[Limiting the nesting depth](#limiting-the-nesting-depth)).
 
-With the `enableCircularCheck` option, a property that refers to an object being transformed is left out.
-`instanceToInstance` keeps it instead, pointing to the original object. The check has a cost, so turn it on only for
-data that can have cycles.
+With the `enableCircularCheck` option, a property or an element that refers to an object, an array or a `Set` being
+transformed is left out. `instanceToInstance` keeps it instead, pointing to the original. The check has a cost, so turn
+it on only for data that can have cycles.
+
+## Limiting the nesting depth
+
+A transformation walks values with recursive calls, so a value nested deep enough would overflow the stack: a request
+body of a few kilobytes can nest objects thousands of levels deep. Every transformation stops at 64 levels instead, the
+default of the `maxDepth` option: each object, array, `Set` and `Map` that it walks is a level, the value it is given
+included. A deeper value throws a `MaxDepthExceededError`, which extends `RangeError` and tells the limit in its
+`maxDepth` property, never the value:
+
+```typescript
+import { MaxDepthExceededError, plainToInstance } from '@kken94/class-transformer';
+
+try {
+  plainToInstance(User, userJson, { maxDepth: 16 });
+} catch (error) {
+  if (error instanceof MaxDepthExceededError) {
+    // answer 400 Bad Request
+  }
+}
+```
+
+The option takes a positive integer, or `Infinity` for no limit.
 
 ## The metadata storage
 
 The decorators keep their metadata in `defaultMetadataStorage`, exported from the package root. Libraries that build on
-the decorators read it through `findTypeMetadata`, `findExcludeMetadata`, `getExposedMetadatas` and
-`getExcludedMetadatas`, which the tests keep stable:
+the decorators read it through `findTypeMetadata`, `findExposeMetadata`, `findExcludeMetadata`, `getExposedMetadatas`,
+`getExcludedMetadatas` and `getStrategy`, which the tests keep stable:
 
 ```typescript
 import { defaultMetadataStorage } from '@kken94/class-transformer';
 
 // the @Type() of Album.photos, or undefined when the property has none
 const photos = defaultMetadataStorage.findTypeMetadata(Album, 'photos');
+// 'excludeAll' or 'exposeAll' when @Exclude() or @Expose() decorates the class itself, 'none' otherwise
+const strategy = defaultMetadataStorage.getStrategy(Album);
 ```
+
+Each copy of the library, such as its ESM and its CommonJS build, has a `defaultMetadataStorage` of its own, and all of
+them read and write the same metadata: `clear()` forgets it for every copy. Standard decorators keep their metadata on
+the class, so the storage reads it again when the class is next looked up.
+
+### Data shared with other libraries
+
+The decorators applied with `experimentalDecorators` keep their metadata in plain data under
+`Symbol.for('@kken94/class-transformer.metadata-storage.v1')` of the global object, shared by every copy of this major
+version: an object with `version: 1` and the maps `types`, `transforms`, `exposes` and `excludes`, by class and property
+(`ClassTransformerSharedData`). Its `revision` grows with every change of the maps, so that each copy knows when to
+forget what it found: a library that changes a map increments it. Standard decorators keep theirs on the class, as an
+array of `{ kind, metadata }` under `Symbol.for('@kken94/class-transformer.decorator-entries.v1')` of its decorator
+metadata (`DecoratorEntry`); a library may write such entries on the classes it makes, and they are read like those of
+decorators. A property takes each decorator from the nearest class of its hierarchy that has it, and the `@Transform`
+decorators of every class, the ancestors' first. The mapped types of `@kken94/class-validator` read and write this data.
+Within 1.x it only gains optional fields.
 
 ## Options
 
 The transformation functions take these options:
 
-| Option                     | Default       | Description                                                                                             |
-| -------------------------- | ------------- | ------------------------------------------------------------------------------------------------------- |
-| `strategy`                 | `'exposeAll'` | `'excludeAll'` transforms only the properties with `@Expose`.                                           |
-| `excludeExtraneousValues`  | `false`       | Keeps only the properties with `@Expose`, in both directions.                                           |
-| `groups`                   | none          | The groups of the transformation, matched against the `groups` of the decorators.                       |
-| `version`                  | none          | The version of the transformation, matched against the `since` and `until` of the decorators.           |
-| `excludePrefixes`          | none          | Leaves out the properties whose name starts with one of these prefixes.                                 |
-| `ignoreDecorators`         | `false`       | Ignores `@Expose` and `@Exclude`.                                                                       |
-| `targetMaps`               | none          | Gives the class of nested properties without `@Type`, for classes you cannot decorate.                  |
-| `enableCircularCheck`      | `false`       | Leaves out the properties that refer to an object being transformed.                                    |
-| `enableImplicitConversion` | `false`       | Converts values to the declared types; see [Implicit type conversion](#implicit-type-conversion).       |
-| `exposeDefaultValues`      | `false`       | When transforming to a class, keeps the initializer of a property instead of setting it to `undefined`. |
-| `exposeUnsetFields`        | `true`        | Keeps the properties whose value is `undefined` in the result.                                          |
+| Option                     | Default     | Description                                                                                                                                                               |
+| -------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strategy`                 | none        | `'excludeAll'` transforms only the properties with `@Expose`; `'exposeAll'`, every property, as when the option is left out.                                              |
+| `excludeExtraneousValues`  | `false`     | Keeps only the properties with `@Expose`, in both directions; with `@Expose()` on the class or `strategy: 'exposeAll'` given in the options, the declared properties too. |
+| `groups`                   | none        | The groups of the transformation, matched against the `groups` of the decorators.                                                                                         |
+| `version`                  | none        | The version of the transformation, matched against the `since` and `until` of the decorators.                                                                             |
+| `excludePrefixes`          | none        | Leaves out the properties whose name starts with one of these prefixes.                                                                                                   |
+| `ignoreDecorators`         | `false`     | Ignores `@Expose` and `@Exclude`.                                                                                                                                         |
+| `targetMaps`               | none        | Gives the class of nested properties without `@Type`, for classes you cannot decorate; the last map that names a property wins.                                           |
+| `enableCircularCheck`      | `false`     | Leaves out the properties that refer to an object being transformed.                                                                                                      |
+| `enableImplicitConversion` | `false`     | Converts values to the declared types; see [Implicit type conversion](#implicit-type-conversion).                                                                         |
+| `exposeDefaultValues`      | `false`     | When transforming to a class, keeps the initializer of a property instead of setting it to `undefined`.                                                                   |
+| `exposeUnsetFields`        | `true`      | Keeps the properties whose value is `undefined` in the result.                                                                                                            |
+| `maxDepth`                 | `64`        | The deepest nesting of the value; see [Limiting the nesting depth](#limiting-the-nesting-depth).                                                                          |
+| `namingPolicy`             | none        | Names the properties of classes in plain objects; see [Naming policies](#naming-policies).                                                                                |
+| `createInstance`           | `new cls()` | Makes the instances of classes; see [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments).                                              |
+
+The async functions also take a `signal`; see [Async transformation](#async-transformation).
 
 ## Development
 
@@ -802,10 +1167,35 @@ npm ci
 npm run verify
 ```
 
-`npm run verify` runs every check of the CI: Prettier, ESLint, the type checks, the tests with their coverage floors,
-the build, and the package checks of publint and Are the Types Wrong. The tests in `test/functional` run twice, with
-standard decorators and with `experimentalDecorators`; `test/standard-decorators` and `test/experimental-decorators`
-hold the tests of one implementation only.
+`npm run verify` runs the checks that need nothing but the repository: Prettier, ESLint and secretlint on every file,
+Knip on the files, exports and dependencies that nothing uses, the pins of the GitHub Actions, the licenses of the
+production dependencies, the type checks of the sources, the tests, the public types (`test/types`, with both decorator
+implementations) and the scripts, the TSDoc comments through TypeDoc, the tests with their coverage floors, the build,
+and the package checks: publint, Are the Types Wrong, a browser bundle of each entry within its size budget, the size of
+the tarball, and the TypeScript examples of this README, compiled against the build with both decorator implementations.
+The tests in `test/functional` run twice, with standard decorators and with `experimentalDecorators`;
+`test/standard-decorators` and `test/experimental-decorators` hold the tests of one implementation only.
+
+CI runs the same checks and, besides them, the dependency audit, the tests on Node.js 22.12.0 and on the newest 22, 24
+and 26, a clean install of the packed package that checks the README examples and every entry with TypeScript 5.2.2, 6.0
+and 7 and loads it on Node.js 22.12.0, Bun and Deno, and actionlint and zizmor on `.github/workflows`.
+`npm run test:mutation` runs the mutation tests of Stryker, which CI also runs once a month; they only report. The git
+hooks, the release steps and what each check expects are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+ESLint caps a file at 400 lines and a function at 50, blank lines and comments aside; the tests are exempt. The specs
+directly in `test/` check the project itself: the names and folders of the files (`naming.spec.ts`, with the settings of
+this repository in `naming.config.ts`), and that no module of `src/` imports itself through other modules
+(`import-cycles.spec.ts`). Jest runs the tests of each file in a random order and prints its seed, which
+`npm test -- --seed=<seed>` repeats. The tests run in the America/St_Johns time zone unless `TZ` names another one, and
+CI runs them once more in UTC.
+
+`npm run bench` builds the package and measures `plainToInstance` and `instanceToPlain` with tinybench, on a few shapes
+of data, with the build in `dist/` and with the newest earlier release of the package on npm, or class-transformer 0.5.1
+while there is none. It fetches that release into a temporary folder, without installing it, and prints how many times
+faster `dist/` is. `npm run bench -- <spec>` compares with another release, or with anything that `npm pack` accepts,
+such as `class-transformer@0.4.0`. The numbers depend on the machine: compare builds within one run. It is not part of
+`npm run verify`. `test/functional/property-based.spec.ts` checks with fast-check the rules that hold for whole ranges
+of values, such as the conversions and the round trips, on values it generates.
 
 ## Release notes
 

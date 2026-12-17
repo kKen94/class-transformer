@@ -16,7 +16,7 @@ describe('custom transformation decorator', () => {
 
     class User {
       @Expose({ name: 'user_name' })
-      @Transform(({ value }) => value.toUpperCase())
+      @Transform(({ value }) => (value as string).toUpperCase())
       name: string;
     }
 
@@ -35,7 +35,7 @@ describe('custom transformation decorator', () => {
       id: number;
       name: string;
 
-      @Transform(({ value }) => value.toString(), { toPlainOnly: true })
+      @Transform(({ value }) => (value as Date).toString(), { toPlainOnly: true })
       @Transform(() => 'custom-transformed', { toClassOnly: true })
       date: Date;
     }
@@ -78,7 +78,7 @@ describe('custom transformation decorator', () => {
       date: Date;
 
       @Type(() => Date)
-      @Transform(({ value }) => value.toString(), { groups: ['user'] })
+      @Transform(({ value }) => (value as Date).toString(), { groups: ['user'] })
       lastVisitDate: Date;
     }
 
@@ -123,10 +123,11 @@ describe('custom transformation decorator', () => {
   it('@Transform decorator callback should be given correct arguments', () => {
     defaultMetadataStorage.clear();
 
-    let keyArg: string;
+    // The transformations call transformCallback, which sets these.
+    let keyArg!: string;
     let objArg: any;
-    let typeArg: TransformationType;
-    let optionsArg: ClassTransformOptions;
+    let typeArg!: TransformationType;
+    let optionsArg!: ClassTransformOptions;
 
     function transformCallback({ value, key, obj, type, options }: TransformFnParams): any {
       keyArg = key;
@@ -159,7 +160,8 @@ describe('custom transformation decorator', () => {
 
     const user = new User();
     user.name = 'Johny Cage';
-    optionsArg = undefined;
+    // Cleared, so that the expectations below read the options of the next call.
+    optionsArg = undefined as unknown as ClassTransformOptions;
 
     instanceToPlain(user, options);
     expect(keyArg).toBe('name');
@@ -210,7 +212,7 @@ describe('custom transformation decorator', () => {
         public address: Address;
 
         @Type(() => Hobby)
-        @Transform(({ value }) => value.filter((hobby: any) => hobby.type === 'sport'), { toClassOnly: true })
+        @Transform(({ value }) => (value as Hobby[]).filter(hobby => hobby.type === 'sport'), { toClassOnly: true })
         public hobbies: Hobby[];
 
         public age: number;
@@ -248,7 +250,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -303,7 +305,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -355,7 +357,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -408,7 +410,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -456,7 +458,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -504,7 +506,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -558,7 +560,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -585,8 +587,8 @@ describe('custom transformation decorator', () => {
       program.name = 'typescript coding';
       program.specialAbility = 'testing';
       model.name = 'John Doe';
-      // NOTE: hobby remains undefined
-      model.hobby = undefined;
+      // The hobby stays unset, which the type of the field does not allow.
+      model.hobby = undefined as unknown as Hobby;
       const json: any = instanceToPlain(model);
       expect(json).not.toBeInstanceOf(Person);
       expect(json.hobby).toBeUndefined();
@@ -609,7 +611,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
@@ -657,7 +659,7 @@ describe('custom transformation decorator', () => {
       }
 
       class Programming extends Hobby {
-        @Transform(({ value }) => value.toUpperCase())
+        @Transform(({ value }) => (value as string).toUpperCase())
         specialAbility: string;
       }
 
