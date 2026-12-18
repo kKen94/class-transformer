@@ -17,8 +17,8 @@ together with a GitHub security advisory that credits the reporter, unless they 
 
 ## Verifying a release
 
-Every release is built from this repository on GitHub Actions and staged on npm with provenance, and the maintainer
-approves each one on npm with two-factor authentication.
+Every release is built from this repository on GitHub Actions and published on npm with provenance, from a tag that the
+maintainer signed with an SSH key of their GitHub account: the release workflow refuses any other tag.
 
 - In a project that installs the package, `npm audit signatures` checks the registry signatures and the provenance
   attestations of the installed packages.

@@ -90,10 +90,18 @@ runs it every month, and on demand, and keeps its report.
 
 ## Releasing
 
-The maintainer releases from `main`. CD has no npm token: npm trusts the file
-`.github/workflows/continuous-deployment-workflow.yml` and its environment `npm` (trusted publishing), and only to stage
-a version, which a person then approves with two-factor authentication. Renaming the file or the environment needs a new
-trusted publisher on npmjs.com.
+The maintainer releases from `main`, with a tag signed by an SSH key that the GitHub account owning the repository lists
+as a signing key. CD has no npm token: npm trusts the file `.github/workflows/continuous-deployment-workflow.yml` and
+its environment `npm` (trusted publishing). Renaming the file or the environment needs a new trusted publisher on
+npmjs.com.
+
+To sign, add the SSH key to the GitHub account as a signing key, in Settings, SSH and GPG keys, and tell git to sign
+with it in the clone:
+
+```bash
+git config gpg.format ssh
+git config user.signingkey ~/.ssh/<key>.pub
+```
 
 1. On `develop`, in a pull request, set the version with `npm version <version> --no-git-tag-version`, and turn
    `## [Unreleased]` of CHANGELOG.md into `## [<version>][v<version>] - <YYYY-MM-DD>`, with the link of the version at
@@ -107,33 +115,31 @@ trusted publisher on npmjs.com.
    git push origin main
    ```
 
-3. Tag that commit and push the tag:
+3. Sign a tag of that commit and push the tag:
 
    ```bash
    git tag -s v<version> -m v<version>
    git push origin v<version>
    ```
 
-4. CD checks that the tag matches the version of `package.json`, that the commit is on `main` and that CHANGELOG.md
-   dates the version; then it runs `npm audit signatures`, `npm audit --omit=dev --audit-level=high` and
-   `npm run verify`. It packs the package with `scripts/pack.mjs`, stages the tarball on npm with provenance (dist-tag
-   `latest`, or `next` for a prerelease), and drafts the GitHub release with the notes of the version, the tarball, its
-   SBOM in CycloneDX format and `SHA256SUMS`.
-5. Check the staged version in the Staged Packages tab of npmjs.com, or with `npm stage list @kken94/class-transformer`,
-   `npm stage view <stage-id>` and `npm stage download <stage-id>`, and compare the tarball with `SHA256SUMS` of the
-   draft release. Approve it with `npm stage approve <stage-id>`, or refuse it with `npm stage reject <stage-id>`: both
-   ask for two-factor authentication.
-6. Publish the draft release on GitHub.
-7. Check the provenance with `npm view @kken94/class-transformer@<version> dist.attestations`, and the dist-tags with
+4. CD checks that an SSH signing key of the GitHub account owning the repository signed the tag, that the tag matches
+   the version of `package.json`, that the commit is on `main` and that CHANGELOG.md dates the version; then it runs
+   `npm audit signatures`, `npm audit --omit=dev --audit-level=high` and `npm run verify`. It packs the package with
+   `scripts/pack.mjs`, publishes the tarball on npm with provenance (dist-tag `latest`, or `next` for a prerelease), and
+   then publishes the GitHub release with the notes of the version, the tarball, its SBOM in CycloneDX format and
+   `SHA256SUMS`.
+5. Check the provenance with `npm view @kken94/class-transformer@<version> dist.attestations`, and the dist-tags with
    `npm view @kken94/class-transformer dist-tags`.
 
 When a run fails:
 
-- A tag is never moved or reused. If CD fails before it stages the version, nothing reached npm: fix the cause on
+- A tag is never moved or reused, but for a tag that CD refused for its signature, before anything else ran: delete it,
+  locally and on GitHub with `git push origin :refs/tags/v<version>`, and sign the same commit again.
+- If CD fails after that check and before it publishes the version on npm, nothing was published: fix the cause on
   `develop` and release the next version.
-- If the job that stages the version fails after npm received it, `npm stage list` shows the version: reject it with
-  `npm stage reject <stage-id>`, then re-run the failed jobs. npm refuses to stage a version twice.
-- If only the draft release fails, delete the partial draft, if there is one, and re-run the failed job.
+- If the job that publishes on npm fails, re-run the failed jobs: when npm received the version, the job finds it there,
+  with the same tarball, and goes on.
+- If only the GitHub release fails, delete the partial draft, if there is one, and re-run the failed job.
 
 ## License
 

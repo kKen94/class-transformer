@@ -1,7 +1,7 @@
-// Checks that the release notes that CD drafts from CHANGELOG.md fit in a GitHub release, whose notes GitHub refuses
+// Checks that the release notes that CD writes from CHANGELOG.md fit in a GitHub release, whose notes GitHub refuses
 // over 125,000 characters. CD writes them in the step that packs the release, in
 // .github/workflows/continuous-deployment-workflow.yml: the section of the version, from its heading to the next
-// heading of a version, then the link definitions of the file. It drafts the release after it staged the version on
+// heading of a version, then the link definitions of the file. It publishes the release once the version is on
 // npm, so notes that are too long would fail the release halfway. The check measures every section, as CD would write
 // its notes: on develop, the one of [Unreleased] becomes the section of the next version, and on a release commit the
 // section of the version sits under a new, empty [Unreleased]. A longer text belongs in a file of its own, as the
