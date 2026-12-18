@@ -68,10 +68,11 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
 - **Speed.** `npm run bench` compares the transformations of the build in `dist/` with the previous release, which it
   fetches from npm into a temporary folder, or with the release that `npm run bench -- <spec>` names: run it before and
   after a change to the transformation or to the metadata storage.
-- **Release notes.** CD drafts the GitHub release with the section of the version in CHANGELOG.md and the link
-  definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs` fails
-  when a section would be longer: a long text goes to a file of its own, which the section links. The migration guide,
-  [Migrating from 0.5](CHANGELOG.md#migrating-from-05), is part of the section of 1.0.0, so it counts toward the limit.
+- **Release notes.** CD writes the notes of the GitHub release from the section of the version in CHANGELOG.md and the
+  link definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs`
+  fails when a section would be longer: a long text goes to a file of its own, which the section links. The migration
+  guide, [Migrating from 0.5](CHANGELOG.md#migrating-from-05), is part of the section of 1.0.0, so it counts toward the
+  limit.
 
 Besides `npm run verify`, CI runs:
 

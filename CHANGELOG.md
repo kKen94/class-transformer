@@ -173,11 +173,11 @@ and Node.js: standard decorators, ESM and CommonJS builds, and the removal of th
   production dependencies and their licenses, checks the TSDoc comments with TypeDoc and the unused code with Knip,
   keeps the browser bundle and the tarball within a size budget, and lints the GitHub Actions files with actionlint and
   zizmor.
-- Releases are staged on npm from GitHub Actions with trusted publishing and provenance, and published once the
-  maintainer approves them with two-factor authentication. Each GitHub release carries the tarball, its SBOM in
-  CycloneDX format and their SHA-256 checksums. The release and the package checks pack the tarball with one script,
-  which leaves out of its package.json the install scripts, such as `prepare`, that npm warns about when the
-  allowScripts of a project does not cover them: as in 0.5.1, the package has none.
+- Releases are published on npm from GitHub Actions with trusted publishing and provenance, from a tag that the
+  maintainer signs with an SSH key of their GitHub account: the release workflow refuses any other tag. Each GitHub
+  release carries the tarball, its SBOM in CycloneDX format and their SHA-256 checksums. The release and the package
+  checks pack the tarball with one script, which leaves out of its package.json the install scripts, such as `prepare`,
+  that npm warns about when the allowScripts of a project does not cover them: as in 0.5.1, the package has none.
 
 ### Fixed
 
