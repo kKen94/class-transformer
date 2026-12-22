@@ -13,6 +13,11 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+### Fixed
+
+- With `experimentalDecorators`, the decorators of a property whose name is a number, such as `1`, apply. In 1.0 they
+  did not: a plain object held such a property even with `@Exclude()`, and under both names with `@Expose({ name })`.
+
 ## [1.0.0][v1.0.0] - 2026-12-18
 
 First release of the fork, published on npm as `@kken94/class-transformer`. It brings the library to current TypeScript

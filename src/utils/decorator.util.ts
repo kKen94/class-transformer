@@ -30,7 +30,8 @@ export function getPropertyName(decorator: string, context: DecoratorContext): s
 
 /**
  * The class and the property an `experimentalDecorators` member decorator applies to: it gets the prototype that holds
- * the member. Only public instance properties are transformed.
+ * the member. Only public instance properties are transformed. The name of a member written as a number, such as `0`,
+ * comes as that number: the keys of objects, which the transformations look up, are strings.
  */
 export function getLegacyMember(
   decorator: string,
@@ -39,7 +40,7 @@ export function getLegacyMember(
 ): { target: AnyClass; propertyName: string } {
   if (typeof target === 'function') rejectMember(decorator, 'static', key as string | symbol);
   if (typeof key === 'symbol') rejectMember(decorator, 'symbol-named', key);
-  return { target: (target as object).constructor as AnyClass, propertyName: key as string };
+  return { target: (target as object).constructor as AnyClass, propertyName: String(key) };
 }
 
 /**
