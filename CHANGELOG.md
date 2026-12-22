@@ -13,6 +13,13 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+## [1.1.0][v1.1.0] - 2026-12-22
+
+This version takes the place of 1.0.0, which came out a few days before it and is deprecated on npm. For that reason
+alone it is a minor version with breaking changes, the exception to the versioning rules of this file. Almost all of
+them concern the subclasses of `Array`, `Set`, `Map`, `Date` and `URL`, and "Migrating from 1.0", at the end of this
+section, has the steps.
+
 ### Breaking Changes
 
 - `instanceToInstance` gives the copy of an instance of a subclass of `Array`, `Set` or `Map` the other own properties
@@ -63,7 +70,7 @@ and its entry under Fixed says so.
   do. In 1.0 they set it after all the others: of two properties with the same `@Expose({ name })`, an array in the
   first took the place of the second in the plain object, and the setter of such a property was called last.
 
-### Migrating from 1.x
+### Migrating from 1.0
 
 1. Look at the properties that the subclasses of `Array`, `Set`, `Map`, `Date` and `URL` have besides their elements,
    their entries, their time value or their `href`: `instanceToInstance` now copies them, and so does `plainToInstance`
@@ -89,7 +96,7 @@ and its entry under Fixed says so.
 7. Where a value nests instances of the subclasses of `Date` or `URL`, or objects in the own properties of a collection,
    as deep as the `maxDepth` option allows, raise it: each is now a level.
 
-A process can load 1.x and 2.x together, such as while the libraries that use them move one at a time: both keep the
+A process can load 1.0 and 1.1 together, such as while the libraries that use them move one at a time: both keep the
 metadata of the decorators in the same place and form, so each transforms the classes decorated through the other.
 
 ## [1.0.0][v1.0.0] - 2026-12-18
@@ -630,6 +637,7 @@ This version has introduced a breaking-change when this library is used with cla
 - Added `constructor-utils` namespace.
 
 [unreleased]: https://github.com/kKen94/class-transformer/commits/develop
+[v1.1.0]: https://github.com/kKen94/class-transformer/releases/tag/v1.1.0
 [v1.0.0]: https://github.com/kKen94/class-transformer/releases/tag/v1.0.0
 [v0.5.1]: https://github.com/typestack/class-transformer/compare/v0.5.0...v0.5.1
 [v0.5.0]: https://github.com/typestack/class-transformer/compare/v0.4.1...v0.5.0

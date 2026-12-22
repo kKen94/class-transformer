@@ -1,6 +1,6 @@
 {
   "name": "@kken94/class-transformer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Decorator-based transformation of plain objects to class instances and back",
   "author": "Nicola Taddei (https://github.com/kKen94)",
   "license": "MIT",
