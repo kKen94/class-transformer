@@ -1,4 +1,7 @@
 import type { AnyClass } from '../interfaces/index.js';
+import { isArrayIndex } from '../utils/index.js';
+import { SKIPPED } from './object-writes.js';
+import { Pending, settled } from './pending.js';
 
 /**
  * The `Buffer` class of Node.js, with the methods the transformer calls.
@@ -17,10 +20,19 @@ type AnyConstructor = abstract new (...args: never) => object;
 export const NodeBuffer: BufferClass | undefined = (globalThis as { Buffer?: BufferClass }).Buffer;
 
 /**
+ * `Date` and its subclasses, whose instances are made from a time value.
+ */
+export interface DateClass {
+  new (time: number): Date;
+  readonly prototype: Date;
+}
+
+/**
  * The `URL` class of Node.js and of the web, with the members the transformer uses.
  */
 export interface URLConstructor {
   new (url: string): { readonly href: string };
+  readonly prototype: { readonly href: string };
   /** Tells a string that the constructor parses without a base. Browsers released before the end of 2023 lack it. */
   readonly canParse?: (url: string) => boolean;
 }
@@ -31,6 +43,16 @@ export interface URLConstructor {
 export const URLClass: URLConstructor | undefined = (globalThis as { URL?: URLConstructor }).URL;
 
 /**
+ * Tells `Date` and its subclasses, whose instances are made from a time value: the conversions make them from a
+ * date-time or a number of milliseconds, and copy a date into them.
+ */
+export function isDateClass(type: unknown): type is DateClass {
+  if (typeof type !== 'function') return false;
+  const prototype: unknown = type.prototype;
+  return type === Date || prototype instanceof Date;
+}
+
+/**
  * Tells `URL` and its subclasses, whose instances are made from a string: the conversions make them from a string that
  * holds a URL, and copy a URL into them.
  */
@@ -38,6 +60,22 @@ export function isURLClass(type: unknown): type is URLConstructor {
   if (URLClass === undefined || typeof type !== 'function') return false;
   const prototype: unknown = type.prototype;
   return type === URLClass || prototype instanceof URLClass;
+}
+
+/**
+ * Tells a date or a URL, whatever its subclass.
+ */
+export function isDateOrURL(value: object): boolean {
+  return value instanceof Date || (URLClass !== undefined && value instanceof URLClass);
+}
+
+/**
+ * Tells a date or a URL that is an instance of a subclass of `Date` or `URL`: its own properties are part of what it
+ * is, such as the time zone of a date.
+ */
+export function hasOwnState(dateOrURL: object): boolean {
+  const prototype: unknown = Object.getPrototypeOf(dateOrURL);
+  return prototype !== Date.prototype && prototype !== URLClass?.prototype;
 }
 
 /**
@@ -102,8 +140,9 @@ function isTemporal(value: object): boolean {
 
 /**
  * The copy of a built-in value that the transformation must not walk like an object, or the value itself when it is
- * kept: binary data, `URL` and `RegExp` objects and the objects that wrap a primitive are copied, streams and the
- * immutable values of Temporal are kept. Undefined for any other object.
+ * kept: binary data, `RegExp` objects and the objects that wrap a primitive are copied, streams and the immutable
+ * values of Temporal are kept. Undefined for any other object, dates and URLs included, which the transformation
+ * copies into a class of their kind.
  */
 export function copyBuiltInValue(value: object): object | undefined {
   // Most values are plain objects, none of the classes below.
@@ -111,7 +150,6 @@ export function copyBuiltInValue(value: object): object | undefined {
   const binary = copyBinary(value);
   if (binary !== undefined) return binary;
   if (streamClasses.some(type => value instanceof type)) return value;
-  if (URLClass !== undefined && value instanceof URLClass) return new URLClass(value.href);
   // A copy starts its matching from the start, as structuredClone does: lastIndex is not copied.
   if (value instanceof RegExp) return new RegExp(value.source, value.flags);
   if (isTemporal(value)) return value;
@@ -199,7 +237,7 @@ export function forEachElement(
       // A hole: from here on, visit the indices that the array has, which Object.keys lists first and in order.
       for (const key of Object.keys(array)) {
         const position = Number(key);
-        if (position > index && position < length && String(position) === key) callback(array[position]);
+        if (position > index && position < length && isArrayIndex(key)) callback(array[position]);
       }
       return;
     }
@@ -211,4 +249,21 @@ export function forEachElement(
 export function addTo(collection: unknown[] | Set<unknown>, value: unknown): void {
   if (collection instanceof Set) collection.add(value);
   else collection.push(value);
+}
+
+/**
+ * Adds to a new collection the transformed elements that an async transformation waits for, once they have all
+ * resolved: in their order, leaving out those that the transformation leaves out.
+ *
+ * @param collection - The new collection, which holds the elements before them.
+ * @param items - The transformed elements from the first `Pending` one on.
+ * @returns A `Pending` of the collection.
+ */
+export function addOnceSettled(collection: unknown[] | Set<unknown>, items: readonly unknown[]): Pending {
+  return new Pending(
+    Promise.all(items.map(settled)).then(values => {
+      for (const value of values) if (value !== SKIPPED) addTo(collection, value);
+      return collection;
+    }),
+  );
 }

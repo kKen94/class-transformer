@@ -125,9 +125,9 @@ takes the place of class-validator-jsonschema.
 - Node.js 22.12 or later, or a browser through a bundler. The code targets ES2022.
 - TypeScript 5.2 or later, for the type declarations.
 
-The package has an ESM build for `import` and a CommonJS build for `require`. Both builds, and every other copy of this
-major version loaded in the process, share the metadata of the decorators, so classes decorated through one are known to
-the others (see [Data shared with other libraries](#data-shared-with-other-libraries)).
+The package has an ESM build for `import` and a CommonJS build for `require`. Both builds, and every other copy of the
+library loaded in the process, from version 1.0.0 on, share the metadata of the decorators, so classes decorated through
+one are known to the others (see [Data shared with other libraries](#data-shared-with-other-libraries)).
 
 ### Standard decorators and experimentalDecorators
 
@@ -218,8 +218,8 @@ const body: unknown = JSON.parse('{ "firstName": "Umed" }');
 const fromBody = typeof body === 'object' ? plainToInstance(User, body) : undefined;
 ```
 
-The built-in classes `String`, `Number`, `Boolean`, `Date`, `URL` and its subclasses, and `Buffer` take values of any
-type instead, and convert them as `@Type` does (see
+The built-in classes `String`, `Number`, `Boolean`, `Date`, `URL` and `Buffer`, and the subclasses of `Date` and `URL`,
+take values of any type instead, and convert them as `@Type` does (see
 [Converting date strings into Date objects](#converting-date-strings-into-date-objects)): a value they cannot convert
 comes back as it is, so their result has the type `unknown`:
 
@@ -263,20 +263,50 @@ const json = JSON.stringify(instanceToPlain(photo));
 
 ### instanceToInstance
 
-Transforms an instance into a new instance of its class: a deep copy that applies the decorators. The collections keep
-their class too: an array, a `Set` and a `Map` are copied into a new one, and an instance of a subclass of them into a
-new instance of that subclass, made as the instances of classes are made: by the `createInstance` option (see
-[Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)), or else by its constructor
-called without arguments, and then emptied of the elements or entries that the constructor added. The copy holds only
-the elements and entries of the collection, transformed as any other value, and they are all that is copied: the other
-properties of an instance of such a subclass, such as its fields, keep what its constructor or `createInstance` gives
-them.
+Transforms an instance into a new instance of its class: a deep copy that applies the decorators.
 
 ```typescript
 import { instanceToInstance } from '@kken94/class-transformer';
 
 const copy = instanceToInstance(photo);
 ```
+
+The collections keep their class too: an array, a `Set` and a `Map` are copied into a new one, and an instance of a
+subclass of them into a new instance of that subclass, made as the instances of classes are made: by the
+`createInstance` option (see [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)),
+or else by its constructor called without arguments, and then emptied of the elements or entries that the constructor
+added. The copy gets the elements or entries of the collection first, transformed as any other value, and then, in
+`instanceToInstanceAsync` once they have resolved, the other own properties of an instance of such a subclass, such as
+its fields, transformed with the decorators of the subclass as those of any other instance are: a property that they
+leave out keeps what the constructor or `createInstance` gave it. The indices of an array are its elements, and its
+`length` is none of its properties.
+
+```typescript
+import { Exclude, instanceToInstance } from '@kken94/class-transformer';
+
+class Page extends Array<Photo> {
+  total = 0;
+
+  @Exclude()
+  loadedAt = Date.now();
+}
+
+const page = Object.assign(new Page(), { total: 1 });
+page.push(photo);
+const pageCopy = instanceToInstance(page); // a Page with a copy of photo, total 1, and the loadedAt of its constructor
+```
+
+A date and a URL keep their class as well. An instance of a subclass of `Date` or `URL` is copied by the constructor of
+its class, called with the time value of the date or the `href` of the URL, never by `createInstance`. The constructor
+must keep it: one that takes something else, such as a year, makes the transformation throw a `TypeError` rather than
+make a wrong copy. The copy then gets the own properties of the instance, such as the time zone of a date, transformed
+with the decorators of its class. They are part of what the instance is, so they keep their names, and only those
+decorators leave some out, with the `groups`, `version` and `ignoreDecorators` options: `strategy`,
+`excludeExtraneousValues`, `excludePrefixes`, `namingPolicy` and the names and paths of `@Expose` are for the properties
+of other objects. `@Type(() => Date)` or `@Type(() => URL)` on the property gives a `Date` or a `URL` without them.
+
+A function that a property holds, such as a comparator, is copied as it is, and never called. Where the constructor
+gives the property a function, such as an arrow function bound to the instance, the copy keeps its own.
 
 Use the `ignoreDecorators` option to copy every property, whatever `@Expose` and `@Exclude` say, on the properties and
 on the classes.
@@ -781,9 +811,11 @@ without doubt, and any other value stays as it is, for the validation to reject.
 
 - `Date` converts a date-time of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6) with an offset, such as
   `2026-12-16T10:00:00Z` or `2026-12-16T11:00:00.5+01:00`, whose fields make a real date and time; a finite number of
-  milliseconds since 1970 within the range of `Date`; and a `Date`, which it copies. A date without a time, such as
-  `2026-12-25`, a date-time without an offset, whose time would depend on the time zone of the machine, February 30 and
-  the leap second `23:59:60` stay as they are.
+  milliseconds since 1970 within the range of `Date`; and a date, an instance of `Date` or of a subclass of it, which it
+  copies into a `Date`. A date without a time, such as `2026-12-25`, a date-time without an offset, whose time would
+  depend on the time zone of the machine, February 30 and the leap second `23:59:60` stay as they are. A subclass of
+  `Date` converts the same values into instances of itself, calling its constructor with the time value, in milliseconds
+  since 1970. It does not convert a value of which its constructor makes an invalid date, as one that takes a year does.
 - `Number` converts a finite number and a string that holds a finite decimal number, with an optional sign, fraction and
   exponent, such as `'42'`, `'-1.5'` and `'1e3'`. Blanks, hexadecimal, binary and octal numbers, `'Infinity'`, `'NaN'`
   and the empty string stay as they are.
@@ -792,14 +824,22 @@ without doubt, and any other value stays as it is, for the validation to reject.
 - `String` keeps a string, and converts a finite number, a bigint and a boolean with `String()`: `42` becomes `'42'` and
   `true` becomes `'true'`. `NaN`, the infinities, symbols and functions stay as they are.
 - `URL` converts a string that `URL.canParse` accepts without a base, such as `'https://example.com/a'` or
-  `'mailto:ada@example.com'`, and a `URL`, which it copies. A relative address, such as `'/a/b'`, and any other string
-  stay as they are. Where the platform lacks `URL.canParse`, the constructor of `URL` tells them apart. A subclass of
-  `URL` converts the same values into instances of itself, calling its constructor with the string, or with the `href`
-  of the `URL`.
+  `'mailto:ada@example.com'`, and a URL, an instance of `URL` or of a subclass of it, which it copies into a `URL`. A
+  relative address, such as `'/a/b'`, and any other string stay as they are. Where the platform lacks `URL.canParse`,
+  the constructor of `URL` tells them apart. A subclass of `URL` converts the same values into instances of itself,
+  calling its constructor with the string, or with the `href` of the URL.
+
+`@Type` converts in every transformation: `instanceToPlain` too makes a `Date` of a string in a property with
+`@Type(() => Date)`. The instances of a subclass are no plain values, so a subclass of `Date` or `URL` converts in
+`plainToInstance` and `instanceToInstance` only: `instanceToPlain` makes a `Date` or a `URL` of its instances, and
+converts no other value. The constructor of a subclass is called with the time value or the string, never through
+`createInstance`: a string or a number has no object to give it. An instance of one subclass that another one converts
+also gives it its own properties, as the copies of [`instanceToInstance`](#instancetoinstance) get them.
 
 Any other object given to these classes is transformed as it would be without `@Type`: a plain object is copied as an
-object without a class, and a `Date` or an instance of a class is copied with its class, even one whose `toString` makes
-a string of it, for the validation to reject. Implicit conversion follows the same rules.
+object without a class, and a date, a URL or an instance of a class is copied with its class, even one whose `toString`
+makes a string of it, for the validation to reject; `instanceToPlain` makes a `Date`, a `URL` or a plain object of it.
+Implicit conversion follows the same rules.
 
 To accept the dates without a time, such as `2026-12-25`, convert them yourself, for example to the start of the day in
 UTC:
@@ -823,15 +863,20 @@ property that holds Buffers. For a string in base64, give `@Transform` a functio
 `Buffer.from(value, 'base64')`.
 
 Built-in values need no `@Type`: a `Buffer`, a typed array such as `Uint8Array`, a `DataView` or an `ArrayBuffer` is
-copied and keeps its class, and a `SharedArrayBuffer` is kept as it is. A `URL` is copied from its `href`, and a
-`RegExp` from its source and flags. An object that wraps a primitive, such as `new Number(5)`, is copied with the
-primitive it holds. Streams, of Node.js or of the web, are kept as they are, since they can be neither copied nor
-walked, and so are the values of Temporal, such as `Temporal.Instant` and `Temporal.PlainDate`, which never change.
+copied and keeps its class, and a `SharedArrayBuffer` is kept as it is. A date is copied from its time value and a URL
+from its `href`, by the constructor of their class: an instance of a subclass of `Date` or `URL` keeps its class in
+`plainToInstance` and `instanceToInstance`, and its copy gets the own properties of the instance, transformed with the
+decorators of the subclass, while `instanceToPlain` makes a `Date` or a `URL` of it, without them. A `RegExp` is copied
+from its source and flags. An object that wraps a primitive, such as `new Number(5)`, is copied with the primitive it
+holds. Streams, of Node.js or of the web, are kept as they are, since they can be neither copied nor walked, and so are
+the values of Temporal, such as `Temporal.Instant` and `Temporal.PlainDate`, which never change.
 
-Only `String`, `Number`, `Boolean`, `Date`, `URL` and its subclasses, and `Buffer` convert values with `@Type`. Any
-other class makes instances of objects only, with its constructor called without arguments, which throws when the
-constructor needs them (see [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)),
-and leaves any other value as it is.
+Only `String`, `Number`, `Boolean`, `Date`, `URL` and `Buffer`, and the subclasses of `Date` and `URL`, convert values
+with `@Type`. Any other class makes instances of objects only, with its constructor called without arguments, which
+throws when the constructor needs them (see
+[Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)), and leaves any other value as
+it is. A date or a URL given to such a class is transformed as it would be without `@Type`: no instance of the class is
+made of it.
 
 ## Working with arrays, Sets, Maps and records
 
@@ -885,11 +930,13 @@ export class Player {
 
 With `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, the library also reads the collection from
 the declared type, so `collection` can be left out. `instanceToPlain` turns Sets and arrays into arrays and Maps into
-plain objects, and `instanceToInstance` copies each collection into a new one of its class.
+plain objects, and `instanceToInstance` copies each collection into a new one of its class, with the other own
+properties of an instance of a subclass (see [`instanceToInstance`](#instancetoinstance)).
 
 `plainToInstance` makes an instance of a subclass of `Array`, `Set` or `Map`, such as `AlbumCollection`, as
-[`instanceToInstance`](#instancetoinstance) makes its copies: it holds only the transformed elements or entries of the
-plain value.
+[`instanceToInstance`](#instancetoinstance) makes its copies, and fills it with the transformed elements or entries of
+the plain value only: its other properties keep what its constructor or `createInstance` gives them, even when the value
+is an instance of the subclass.
 
 A property that holds a record, a plain object whose values all have one type, gives `collection: Object`: each value is
 transformed to the type, as the elements of an array are, and the keys stay as they are.
@@ -1025,10 +1072,12 @@ Make each class once, at module level, and reuse it: the metadata storage keeps 
 
 ## Classes whose constructors need arguments
 
-`plainToInstance` and `instanceToInstance` make each instance with `new` and no arguments, then set its properties. For
-a class whose constructor needs arguments, give the `createInstance` option a function that makes the instances: it
-receives the class and the object being transformed, the plain object or the instance being copied, and returns the new
-instance, whose properties the transformation then sets as usual.
+`plainToInstance` and `instanceToInstance` make each instance with `new` and no arguments, then set its properties; only
+the instances of `Date`, `URL` and their subclasses are made with a time value or a URL string (see
+[Converting date strings into Date objects](#converting-date-strings-into-date-objects)). For a class whose constructor
+needs arguments, give the `createInstance` option a function that makes the instances: it receives the class and the
+object being transformed, the plain object or the instance being copied, and returns the new instance, whose properties
+the transformation then sets as usual.
 
 ```typescript
 import { plainToInstance, type ClassTransformOptions } from '@kken94/class-transformer';
@@ -1061,12 +1110,15 @@ The function is called for each instance of a class that the transformation make
 discriminators included, and for each instance of a subclass of `Array`, `Set` or `Map` that the transformation fills,
 with the value that fills it as the source: the collection that `instanceToInstance` copies, or the array, `Set`, `Map`
 or plain object whose elements or entries `plainToInstance` transforms. The transformation then adds the transformed
-elements or entries, and the other properties of the new collection keep what the function gave them. It is never called
-for arrays, Sets and Maps themselves, records, plain objects and built-in values. It must return an object, though not
-necessarily an instance of the class, and for a subclass of `Array`, `Set` or `Map` a new, empty collection of that
-kind, which neither an object made with `Object.create` nor the collection it receives is: anything else makes the
-transformation throw a `TypeError`. With `exposeDefaultValues`, the properties keep the values that it gave them.
-`instanceToPlain` calls it only to learn the declared properties of a class (see
+elements or entries: `instanceToInstance` then sets the other own properties of the collection it copies, as it sets
+those of any other instance, and `plainToInstance` leaves the other properties of the new collection with what the
+function gave them. It is never called for arrays, Sets and Maps themselves, records, plain objects and built-in values,
+dates and URLs included: the constructor of a subclass of `Date` or `URL` makes its instances, called with a time value
+or a URL string, since a conversion from a string or a number has no object to give the function. It must return an
+object, though not necessarily an instance of the class, and for a subclass of `Array`, `Set` or `Map` a new, empty
+collection of that kind, which neither an object made with `Object.create` nor the collection it receives is: anything
+else makes the transformation throw a `TypeError`. With `exposeDefaultValues`, the properties keep the values that it
+gave them. `instanceToPlain` calls it only to learn the declared properties of a class (see
 [Enforcing type-safe instances](#enforcing-type-safe-instances)), with an empty object as the source: never the instance
 being transformed, whose extra properties would count as declared if the function copied them.
 
@@ -1112,8 +1164,9 @@ it on only for data that can have cycles.
 A transformation walks values with recursive calls, so a value nested deep enough would overflow the stack: a request
 body of a few kilobytes can nest objects thousands of levels deep. Every transformation stops at 64 levels instead, the
 default of the `maxDepth` option: each object, array, `Set` and `Map` that it walks is a level, the value it is given
-included. A deeper value throws a `MaxDepthExceededError`, which extends `RangeError` and tells the limit in its
-`maxDepth` property, never the value:
+included, and so is an instance of a subclass of `Date` or `URL` whose own properties `plainToInstance` or
+`instanceToInstance` copies. A deeper value throws a `MaxDepthExceededError`, which extends `RangeError` and tells the
+limit in its `maxDepth` property, never the value:
 
 ```typescript
 import { MaxDepthExceededError, plainToInstance } from '@kken94/class-transformer';
@@ -1152,8 +1205,8 @@ the class, so the storage reads it again when the class is next looked up.
 ### Data shared with other libraries
 
 The decorators applied with `experimentalDecorators` keep their metadata in plain data under
-`Symbol.for('@kken94/class-transformer.metadata-storage.v1')` of the global object, shared by every copy of this major
-version: an object with `version: 1` and the maps `types`, `transforms`, `exposes` and `excludes`, by class and property
+`Symbol.for('@kken94/class-transformer.metadata-storage.v1')` of the global object, shared by every copy of the library:
+an object with `version: 1` and the maps `types`, `transforms`, `exposes` and `excludes`, by class and property
 (`ClassTransformerSharedData`). Its `revision` grows with every change of the maps, so that each copy knows when to
 forget what it found: a library that changes a map increments it. Standard decorators keep theirs on the class, as an
 array of `{ kind, metadata }` under `Symbol.for('@kken94/class-transformer.decorator-entries.v1')` of its decorator
@@ -1163,8 +1216,9 @@ else from its nearest ancestor that has one. In each direction, it takes the `@E
 direction, or else the one of its nearest ancestor that gives it one, and every `@Exclude` of the class and of its
 ancestors for that direction leaves it out, whatever `@Expose` says. The `@Transform` decorators of every class apply,
 the ancestors' first. The `@Exclude()` or `@Expose()` of the class itself, or else of its nearest ancestor that has one,
-sets its strategy. The mapped types of `@kken94/class-validator` read and write this data. Within 1.x it only gains
-optional fields.
+sets its strategy. The mapped types of `@kken94/class-validator` read and write this data. The `v1` of both keys is the
+version of the data, not of the package: the data only gains optional fields, and data that its readers could not read
+would get new keys, in a major version.
 
 ## Options
 

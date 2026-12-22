@@ -1,8 +1,8 @@
 import type { AnyClass } from '../interfaces/index.js';
-import type { ClassMetadata } from '../metadata/class-metadata.js';
+import { type ClassMetadata, getClassMetadata } from '../metadata/class-metadata.js';
 import { type AnyObject, defineValue, isPlainObject, toPropertyKey } from '../utils/index.js';
 import type { PathWriter } from './path-writer.js';
-import { Pending, quiet } from './pending.js';
+import { Pending, quiet, settled } from './pending.js';
 
 /**
  * The object, record or `Map` being transformed, the class of an object and the metadata of that class, and the new
@@ -13,8 +13,31 @@ export interface Walk {
   readonly newValue: AnyObject | Map<unknown, unknown>;
   readonly cls: AnyClass | undefined;
   readonly metadata: ClassMetadata | undefined;
+  /**
+   * Whether the keys go to the entries of the new object, a `Map`; else, as when it is left out, to its properties, as
+   * those of the copy of an instance of a subclass of `Map` do.
+   */
+  readonly entries?: boolean;
   /** The writes of the values that an async transformation waits for. */
   writes: Promise<unknown>[] | undefined;
+  /**
+   * What every write waits for in an async transformation: the elements or entries of the copy of an instance of a
+   * subclass of `Array`, `Set` or `Map`, which come before its other own properties.
+   */
+  readonly after?: Promise<unknown> | undefined;
+}
+
+/**
+ * The walk of the properties of an object into a new object.
+ *
+ * @param value - The object being transformed.
+ * @param newValue - The new object.
+ * @param cls - The class of the new object, whose decorators apply; undefined for an object without a class.
+ * @param entries - Whether the keys go to the entries of the new object, a `Map`, instead of its properties.
+ */
+export function newWalk(value: object, newValue: object, cls: AnyClass | undefined, entries = false): Walk {
+  const metadata = cls === undefined ? undefined : getClassMetadata(cls);
+  return { value: value as AnyObject, newValue: newValue as AnyObject, cls, metadata, entries, writes: undefined };
 }
 
 /**
@@ -23,25 +46,25 @@ export interface Walk {
  */
 export const SKIPPED: unique symbol = Symbol('skipped');
 
-/** Sets a property of a new object, or an entry of a new `Map`. */
-export function put(newValue: AnyObject | Map<unknown, unknown>, key: unknown, value: unknown): void {
-  if (newValue instanceof Map) newValue.set(key, value);
-  else newValue[toPropertyKey(key)] = value;
+/** Sets a property of the new object of a walk, or an entry of its new `Map`. */
+export function put({ newValue, entries }: Walk, key: unknown, value: unknown): void {
+  if (entries) (newValue as Map<unknown, unknown>).set(key, value);
+  else (newValue as AnyObject)[toPropertyKey(key)] = value;
 }
 
-/** Removes a property of a new object, or an entry of a new `Map`. */
-function removeKey(newValue: AnyObject | Map<unknown, unknown>, key: unknown): void {
-  if (newValue instanceof Map) newValue.delete(key);
+/** Removes a property of the new object of a walk, or an entry of its new `Map`. */
+function removeKey({ newValue, entries }: Walk, key: unknown): void {
+  if (entries) (newValue as Map<unknown, unknown>).delete(key);
   else Reflect.deleteProperty(newValue, toPropertyKey(key));
 }
 
 /**
- * Tells whether a new object lacks a key, which a value that an async transformation waits for then holds in its
- * place. A plain object takes any key as its own, even one that it inherits, such as `toString`; an instance of a
- * class keeps the members of its prototype chain, whose setters must not receive a value that is still to come.
+ * Tells whether the new object of a walk lacks a key, which a value that an async transformation waits for then holds
+ * in its place. A plain object takes any key as its own, even one that it inherits, such as `toString`; an instance of
+ * a class keeps the members of its prototype chain, whose setters must not receive a value that is still to come.
  */
-function lacks(newValue: AnyObject | Map<unknown, unknown>, key: unknown): boolean {
-  if (newValue instanceof Map) return !newValue.has(key);
+function lacks({ newValue, entries }: Walk, key: unknown): boolean {
+  if (entries) return !(newValue as Map<unknown, unknown>).has(key);
   const propertyKey = toPropertyKey(key);
   return isPlainObject(newValue) ? !Object.hasOwn(newValue, propertyKey) : !(propertyKey in newValue);
 }
@@ -54,7 +77,7 @@ function writeLater(walk: Walk, value: Pending, write: (data: unknown) => void):
 /**
  * Writes the new value of a property, or of a `Map` entry: an undefined value only with `exposeUnsetFields`. A value
  * that an async transformation waits for is written once it comes, and its key at once, so that the keys keep their
- * order.
+ * order, and so is any value of a walk whose writes wait.
  *
  * @param walk - The object being transformed.
  * @param newKey - The key of the value in the new object.
@@ -62,16 +85,18 @@ function writeLater(walk: Walk, value: Pending, write: (data: unknown) => void):
  * @param exposeUnsetFields - The option of the same name.
  */
 export function writeProperty(walk: Walk, newKey: unknown, value: unknown, exposeUnsetFields: boolean): void {
-  const { newValue } = walk;
-  if (value instanceof Pending) {
-    const added = lacks(newValue, newKey);
-    if (added) put(newValue, newKey, undefined);
-    writeLater(walk, value, data => {
-      if (data !== SKIPPED && (data !== undefined || exposeUnsetFields)) put(newValue, newKey, data);
-      else if (added) removeKey(newValue, newKey);
+  const { after } = walk;
+  const written =
+    after === undefined ? value : new Pending(Promise.all([settled(value), after]).then(([data]) => data));
+  if (written instanceof Pending) {
+    const added = lacks(walk, newKey);
+    if (added) put(walk, newKey, undefined);
+    writeLater(walk, written, data => {
+      if (data !== SKIPPED && (data !== undefined || exposeUnsetFields)) put(walk, newKey, data);
+      else if (added) removeKey(walk, newKey);
     });
-  } else if (value !== undefined || exposeUnsetFields) {
-    put(newValue, newKey, value);
+  } else if (written !== undefined || exposeUnsetFields) {
+    put(walk, newKey, written);
   }
 }
 

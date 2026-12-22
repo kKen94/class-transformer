@@ -12,9 +12,9 @@ import { sharedData } from './shared-data.js';
 
 /**
  * Reads and adds the metadata of the decorated classes. Decorators applied with `experimentalDecorators` add theirs
- * to the data that every copy of this major version shares (`ClassTransformerSharedData`); standard decorators keep
- * theirs on the class (`DecoratorEntry`), where the storage reads it when it first looks the class up. Each copy of the
- * library has a storage of its own over the same data, so every method works whichever copy loaded first.
+ * to the data that every copy of the library shares (`ClassTransformerSharedData`); standard decorators keep theirs on
+ * the class (`DecoratorEntry`), where the storage reads it when it first looks the class up. Each copy of the library
+ * has a storage of its own over the same data, so every method works whichever copy loaded first.
  */
 export class MetadataStorage {
   /**
@@ -174,8 +174,8 @@ export class MetadataStorage {
   }
 
   /**
-   * Forgets all metadata, for every copy of this major version. Standard decorators keep theirs on the class, so the
-   * storage reads it again when the class is next looked up.
+   * Forgets all metadata, for every copy of the library loaded in the process. Standard decorators keep theirs on the
+   * class, so the storage reads it again when the class is next looked up.
    */
   clear(): void {
     sharedData.types.clear();

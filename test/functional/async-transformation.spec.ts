@@ -156,6 +156,41 @@ describe('async transformation', () => {
       expect(await instanceToPlainAsync(plain)).toEqual({ toString: 'text', now: 'now', constructor: 'made' });
     });
 
+    it.each([
+      ['an array', [1]],
+      ['a Set', new Set([1])],
+      ['a Map', new Map([['key', 1]])],
+    ])('sets a property that holds %s in its place, as the sync functions do', async (_name, collection) => {
+      class Pair {
+        @Expose({ name: 'value' })
+        first: unknown = collection;
+
+        @Expose({ name: 'value' })
+        second = 'last';
+      }
+
+      expect(instanceToPlain(new Pair())).toEqual({ value: 'last' });
+      expect(await instanceToPlainAsync(new Pair())).toEqual({ value: 'last' });
+    });
+
+    it('calls the setters in the order of the properties, that of an array included', async () => {
+      class Inbox {
+        readonly received: string[] = [];
+
+        set items(_value: unknown) {
+          this.received.push('items');
+        }
+
+        set owner(_value: unknown) {
+          this.received.push('owner');
+        }
+      }
+
+      const inbox = await plainToInstanceAsync(Inbox, { items: [1], owner: 'Ada' });
+
+      expect(inbox.received).toEqual(['items', 'owner']);
+    });
+
     it('gives the setter of an instance the value of a promise only, once it resolves', async () => {
       class Account {
         readonly received: unknown[] = [];

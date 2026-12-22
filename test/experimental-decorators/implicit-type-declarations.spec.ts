@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { plainToInstance } from '../../src/index';
+import { plainToInstance, plainToInstanceAsync } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Expose, Type } from '../../src/decorators';
 
@@ -205,5 +205,34 @@ describe('implicit conversion follows the rules of @Type', () => {
     expect(bookmark.link.href).toBe('https://example.com/a');
     expect(plainToInstance(Bookmark, { link: '/a' }, options).link).toBe('/a');
     expect(plainToInstance(Bookmark, { link: { href: '/a' } }, options).link).toEqual({ href: '/a' });
+  });
+
+  it('converts a date-time or a number to a property declared as a subclass of Date, and copies a date into it', async () => {
+    class Moment extends Date {
+      readonly time: number;
+
+      constructor(time: number) {
+        super(time);
+        this.time = time;
+      }
+    }
+    class Meeting {
+      @Expose()
+      readonly at: Moment;
+    }
+    const options = { enableImplicitConversion: true };
+    const time = Date.UTC(2026, 11, 16, 10);
+
+    for (const at of ['2026-12-16T10:00:00Z', time, new Date(time)]) {
+      for (const meeting of [
+        plainToInstance(Meeting, { at }, options),
+        await plainToInstanceAsync(Meeting, { at }, options),
+      ]) {
+        expect(meeting.at).toBeInstanceOf(Moment);
+        expect(meeting.at.time).toBe(time);
+      }
+    }
+    expect(plainToInstance(Meeting, { at: '2026-12-16' }, options).at).toBe('2026-12-16');
+    expect((await plainToInstanceAsync(Meeting, { at: '2026-12-16' }, options)).at).toBe('2026-12-16');
   });
 });

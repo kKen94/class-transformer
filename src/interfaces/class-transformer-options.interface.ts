@@ -91,9 +91,10 @@ export interface ClassTransformOptions {
 
   /**
    * The deepest nesting the value may have. Each object, array, `Set` and `Map` that the transformation walks is a
-   * level, the value itself included. A deeper value makes the transformation throw a
-   * {@link MaxDepthExceededError} instead of overflowing the stack, and so does a circular reference without
-   * `enableCircularCheck`. A positive integer, or `Infinity` for no limit; any other value throws a `RangeError`.
+   * level, the value itself included, and so is an instance of a subclass of `Date` or `URL` whose own properties the
+   * transformation copies. A deeper value makes the transformation throw a {@link MaxDepthExceededError} instead of
+   * overflowing the stack, and so does a circular reference without `enableCircularCheck`. A positive integer, or
+   * `Infinity` for no limit; any other value throws a `RangeError`.
    *
    * DEFAULT: `64`
    */
@@ -111,12 +112,15 @@ export interface ClassTransformOptions {
 
   /**
    * Builds the instances of the classes instead of `new cls()`, for classes whose constructors need arguments. It
-   * receives the class and the object being transformed: the plain object, or the instance being copied. Every
-   * property is then set as usual. It is called for every class the transformation makes an instance of, nested and
+   * receives the class and the object being transformed: the plain object, or the instance being copied. Every property
+   * is then set as usual. It is called for every class the transformation makes an instance of, nested and
    * discriminated classes included, and for the subclasses of `Array`, `Set` and `Map` whose instances the
-   * transformation fills, with the value that fills them as the source: only the transformed elements or entries are
-   * then added, and the other properties of the new collection keep what this function gave them. It is never called
-   * for arrays, Sets and Maps themselves, records, plain objects and the built-in classes. What it returns must be an
+   * transformation fills, with the value that fills them as the source: the transformed elements or entries are then
+   * added, and `instanceToInstance` then sets the other own properties of the collection it copies, while
+   * `plainToInstance` leaves the other properties of the new collection with what this function gave them. It is never
+   * called for arrays, Sets and Maps themselves, records, plain objects and the built-in classes, `Date`, `URL` and
+   * their subclasses included: the constructor of such a subclass is called with a time value or a URL string instead,
+   * since a conversion from a string or a number has no object to give this function. What it returns must be an
    * object, and for a subclass of `Array`, `Set` or `Map` a new, empty collection of that kind, never the one it
    * receives, or the transformation throws a `TypeError`. Without it, `new cls()` makes such a collection, emptied of
    * what the constructor added.

@@ -1,18 +1,19 @@
 import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
-import { type ClassMetadata, getClassMetadata } from '../metadata/class-metadata.js';
 import { type AnyObject, classOf, defineValue, isObject, isPromise } from '../utils/index.js';
 import {
+  addOnceSettled,
   addTo,
   copyBuiltInValue,
   forEachElement,
+  hasOwnState,
   isBufferSource,
   isCollectionClass,
   NodeBuffer,
   toBuffer,
 } from './built-in-values.js';
-import { convertValue, copyURL, isConversionTarget, isStrictTarget } from './conversions.js';
+import { convertValue, copyDateOrURL, isConversionTarget, isStrictTarget } from './conversions.js';
 import { applyCustomTransforms, type TransformCall } from './custom-transforms.js';
 import { type DiscriminatedMetadata, discriminate, type Target, writeDiscriminator } from './discriminators.js';
 import { PathWriter, readPath } from './path-writer.js';
@@ -20,15 +21,26 @@ import {
   checkInstanceSource,
   copyClassOf,
   isCollectionOf,
+  isCollectionSubclass,
   isProtectedMember,
   newCollection,
   newInstance,
+  objectClassOf,
 } from './instances.js';
 import { KeyExtrasFinder } from './key-extras-finder.js';
 import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
-import { defineRecordValue, finishWalk, put, SKIPPED, type Walk, writeAtPath, writeProperty } from './object-writes.js';
-import { Pending, settled, untilAborted } from './pending.js';
-import { getPathProperties, getPropertyKeys, type KeyExtras } from './property-keys.js';
+import {
+  defineRecordValue,
+  finishWalk,
+  newWalk,
+  put,
+  SKIPPED,
+  type Walk,
+  writeAtPath,
+  writeProperty,
+} from './object-writes.js';
+import { Pending, settled } from './pending.js';
+import { getPathProperties, getPropertyKeys, getStateKeys, type KeyExtras } from './property-keys.js';
 import { getValueType, isRecordSource, type ValueType } from './value-types.js';
 
 /**
@@ -36,6 +48,8 @@ import { getValueType, isRecordSource, type ValueType } from './value-types.js';
  */
 export class TransformOperationExecutor {
   readonly #transformationType: TransformationType;
+  /** Whether the transformation makes plain values: `instanceToPlain`. */
+  readonly #toPlain: boolean;
   readonly #options: ClassTransformOptions;
   readonly #maxDepth: number;
   /** The objects, arrays, Sets and Maps being walked, to detect circular references. */
@@ -72,6 +86,7 @@ export class TransformOperationExecutor {
     isAsync: boolean,
   ) {
     this.#transformationType = transformationType;
+    this.#toPlain = transformationType === TransformationType.CLASS_TO_PLAIN;
     this.#options = options;
     this.#maxDepth = checkMaxDepth(options.maxDepth ?? DEFAULT_MAX_DEPTH);
     const makesObjects = rootClass !== undefined && !isConversionTarget(rootClass);
@@ -84,21 +99,16 @@ export class TransformOperationExecutor {
     this.#extrasByOptions = options.namingPolicy !== undefined || options.excludeExtraneousValues === true;
   }
 
-  /** Runs an async transformation: the promise of the transformed value, once every promise in it has resolved. */
-  transformAsync(value: unknown, cls: AnyClass | undefined): Promise<unknown> {
-    const stop = (): void => {
-      this.#stopped = true;
-    };
-    let result: unknown;
-    try {
-      result = this.transform(value, cls);
-    } catch (error) {
-      stop();
-      throw error;
-    }
-    return untilAborted(Promise.resolve(settled(result)), this.#call.signal, stop);
+  /** Stops an async transformation that has failed or aborted: the work still to come is skipped. */
+  stop(): void {
+    this.#stopped = true;
   }
 
+  /**
+   * Transforms a value: into its transformed value, which in an async transformation can be a `Pending` of it.
+   *
+   * @param targetType - The class to transform the value into, if any.
+   */
   transform(value: unknown, targetType?: Target): unknown {
     // A promise gives a promise of its transformed value, which an async transformation waits for.
     if (isPromise(value)) return this.#later(value, data => this.#transformRoot(data, targetType));
@@ -139,22 +149,44 @@ export class TransformOperationExecutor {
     if (Array.isArray(value) || value instanceof Set) {
       return this.#transformArray(value as readonly unknown[] | ReadonlySet<unknown>, targetType, arrayType);
     }
-    let type = targetType;
-    if (!isMap) {
-      if (isStrictTarget(type)) {
-        if (!isObject(value)) return value == null ? value : convertValue(type, value);
-        // A URL given to URL, or to a subclass of it, is copied into that class.
-        const url = copyURL(type, value);
-        if (url !== undefined) return url;
-        // Any other object is no string, number, boolean, date or URL: it is transformed as a value without a target,
-        // which copies a Date and makes an object without a class of a plain object, for the validation to reject.
-        type = undefined;
-      }
-      if (value instanceof Date) return new Date(value.valueOf());
-      const copy = isObject(value) ? copyBuiltInValue(value) : undefined;
-      if (copy !== undefined) return copy;
+    if (!isObject(value)) {
+      const converts = !isMap && value != null && isStrictTarget(targetType, this.#toPlain);
+      return converts ? convertValue(targetType, value) : value;
     }
-    return isObject(value) ? this.#transformObject(value, type, isMap, omittedKey) : value;
+    return this.#transformObjectValue(value, targetType, isMap, omittedKey);
+  }
+
+  /**
+   * Transforms an object that is no array and no `Set`: the entries of a `Map`, a date or a URL, another built-in
+   * value, or an object that becomes a new instance of a class or a plain object.
+   */
+  #transformObjectValue(value: AnyObject, targetType: Target, isMap: boolean, omittedKey: string | undefined): unknown {
+    if (isMap) return this.#transformObject(value, targetType, true, omittedKey);
+    const dateOrURL = copyDateOrURL(value, targetType, this.#toPlain);
+    if (dateOrURL !== undefined) {
+      const isState = !this.#toPlain && hasOwnState(dateOrURL) && hasOwnState(value);
+      return isState ? this.#copyOwnState(value, dateOrURL, omittedKey) : dateOrURL;
+    }
+    const copy = copyBuiltInValue(value);
+    if (copy !== undefined) return copy;
+    // Any other object given to a strict target is no string, number, boolean, date or URL: it is transformed as a
+    // value without a target, which makes an object without a class of a plain object, for the validation to reject.
+    return this.#transformObject(value, isStrictTarget(targetType) ? undefined : targetType, false, omittedKey);
+  }
+
+  /**
+   * Gives the copy of an instance of a subclass of `Date` or `URL` the own properties of the instance, transformed as
+   * those of any other instance are.
+   */
+  #copyOwnState(value: AnyObject, copy: object, omittedKey: string | undefined): unknown {
+    this.#enter(value, true);
+    try {
+      const walk = newWalk(value, copy, classOf(copy));
+      this.#transformKeys(walk, getStateKeys(walk.metadata, value, this.#options), omittedKey);
+      return finishWalk(walk);
+    } finally {
+      this.#leave(value, true);
+    }
   }
 
   /**
@@ -166,11 +198,7 @@ export class TransformOperationExecutor {
     if (value instanceof Set) return this.#transformArray(value, undefined, cls, true);
     this.#enter(value, true);
     try {
-      return this.#transformEntries(
-        value,
-        undefined,
-        newCollection(this.#options, cls, value) as Map<unknown, unknown>,
-      );
+      return this.#transformEntries(value, undefined, newCollection(this.#options, cls, value) as typeof value);
     } finally {
       this.#leave(value, true);
     }
@@ -252,16 +280,13 @@ export class TransformOperationExecutor {
     const type = this.#transformationType;
     const collection = value as unknown[] | Set<unknown>;
     // Only Array, Set and their subclasses make collections.
+    const copyClass = type === TransformationType.CLASS_TO_CLASS ? copyClassOf(collection) : undefined;
     const cls =
-      type === TransformationType.CLASS_TO_CLASS
-        ? copyClassOf(collection)
-        : type === TransformationType.PLAIN_TO_CLASS && isCollectionClass(arrayType)
-          ? arrayType
-          : undefined;
+      copyClass ?? (type === TransformationType.PLAIN_TO_CLASS && isCollectionClass(arrayType) ? arrayType : undefined);
     const newValue =
       cls === undefined ? [] : (newCollection(this.#options, cls, collection) as unknown[] | Set<unknown>);
-    // An async transformation fills the collection once its elements have resolved, in their order.
-    const items: unknown[] | undefined = this.#async ? [] : undefined;
+    // The first element that an async transformation waits for, and those after it, which keep their order.
+    const waiting: unknown[] = [];
     this.#enter(value, isInstance);
     try {
       forEachElement(value, element => {
@@ -269,19 +294,17 @@ export class TransformOperationExecutor {
         const circular = this.#isCircular(element);
         if (circular && this.#transformationType !== TransformationType.CLASS_TO_CLASS) return;
         const item = circular ? element : this.#transformItem(element, targetType, newValue);
-        if (items === undefined) addTo(newValue, item);
-        else items.push(item);
+        if (this.#async && (waiting.length > 0 || item instanceof Pending)) waiting.push(item);
+        else addTo(newValue, item);
       });
+      const filled = waiting.length > 0 ? addOnceSettled(newValue, waiting) : newValue;
+      // instanceToInstance then gives the copy of an instance of a subclass its other own properties.
+      return isCollectionSubclass(copyClass)
+        ? this.#transformOwnProperties(value, newValue, copyClass, filled)
+        : filled;
     } finally {
       this.#leave(value, isInstance);
     }
-    if (items === undefined) return newValue;
-    return new Pending(
-      Promise.all(items.map(settled)).then(values => {
-        for (const item of values) if (item !== SKIPPED) addTo(newValue, item);
-        return newValue;
-      }),
-    );
   }
 
   /**
@@ -312,12 +335,18 @@ export class TransformOperationExecutor {
       : writeDiscriminator(result, written);
   }
 
+  /**
+   * Transforms an object: the entries of a `Map`, or the properties of an object into a new instance of its class, or
+   * into a plain object.
+   */
   #transformObject(value: AnyObject, targetType: Target, isMap: boolean, omittedKey: string | undefined): unknown {
     this.#enter(value, true);
     try {
       if (isMap) return this.#transformEntries(value, targetType);
-      const cls = this.#getObjectClass(value, targetType);
-      return this.#transformFields(value, cls, cls === undefined ? undefined : getClassMetadata(cls), omittedKey);
+      const cls = objectClassOf(value, targetType);
+      const makesInstance = !this.#toPlain && cls !== undefined && cls !== Object;
+      const newValue = makesInstance ? newInstance(this.#options, cls, value) : {};
+      return this.#transformProperties(newWalk(value, newValue, cls, newValue instanceof Map), omittedKey);
     } finally {
       this.#leave(value, true);
     }
@@ -333,53 +362,70 @@ export class TransformOperationExecutor {
    */
   #transformEntries(value: object, targetType: Target, newMap?: Map<unknown, unknown>): unknown {
     const type = this.#transformationType;
+    const source = value as AnyObject;
     const map = value instanceof Map ? (value as Map<unknown, unknown>) : undefined;
-    const copy =
-      type === TransformationType.CLASS_TO_CLASS && map !== undefined
-        ? (newCollection(this.#options, copyClassOf(map), map) as Map<unknown, unknown>)
-        : undefined;
-    const newValue = type === TransformationType.CLASS_TO_PLAIN ? {} : (newMap ?? copy ?? new Map<unknown, unknown>());
-    const walk: Walk = { value: value as AnyObject, newValue, cls: undefined, metadata: undefined, writes: undefined };
+    const copyClass = type === TransformationType.CLASS_TO_CLASS && map !== undefined ? copyClassOf(map) : undefined;
+    const copy = copyClass && (newCollection(this.#options, copyClass, value) as Map<unknown, unknown>);
+    const newValue = this.#toPlain ? {} : (newMap ?? copy ?? new Map<unknown, unknown>());
+    const entries = newValue instanceof Map;
+    const walk = newWalk(value, newValue, undefined, entries);
     for (const key of map === undefined ? Object.keys(value) : [...map.keys()]) {
       // A key named __proto__ would set the prototype of the new object: only a Map keeps such an entry.
-      if (key === '__proto__' && !(newValue instanceof Map)) continue;
-      const item = map === undefined ? (value as AnyObject)[key as string] : map.get(key);
+      if (key === '__proto__' && !entries) continue;
+      const item = map === undefined ? source[key as string] : map.get(key);
       if (!this.#isCircular(item)) this.#write(walk, key, this.#transformItem(item, targetType, newValue));
       // instanceToInstance keeps a circular reference as it is; the other transformations leave it out.
-      else if (type === TransformationType.CLASS_TO_CLASS) put(newValue, key, item);
+      else if (type === TransformationType.CLASS_TO_CLASS) put(walk, key, item);
     }
-    return finishWalk(walk);
+    const filled = finishWalk(walk);
+    // instanceToInstance then gives the copy of an instance of a subclass its other own properties.
+    return isCollectionSubclass(copyClass) ? this.#transformOwnProperties(value, newValue, copyClass, filled) : filled;
   }
 
   /**
-   * Transforms the properties of an object into a new instance of its class, or into a plain object.
+   * Transforms the properties of an object that the decorators of its class choose into a new object: a new instance
+   * of the class, the copy of an instance of a subclass of `Array`, `Set` or `Map`, or a plain object.
+   *
+   * @param omittedKey - The discriminator property to leave out of a new instance.
    */
-  #transformFields(
-    value: AnyObject,
-    cls: AnyClass | undefined,
-    metadata: ClassMetadata | undefined,
-    omittedKey: string | undefined,
-  ): unknown {
+  #transformProperties(walk: Walk, omittedKey?: string): unknown {
+    const { value, newValue, cls, metadata } = walk;
     const type = this.#transformationType;
-    const toPlain = type === TransformationType.CLASS_TO_PLAIN;
-    const newValue: AnyObject =
-      !toPlain && cls !== undefined && cls !== Object ? newInstance(this.#options, cls, value) : {};
     const extras =
       this.#extrasByOptions || metadata?.hasPaths === true
-        ? (this.#keyExtras ??= new KeyExtrasFinder(type, this.#options)).find(cls, metadata, newValue)
+        ? (this.#keyExtras ??= new KeyExtrasFinder(type, this.#options)).find(cls, metadata, newValue as AnyObject)
         : undefined;
-    const walk: Walk = { value, newValue, cls, metadata, writes: undefined };
     const keys = getPropertyKeys(metadata, value, type, this.#options, extras);
+    this.#transformKeys(walk, keys, omittedKey);
+    if (extras !== undefined && extras.paths.length > 0) this.#transformPaths(walk, keys, extras);
+    return finishWalk(walk);
+  }
+
+  /** Transforms the properties of an object that the keys name, each with its key on the new object. */
+  #transformKeys(walk: Walk, keys: ReadonlyMap<string, string>, omittedKey: string | undefined): void {
+    const { value, newValue, cls, entries } = walk;
+    // Only the properties of an instance of a class have members to protect: a plain object, or the entries of a Map,
+    // take any key but __proto__, which would set the prototype of a new object.
+    const protects = !this.#toPlain && !entries && cls !== undefined && cls !== Object;
     for (const [key, newKey] of keys) {
-      // A property named __proto__ would set the prototype of the new object, unless the class of the object is Map.
-      if (key === omittedKey || (newKey === '__proto__' && !(newValue instanceof Map))) continue;
-      // Only the instance of a class has members to protect: a plain object takes any key but __proto__.
-      if (!toPlain && cls !== undefined && cls !== Object && isProtectedMember(newValue, newKey)) continue;
+      if (key === omittedKey || (newKey === '__proto__' && !entries)) continue;
+      if (protects && isProtectedMember(newValue as AnyObject, newKey)) continue;
       // Read the property once: a getter runs once.
       this.#transformProperty(walk, key, newKey, value[key]);
     }
-    if (extras !== undefined && extras.paths.length > 0) this.#transformPaths(walk, keys, extras);
-    return finishWalk(walk);
+  }
+
+  /**
+   * Transforms the own properties of an instance of a subclass of `Array`, `Set` or `Map` into its copy, as those of an
+   * instance of any other class: with the decorators of the subclass.
+   *
+   * @param filled - The copy, or in an async transformation a `Pending` of it until its elements or entries have
+   * resolved: the properties are read and transformed at once, as every other value is, and written after them.
+   */
+  #transformOwnProperties(value: object, copy: object, cls: AnyClass, filled: unknown): unknown {
+    const after = filled instanceof Pending ? filled.promise : undefined;
+    const walk = newWalk(value, copy, cls);
+    return this.#transformProperties(after === undefined ? walk : { ...walk, writes: [after], after });
   }
 
   /**
@@ -389,8 +435,7 @@ export class TransformOperationExecutor {
   #transformPaths(walk: Walk, keys: ReadonlyMap<string, string>, extras: KeyExtras): void {
     const { value, newValue } = walk;
     const type = this.#transformationType;
-    const writer =
-      type === TransformationType.CLASS_TO_PLAIN ? new PathWriter(newValue as AnyObject, extras.cls, keys) : undefined;
+    const writer = this.#toPlain ? new PathWriter(newValue as AnyObject, extras.cls, keys) : undefined;
     for (const { propertyName, options } of getPathProperties(extras.metadata, type, this.#options, extras.paths)) {
       if (writer === undefined) {
         const found = readPath(value, options.path);
@@ -401,19 +446,6 @@ export class TransformOperationExecutor {
       if (finalValue === SKIPPED) continue;
       writeAtPath(walk, writer, propertyName, options.path, finalValue, this.#exposeUnsetFields);
     }
-  }
-
-  /**
-   * The class of the new object: the target, or else the class of the value. Only an array or a `Set` fills a
-   * collection: any other object, even one that inherits from Array such as `{ '100000000': 'x', __proto__: [] }`,
-   * becomes a plain object, which cannot turn into a huge sparse array (prevent-array-bomb.spec.ts).
-   */
-  #getObjectClass(value: AnyObject, targetType: Target): AnyClass | undefined {
-    let cls = typeof targetType === 'function' ? targetType : undefined;
-    // From the prototype: a property named constructor, which a plain object or an instance may hold, is data.
-    const valueClass = classOf(value);
-    if (!cls && valueClass !== Object) cls = valueClass;
-    return isCollectionClass(cls) ? undefined : cls;
   }
 
   /**
@@ -432,7 +464,7 @@ export class TransformOperationExecutor {
   #write(walk: Walk, newKey: unknown, finalValue: unknown): void {
     // The sync transformations, which never wait for a value, write it at once.
     if (this.#async) writeProperty(walk, newKey, finalValue, this.#exposeUnsetFields);
-    else if (finalValue !== undefined || this.#exposeUnsetFields) put(walk.newValue, newKey, finalValue);
+    else if (finalValue !== undefined || this.#exposeUnsetFields) put(walk, newKey, finalValue);
   }
 
   /**
@@ -444,17 +476,14 @@ export class TransformOperationExecutor {
     const type = this.#transformationType;
     // The name of the property in the class, which its decorators know: the new name when transforming to a class.
     const propertyName = type === TransformationType.PLAIN_TO_CLASS ? newKey : key;
-    // Never call the functions of the source when transforming to a class (typestack/class-transformer#596);
-    // otherwise a method gives what it returns.
-    const subValue =
-      typeof rawValue === 'function' && type !== TransformationType.PLAIN_TO_CLASS
-        ? (rawValue.call(value) as unknown)
-        : rawValue;
+    // A method gives what it returns to a plain object. Transforming to a class never calls the functions of the
+    // source (typestack/class-transformer#596): one that a property holds, such as a comparator, is its value.
+    const subValue = typeof rawValue === 'function' && this.#toPlain ? (rawValue.call(value) as unknown) : rawValue;
     if (this.#isCircular(subValue)) {
       if (type !== TransformationType.CLASS_TO_CLASS) return SKIPPED;
       return applyCustomTransforms(this.#call, subValue, metadata, key, value);
     }
-    return type === TransformationType.CLASS_TO_PLAIN
+    return this.#toPlain
       ? this.#toPlainValue(walk, propertyName, rawValue, subValue)
       : this.#toClassValue(walk, propertyName, newKey, subValue);
   }
@@ -496,8 +525,8 @@ export class TransformOperationExecutor {
       this.#options.exposeDefaultValues &&
       cls !== undefined &&
       cls !== Object &&
-      !(newValue instanceof Map)
-        ? newValue[newKey]
+      !walk.entries
+        ? (newValue as AnyObject)[newKey]
         : this.#typedValue(walk, propertyName, subValue);
     return typed instanceof Pending
       ? this.#later(typed.promise, data =>
@@ -537,7 +566,7 @@ export class TransformOperationExecutor {
   #transformRecord(value: unknown, targetType: Target): unknown {
     if (!isRecordSource(value)) return this.#transformValue(value, undefined, undefined, value instanceof Map);
     const record: AnyObject = {};
-    const walk: Walk = { value, newValue: record, cls: undefined, metadata: undefined, writes: undefined };
+    const walk = newWalk(value, record, undefined);
     this.#enter(value, true);
     try {
       for (const key of Object.keys(value)) {

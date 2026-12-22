@@ -31,6 +31,12 @@ export function classOf(value: object): AnyClass | undefined {
   return typeof constructor === 'function' ? (constructor as AnyClass) : undefined;
 }
 
+/** Tells the key of an element of an array: an integer from 0 to 2 ** 32 - 2, as `String` writes it. */
+export function isArrayIndex(key: string): boolean {
+  const index = Number(key);
+  return Number.isInteger(index) && index >= 0 && index < 2 ** 32 - 1 && String(index) === key;
+}
+
 /** The key a value names on an object, as the `[]` operator reads it. */
 export function toPropertyKey(key: unknown): PropertyKey {
   return typeof key === 'string' || typeof key === 'number' || typeof key === 'symbol' ? key : String(key);

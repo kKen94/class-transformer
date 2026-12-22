@@ -1,6 +1,7 @@
 import { defaultOptions } from '../constants/default-options.constant.js';
 import type { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
+import { settled, untilAborted } from './pending.js';
 import { TransformOperationExecutor } from './transform-operation-executor.js';
 
 /**
@@ -43,5 +44,16 @@ export async function runTransformationAsync(
   const signal = options?.signal;
   if (signal?.aborted) throw signal.reason;
   const executor = new TransformOperationExecutor(transformationType, { ...defaultOptions, ...options }, cls, true);
-  return executor.transformAsync(value, cls);
+  const stop = (): void => {
+    executor.stop();
+  };
+  let result: unknown;
+  try {
+    result = executor.transform(value, cls);
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  // The promise of the transformed value, once every promise in it has resolved.
+  return untilAborted(Promise.resolve(settled(result)), signal, stop);
 }

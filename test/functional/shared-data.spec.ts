@@ -507,13 +507,13 @@ describe('two copies of the library', () => {
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed');
   });
 
-  it('use the data that a copy of an earlier 1.x release left, and add to it', async () => {
+  it('use the data that a copy of an earlier release left, and add to it', async () => {
     class Photo {}
     class Album {
       photo: unknown;
       cover: unknown;
     }
-    // The data as the first release of the major version laid it out, with a record of its decorators.
+    // The data as release 1.0.0 laid it out, with a record of its decorators.
     const older = {
       version: 1,
       types: new Map([

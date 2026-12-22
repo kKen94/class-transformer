@@ -29,12 +29,13 @@ export class ClassTransformer {
    * Converts a plain object to an instance of the given class, or an array of plain objects, mutable or read-only, to
    * an array of instances.
    *
-   * A class whose instances are objects is made from objects: given anything else, or an array with anything else,
-   * the method throws a `TypeError`, and its types accept objects, arrays, `null` and `undefined` only. `null` and
+   * A class whose instances are objects is made from objects: given anything else, or an array with anything else, the
+   * method throws a `TypeError`, and its types accept objects, arrays, `null` and `undefined` only. `null` and
    * `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or a `URL`,
-   * is copied as in a property, whatever the class. The classes of {@link ConversionTarget}, such as `Number`, `Date`
-   * and `URL`, take values of any type, which they convert as `@Type` does: a value they cannot convert is returned as
-   * it is, so their result is `unknown`.
+   * is copied as in a property whose `@Type` gives the class: a date given to `Date` or to a subclass of it, or a URL
+   * given to `URL` or to a subclass of it, is copied into that class, and any other object as without the class. The
+   * classes of {@link ConversionTarget}, such as `Number`, `Date` and `URL`, take values of any type, which they
+   * convert as `@Type` does: a value they cannot convert is returned as it is, so their result is `unknown`.
    */
   plainToInstance(
     cls: ClassConstructor<unknown> & ConversionTarget,
@@ -57,9 +58,11 @@ export class ClassTransformer {
   }
 
   /**
-   * Converts a class instance to a new instance of its class, or an array of instances, mutable or read-only, to a
-   * new array of instances.
+   * Converts a class instance to a new instance of its class, or an array of instances, mutable or read-only, to a new
+   * array of instances, as `instanceToInstance` does: the copy of an instance of a subclass of `Array`, `Set`, `Map`,
+   * `Date` or `URL` keeps its class and its own properties, transformed with the decorators of the subclass.
    */
+  instanceToInstance<T extends unknown[]>(object: T, options?: ClassTransformOptions): T;
   instanceToInstance<T>(object: readonly T[], options?: ClassTransformOptions): T[];
   instanceToInstance<T>(object: T, options?: ClassTransformOptions): T;
   instanceToInstance(object: unknown, options?: ClassTransformOptions): unknown {
@@ -115,6 +118,7 @@ export class ClassTransformer {
    * Converts a class instance to a new instance of its class, or an array of instances to a new array of instances,
    * once every promise it meets has resolved, as `instanceToInstanceAsync` does.
    */
+  instanceToInstanceAsync<T extends unknown[]>(object: T, options?: AsyncTransformOptions): Promise<T>;
   instanceToInstanceAsync<T>(object: readonly T[], options?: AsyncTransformOptions): Promise<T[]>;
   instanceToInstanceAsync<T>(object: T, options?: AsyncTransformOptions): Promise<T>;
   instanceToInstanceAsync(object: unknown, options?: AsyncTransformOptions): Promise<unknown> {

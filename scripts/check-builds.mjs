@@ -22,12 +22,17 @@ const BUDGET = {
   // the conversions to strings and URLs, the copies of collections that keep their class, the Maps and Sets given to
   // plainToInstance and the strategy that subclasses inherit, to 10456 bytes (16 December 2026); the subclasses of URL,
   // the URLs that plainToInstance takes and the new, empty collections that createInstance must return, to 10640 bytes
-  // (17 December 2026).
-  bundles: { '.': 10_700 },
+  // (17 December 2026); the copies of the subclasses of Array, Set, Map, Date and URL that keep their class and their
+  // own properties, the check of the copies of dates and URLs, and the conversions of the subclasses of Date, to 11428
+  // bytes (22 December 2026).
+  bundles: { '.': 11_450 },
   // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
-  // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, and the subclasses of
-  // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026).
-  tarball: 86_500,
+  // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, the subclasses of
+  // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), and the
+  // copies of the subclasses of the built-in classes and the conversions of the subclasses of Date, with theirs, to
+  // 93595 bytes (22 December 2026). The two builds of the executor sit side by side in the tarball: it grows by 2 KB
+  // more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
+  tarball: 93_800,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -57,7 +62,7 @@ function check(condition, message) {
 }
 
 // The two builds are two copies of the library: each has a storage of its own over the metadata that every copy of
-// the major version shares, plain data on the global object.
+// the library shares, plain data on the global object.
 const SHARED_DATA_KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
 /** @type {import('@kken94/class-transformer').ClassTransformerSharedData} */
 const sharedData = Reflect.get(globalThis, SHARED_DATA_KEY);

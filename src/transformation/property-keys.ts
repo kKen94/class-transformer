@@ -7,6 +7,7 @@ import type {
   PropertyMetadata,
 } from '../interfaces/index.js';
 import { type ClassMetadata, exposedName, type PathExpose } from '../metadata/class-metadata.js';
+import { isArrayIndex } from '../utils/index.js';
 import { namedProperty, type PlainNames, renamedTo, samePlaceError } from './plain-names.js';
 
 /**
@@ -203,9 +204,23 @@ function checkPlainNames(keys: ReadonlyMap<string, string>, cls: AnyClass): void
 }
 
 /**
+ * The own enumerable keys of an object. The indices of an array are its elements, which are none of its properties:
+ * only its other keys are, such as the fields of an instance of a subclass of `Array`. Its length is not enumerable.
+ */
+function ownKeysOf(object: object): string[] {
+  const keys = Object.keys(object);
+  if (!Array.isArray(object)) return keys;
+  // Object.keys lists the indices first, in ascending order: when the key of the last element is in its place, the
+  // array has no holes, and its other keys follow its indices. A sparse array has its keys sorted out one by one.
+  const { length } = object;
+  return keys[length - 1] === String(length - 1) ? keys.slice(length) : keys.filter(key => !isArrayIndex(key));
+}
+
+/**
  * The keys of an object to transform, in order, each with its key on the new object. The strategy, `@Expose`,
  * `@Exclude`, groups, versions, prefixes and the naming policy choose them; the properties at a path are left out, for
- * the transformation reads or writes them after the others.
+ * the transformation reads or writes them after the others. The indices of an array are its elements, never its
+ * properties.
  *
  * @param metadata - The metadata of the class of the object; undefined for an object without a class.
  * @param object - The object being transformed.
@@ -223,7 +238,7 @@ export function getPropertyKeys(
   // ignoreDecorators ignores the @Exclude() or @Expose() of the class, or of the ancestor it takes its strategy from.
   let strategy = options.ignoreDecorators === true ? 'none' : (metadata?.strategy ?? 'none');
   if (strategy === 'none') strategy = options.strategy ?? 'exposeAll';
-  const ownKeys = strategy === 'exposeAll' ? Object.keys(object) : [];
+  const ownKeys = strategy === 'exposeAll' ? ownKeysOf(object) : [];
 
   let keys: Map<string, string>;
   if (metadata === undefined) {
@@ -244,7 +259,28 @@ export function getPropertyKeys(
     }
   }
   if (extras?.policy !== undefined && type === TransformationType.CLASS_TO_PLAIN) checkPlainNames(keys, extras.cls);
+  // An index that @Expose() names, in a subclass of Array.
+  if (Array.isArray(object)) for (const key of keys.keys()) if (isArrayIndex(key)) keys.delete(key);
   return keys;
+}
+
+/**
+ * The keys of the own properties of an instance of a subclass of `Date` or `URL`, each with itself, its name in the
+ * class, as its key on the copy. They are part of what the instance is, such as the time zone of a date: only the
+ * decorators of the class leave some out, never the options that choose the properties of objects or name them.
+ *
+ * @param metadata - The metadata of the class of the copy.
+ * @param object - The instance being copied.
+ * @param options - The options of the transformation.
+ */
+export function getStateKeys(
+  metadata: ClassMetadata | undefined,
+  object: object,
+  { groups, version, ignoreDecorators }: ClassTransformOptions,
+): Map<string, string> {
+  // A decorator applies to both transformations that make instances, or to none: the names are those of the class here.
+  const type = TransformationType.CLASS_TO_CLASS;
+  return getPropertyKeys(metadata, object, type, { groups, version, ignoreDecorators });
 }
 
 /**

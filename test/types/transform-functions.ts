@@ -71,6 +71,15 @@ export const numbersAreUnknown: Equal<typeof numbers, unknown[]> = true;
 // @ts-expect-error: the result of a built-in class may not be an instance of it.
 export const notADate: Date = plainToInstance(Date, 'not a date');
 
+// Date and its subclasses are known by the static methods of Date: parse, UTC and now.
+class Moment extends Date {}
+export const moment = plainToInstance(Moment, '2026-12-16T10:00:00Z');
+export const moments = plainToInstance(Moment, [0, 1] as const);
+export const asyncMoment = plainToInstanceAsync(Moment, 0);
+export const momentIsUnknown: Equal<typeof moment, unknown> = true;
+export const momentsAreUnknown: Equal<typeof moments, unknown[]> = true;
+export const asyncMomentIsUnknown: Equal<typeof asyncMoment, Promise<unknown>> = true;
+
 // URL and its subclasses are known by the static methods that the declarations of the web and of Node.js give them,
 // as the class below does: these tests compile without either, as the declarations of the library do.
 declare class WebURL {
@@ -90,7 +99,8 @@ export const linksAreUnknown: Equal<typeof links, unknown[]> = true;
 export const asyncURLIsUnknown: Equal<typeof asyncURL, Promise<unknown>> = true;
 
 // A class of yours whose constructor takes a string still makes its instances from objects, and so does one with a
-// static canParse method but without the other static methods of URL.
+// static canParse method but without the other static methods of URL, or with a static parse method but without the
+// other static methods of Date.
 class Email {
   readonly address: string;
 
@@ -109,10 +119,23 @@ class Slug {
     return /^[a-z-]+$/.test(text);
   }
 }
+class Version {
+  readonly major: number;
+
+  constructor(major: number) {
+    this.major = major;
+  }
+
+  static parse(text: string): number {
+    return Number.parseInt(text, 10);
+  }
+}
 // @ts-expect-error: a class whose instances are objects takes no string.
 plainToInstance(Email, 'ada@example.com');
 // @ts-expect-error: nor one with a static canParse method.
 plainToInstance(Slug, 'a-slug');
+// @ts-expect-error: nor one with a static parse method.
+plainToInstance(Version, '2');
 export const email = plainToInstance(Email, plain);
 export const slugs = plainToInstance(Slug, plains);
 export const emailIsEmail: Equal<typeof email, Email> = true;
@@ -141,6 +164,22 @@ export const copies = instanceToInstance(users);
 export const copyIsUser: Equal<typeof copy, User> = true;
 export const copiesAreUsers: Equal<typeof copies, User[]> = true;
 
+// The copy of an instance of a subclass of Array is an instance of it too, and the one of a tuple the same tuple.
+class Page extends Array<User> {
+  total = 0;
+}
+declare const page: Page;
+declare const pair: [User, Date];
+export const pageCopy = instanceToInstance(page);
+export const pairCopy = instanceToInstance(pair);
+export const pageCopyIsPage: Equal<typeof pageCopy, Page> = true;
+export const pairCopyIsPair: Equal<typeof pairCopy, [User, Date]> = true;
+// The type argument is the one of the elements, or the one of the array.
+export const elementArgument = instanceToInstance<User>([user]);
+export const arrayArgument = instanceToInstance<User[]>([user]);
+export const elementArgumentGivesUsers: Equal<typeof elementArgument, User[]> = true;
+export const arrayArgumentGivesUsers: Equal<typeof arrayArgument, User[]> = true;
+
 // The methods of ClassTransformer have the same types.
 export const methodOne: Equal<ReturnType<typeof transformer.plainToInstance<User, typeof plain>>, User> = true;
 export const methodMany = transformer.plainToInstance(User, readonlyPlains);
@@ -149,6 +188,8 @@ export const methodCopy = transformer.instanceToInstance(users);
 export const methodManyAreUsers: Equal<typeof methodMany, User[]> = true;
 export const methodPlainsAreRecords: Equal<typeof methodPlain, Record<string, unknown>[]> = true;
 export const methodCopiesAreUsers: Equal<typeof methodCopy, User[]> = true;
+export const methodPageCopy = transformer.instanceToInstance(page);
+export const methodPageCopyIsPage: Equal<typeof methodPageCopy, Page> = true;
 // @ts-expect-error: the method takes no value of type unknown either.
 transformer.plainToInstance(User, body);
 
@@ -169,12 +210,16 @@ export const asyncPlainIsRecord: Equal<typeof asyncPlain, Promise<Record<string,
 export const asyncPlainsAreRecords: Equal<typeof asyncPlains, Promise<Record<string, unknown>[]>> = true;
 export const asyncCopyIsUser: Equal<typeof asyncCopy, Promise<User>> = true;
 export const asyncCopiesAreUsers: Equal<typeof asyncCopies, Promise<User[]>> = true;
+export const asyncPageCopy = instanceToInstanceAsync(page);
+export const asyncPageCopyIsPage: Equal<typeof asyncPageCopy, Promise<Page>> = true;
 export const asyncMethodMany = transformer.plainToInstanceAsync(User, readonlyPlains);
 export const asyncMethodPlain = transformer.instanceToPlainAsync(users);
 export const asyncMethodCopy = transformer.instanceToInstanceAsync(user);
 export const asyncMethodManyAreUsers: Equal<typeof asyncMethodMany, Promise<User[]>> = true;
 export const asyncMethodPlainsAreRecords: Equal<typeof asyncMethodPlain, Promise<Record<string, unknown>[]>> = true;
 export const asyncMethodCopyIsUser: Equal<typeof asyncMethodCopy, Promise<User>> = true;
+export const asyncMethodPageCopy = transformer.instanceToInstanceAsync(page);
+export const asyncMethodPageCopyIsPage: Equal<typeof asyncMethodPageCopy, Promise<Page>> = true;
 // @ts-expect-error: the async functions take no value of type unknown either.
 void plainToInstanceAsync(User, body);
 // @ts-expect-error: nor a string.

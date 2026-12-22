@@ -17,6 +17,9 @@ describe('sparse arrays', () => {
     // eslint-disable-next-line no-sparse-arrays -- The holes are what the test is about.
     expect(transform([1, , 3, undefined, , 6])).toEqual([1, 3, undefined, 6]);
     expect(transform(Object.assign([1, 2], { extra: 'x' }))).toEqual([1, 2]);
+    // A key that is a number but no index, such as 1.5, is no element either.
+    // eslint-disable-next-line no-sparse-arrays -- The holes are what the test is about.
+    expect(transform(Object.assign([1, , 3], { 1.5: 'x', extra: 'y' }))).toEqual([1, 3]);
   });
 
   it.each(transforms)('%s takes an array of the longest length at once', (_name, transform) => {

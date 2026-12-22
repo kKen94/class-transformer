@@ -487,7 +487,7 @@ describe('collections given with the collection option', () => {
     expect(photo).not.toBe([...player.photos][0]);
   });
 
-  it('instanceToInstance copies only the elements and entries of a subclass, whose fields keep their initializers', () => {
+  it('instanceToInstance copies the elements or entries of a subclass, then its other own properties', () => {
     class Lines extends Array<string> {
       label = 'default';
     }
@@ -501,10 +501,10 @@ describe('collections given with the collection option', () => {
 
     expect(copies[0]).toBeInstanceOf(Lines);
     expect([...(copies[0] as Lines)]).toEqual(['a']);
-    expect((copies[0] as Lines).label).toBe('default');
+    expect((copies[0] as Lines).label).toBe('custom');
     expect(copies[1]).toBeInstanceOf(Registry);
     expect([...(copies[1] as Registry)]).toEqual([['round', 1]]);
-    expect((copies[1] as Registry).owner).toBe('nobody');
+    expect((copies[1] as Registry).owner).toBe('ada');
   });
 
   describe('a subclass whose constructor adds elements or entries', () => {
@@ -537,11 +537,11 @@ describe('collections given with the collection option', () => {
       const [linesCopy, tagsCopy, ledgerCopy] = instanceToInstance([lines, tags, ledger]);
 
       expect(linesCopy).toBeInstanceOf(Lines);
-      expect([...(linesCopy as Lines)]).toEqual(['a', 'b']);
+      expect([...linesCopy]).toEqual(['a', 'b']);
       expect(tagsCopy).toBeInstanceOf(Tags);
-      expect([...(tagsCopy as Tags)]).toEqual(['paid']);
+      expect([...tagsCopy]).toEqual(['paid']);
       expect(ledgerCopy).toBeInstanceOf(Ledger);
-      expect([...(ledgerCopy as Ledger)]).toEqual([['vat', 2]]);
+      expect([...ledgerCopy]).toEqual([['vat', 2]]);
     });
 
     it('holds only the transformed elements and entries of the plain value, in plainToInstance', () => {

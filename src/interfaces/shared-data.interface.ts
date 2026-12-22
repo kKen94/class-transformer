@@ -5,14 +5,15 @@ import type { TransformMetadata } from './metadata/transform-metadata.interface.
 import type { TypeMetadata } from './metadata/type-metadata.interface.js';
 
 /**
- * The metadata that every copy of class-transformer 1.x loaded in one process shares, such as its ESM and its
- * CommonJS builds: what the decorators applied with `experimentalDecorators`, and the `add*Metadata` methods of the
- * storage, added. It is plain data, under `Symbol.for('@kken94/class-transformer.metadata-storage.v1')` of the global
- * object, and each copy reads it with code of its own. Within 1.x it only gains optional fields; readers use only
- * `get` on its maps.
+ * The metadata that every copy of class-transformer loaded in one process shares, from release 1.0.0 on, such as its
+ * ESM and its CommonJS builds: what the decorators applied with `experimentalDecorators`, and the `add*Metadata`
+ * methods of the storage, added. It is plain data, under
+ * `Symbol.for('@kken94/class-transformer.metadata-storage.v1')` of the global object, and each copy reads it with code
+ * of its own. The `v1` is the version of this shape, not of the package: the shape only gains optional fields, and one
+ * that breaks its readers takes a new key in a major version. Readers use only `get` on its maps.
  */
 export interface ClassTransformerSharedData {
-  /** The version of this shape: 1 in every 1.x release. */
+  /** The version of this shape: 1 in every release since 1.0.0. */
   readonly version: 1;
 
   /**

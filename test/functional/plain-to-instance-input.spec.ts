@@ -104,6 +104,7 @@ describe('the value given to plainToInstance', () => {
 
   describe('with URL, which converts values as Date does', () => {
     class Link extends URL {}
+    class Moment extends Date {}
 
     it('makes a URL of a string that URL.canParse accepts without a base, and copies a URL, as Date does', () => {
       const url = new URL('https://example.com/b');
@@ -134,7 +135,7 @@ describe('the value given to plainToInstance', () => {
     });
 
     it('copies an object that is no URL as an object without a class, as Date does, for the validation to reject', () => {
-      for (const cls of [URL, Link, Date]) {
+      for (const cls of [URL, Link, Date, Moment]) {
         const plain = { href: 'https://example.com/' };
         const copy = plainToInstance(cls, plain);
 
@@ -144,17 +145,22 @@ describe('the value given to plainToInstance', () => {
     });
 
     it('makes an instance of a subclass of URL of a string or a URL, and a URL of an instance of one, as Date does', () => {
-      class Moment extends Date {}
       const link = new Link('https://example.com/c');
 
       const fromString = plainToInstance(Link, 'https://example.com/a');
       const fromURL = plainToInstance(Link, new URL('https://example.com/b'));
       const fromLink = plainToInstance(URL, link);
+      const fromDateTime = plainToInstance(Moment, '2026-12-16T10:00:00Z');
+      const fromDate = plainToInstance(Moment, new Date(0));
 
       expect(fromString).toBeInstanceOf(Link);
       expect((fromString as Link).href).toBe('https://example.com/a');
       expect(fromURL).toBeInstanceOf(Link);
       expect((fromURL as Link).href).toBe('https://example.com/b');
+      expect(fromDateTime).toBeInstanceOf(Moment);
+      expect((fromDateTime as Moment).getTime()).toBe(Date.UTC(2026, 11, 16, 10));
+      expect(fromDate).toBeInstanceOf(Moment);
+      expect((fromDate as Moment).getTime()).toBe(0);
       // Date makes a date of an instance of a subclass of Date, and URL a URL of an instance of a subclass of URL.
       expect(Object.getPrototypeOf(fromLink)).toBe(URL.prototype);
       expect((fromLink as URL).href).toBe(link.href);
@@ -170,6 +176,12 @@ describe('the value given to plainToInstance', () => {
       expect(urls).toEqual([new URL('https://example.com/a'), '/a', 5, null, undefined, url]);
       expect(urls[5]).not.toBe(url);
       expect(plainToInstance(Link, ['https://example.com/a'])[0]).toBeInstanceOf(Link);
+      // toStrictEqual compares the classes of the dates too.
+      expect(plainToInstance(Moment, ['2026-12-16T10:00:00Z', '2026-12-16'])).toStrictEqual([
+        new Moment(Date.UTC(2026, 11, 16, 10)),
+        '2026-12-16',
+      ]);
+      expect(plainToInstance(Moment, [0])[0]).toBeInstanceOf(Moment);
       expect(dates).toEqual([new Date(Date.UTC(2026, 11, 16, 10)), '/a', null]);
       await expect(plainToInstanceAsync(URL, ['mailto:ada@example.com', null])).resolves.toEqual([
         new URL('mailto:ada@example.com'),

@@ -1,7 +1,7 @@
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, ClassTransformOptions, TypeHelpOptions } from '../interfaces/index.js';
 import { type AnyObject, getDesignType, isObject, isPromise } from '../utils/index.js';
-import { copyBuiltInValue, isCollectionClass } from './built-in-values.js';
+import { copyBuiltInValue, isCollectionClass, isDateOrURL } from './built-in-values.js';
 import { type Discriminated, discriminate, hasDiscriminator } from './discriminators.js';
 import type { Walk } from './object-writes.js';
 
@@ -21,7 +21,7 @@ export interface ValueType extends Discriminated {
  */
 export function isRecordSource(value: unknown): value is AnyObject {
   if (!isObject(value) || Array.isArray(value) || value instanceof Set || value instanceof Map) return false;
-  return !(value instanceof Date) && !isPromise(value) && copyBuiltInValue(value) === undefined;
+  return !isDateOrURL(value) && !isPromise(value) && copyBuiltInValue(value) === undefined;
 }
 
 /**

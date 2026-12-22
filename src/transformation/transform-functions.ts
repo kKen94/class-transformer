@@ -26,12 +26,14 @@ export function instanceToPlain(object: unknown, options?: ClassTransformOptions
  *
  * A class whose instances are objects is made from objects: given anything else, or an array with anything else, the
  * function throws a `TypeError`, and its types accept objects, arrays, `null` and `undefined` only. `null` and
- * `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or a `URL`,
- * is copied as in a property, whatever the class. A `Map` or a `Set` given with its class, or a subclass of it, becomes
- * a new instance of that class, made as {@link instanceToInstance} makes the copies of collections, that holds only its
- * entries or elements, transformed as those of a property that holds one. The classes of {@link ConversionTarget},
- * such as `Number`, `Date` and `URL`, take values of any type, which they convert as `@Type` does: a value they cannot
- * convert is returned as it is, so their result is `unknown`.
+ * `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or a `URL`, is
+ * copied as in a property whose `@Type` gives the class: a date given to `Date` or to a subclass of it, or a URL given
+ * to `URL` or to a subclass of it, is copied into that class, and any other object as without the class. A `Map` or a
+ * `Set` given with its class, or a subclass of it, becomes a new instance of that class, made as
+ * {@link instanceToInstance} makes the copies of collections, that holds only its entries or elements, transformed as
+ * those of a property that holds one: its other properties keep what its constructor, or the `createInstance` option,
+ * gives them. The classes of {@link ConversionTarget}, such as `Number`, `Date` and `URL`, take values of any type,
+ * which they convert as `@Type` does: a value they cannot convert is returned as it is, so their result is `unknown`.
  *
  * A promise in the value becomes a promise of its transformed value, and a `@Transform` function that returns a promise
  * of its own throws a `TypeError`: {@link plainToInstanceAsync} waits for them.
@@ -67,13 +69,18 @@ export function plainToInstance(
 /**
  * Converts a class instance to a new instance of its class, or an array of instances, mutable or read-only, to a new
  * array of instances. An array, a `Set` or a `Map`, or an instance of a subclass of them, becomes a new collection of
- * the same class that holds only the copies of its elements or entries: those that the constructor of a subclass adds
- * are removed first, and the other properties of an instance of a subclass keep what its constructor, or the
- * `createInstance` option, gives them.
+ * the same class that holds the copies of its elements or entries: those that the constructor of a subclass adds are
+ * removed first. The copy of an instance of a subclass then gets the other own properties of the instance, transformed
+ * with the decorators of the subclass as those of any other instance are: the indices of an array are its elements,
+ * never its properties. A date or a URL keeps its class too: the copy of an instance of a subclass of `Date` or `URL`
+ * is made by the constructor of its class, called with the time value or the `href`, never by the `createInstance`
+ * option, and then gets the own properties of the instance, which only the decorators of its class leave out, never the
+ * options that choose the properties of objects or name them.
  *
  * A promise in the value becomes a promise of its transformed value, and a `@Transform` function that returns a promise
  * of its own throws a `TypeError`: {@link instanceToInstanceAsync} waits for them.
  */
+export function instanceToInstance<T extends unknown[]>(object: T, options?: ClassTransformOptions): T;
 export function instanceToInstance<T>(object: readonly T[], options?: ClassTransformOptions): T[];
 export function instanceToInstance<T>(object: T, options?: ClassTransformOptions): T;
 export function instanceToInstance(object: unknown, options?: ClassTransformOptions): unknown {
@@ -133,8 +140,11 @@ export function plainToInstanceAsync(
 /**
  * Converts a class instance to a new instance of its class, or an array of instances to a new array of instances, as
  * {@link instanceToInstance} does, once every promise it meets has resolved: a promise in the value, or one that a
- * `@Transform` function returns, gives the value it resolves to. The `signal` option aborts the work.
+ * `@Transform` function returns, gives the value it resolves to. The copy of an instance of a subclass of `Array`,
+ * `Set` or `Map` gets the other own properties of the instance once its elements or entries have resolved. The
+ * `signal` option aborts the work.
  */
+export function instanceToInstanceAsync<T extends unknown[]>(object: T, options?: AsyncTransformOptions): Promise<T>;
 export function instanceToInstanceAsync<T>(object: readonly T[], options?: AsyncTransformOptions): Promise<T[]>;
 export function instanceToInstanceAsync<T>(object: T, options?: AsyncTransformOptions): Promise<T>;
 export function instanceToInstanceAsync(object: unknown, options?: AsyncTransformOptions): Promise<unknown> {

@@ -13,10 +13,84 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `instanceToInstance` gives the copy of an instance of a subclass of `Array`, `Set` or `Map` the other own properties
+  of the instance, after its elements or entries, transformed with the decorators of the subclass as those of any other
+  instance are: `@Expose`, `@Exclude`, groups, versions, the strategy, `@Transform`, `@Type` and the circular check
+  apply, and an object in one of them is a level of the `maxDepth` option. In 1.0 they kept what the constructor of the
+  subclass, or `createInstance`, gave them. The indices of an array are its elements, never its properties. The copies
+  of arrays, Sets and Maps themselves, `instanceToPlain`, and the collections that `plainToInstance` fills are
+  unchanged.
+- A date or a URL that is an instance of a subclass of `Date` or `URL` keeps its class and its own properties in
+  `instanceToInstance`, and in `plainToInstance` where no `@Type` converts it, as the README said of a date given to a
+  class of another kind. The copy is made by the constructor of its class, called with the time value or the `href`,
+  never by `createInstance`, and a constructor that gives it another time value or `href` makes the transformation throw
+  a `TypeError`. The own properties are transformed with the decorators of the class, which alone leave some out: the
+  options that choose the properties of objects or name them do not apply. Such an instance counts as a level of the
+  `maxDepth` option, as any object whose properties a transformation walks, so a depth that 1.0 accepted can throw a
+  `MaxDepthExceededError`. In 1.0 the copy was a `Date` or a `URL` without the properties, as it still is in
+  `instanceToPlain`, and with `@Type(() => Date)` or `@Type(() => URL)`.
+- The subclasses of `Date` convert values as `Date` does, in `plainToInstance` and `instanceToInstance` with `@Type` and
+  `targetMaps`, and in `plainToInstance` also with implicit conversion and as the class given to it: an RFC 3339
+  date-time with an offset, or a finite number of milliseconds, becomes an instance of the subclass, made by its
+  constructor with the time value; a date, an instance of `Date` or of any subclass of it, is copied into the subclass;
+  a value of which the constructor makes an invalid date is not converted; and a plain object is copied as an object
+  without a class. In 1.0 they left strings and numbers as they were, copied a date into a `Date`, and made of a plain
+  object an instance of the subclass with the current time and the properties of the object; `plainToInstance` with a
+  subclass of `Date` threw a `TypeError` on a value that is not an object.
+- `instanceToPlain` makes no instances of the subclasses of `URL`, as it makes none of those of `Date`: with one of them
+  given by `@Type` or `targetMaps`, a URL becomes a `URL`, and a string stays a string. In 1.0 both became an instance
+  of the subclass, which `JSON.stringify` writes with the `toJSON` method of the subclass.
+- The `ConversionTarget` type includes the subclasses of `Date`, which its static methods tell apart: `plainToInstance`
+  with one of them takes values of any type and returns `unknown`, as with `Date`, instead of an instance of the
+  subclass. A `ConversionTarget` that code has compared with `Date` can no longer be called with `new`: call
+  `new Date()`.
+- `instanceToInstance` and `instanceToInstanceAsync` return the type of the array they are given: a subclass of `Array`
+  for an instance of it, and a tuple for a tuple, instead of an array of the elements.
+
 ### Fixed
 
+- `instanceToInstance` copies a function that a property holds, such as the comparator that a constructor was given, as
+  it is. In 1.0 it called the function, and the copy got what it returned.
+- The copy of a date has the time of the date even when its class overrides `valueOf`, such as to give seconds. In 1.0
+  it had the time that `valueOf` gave.
 - With `experimentalDecorators`, the decorators of a property whose name is a number, such as `1`, apply. In 1.0 they
   did not: a plain object held such a property even with `@Exclude()`, and under both names with `@Expose({ name })`.
+- An array with holes no longer gets as an element the value of a property whose name is a number but no index, such as
+  `1.5`.
+- The async functions set a property that holds an array or a Set in its place among the others, as the sync functions
+  do. In 1.0 they set it after all the others: of two properties with the same `@Expose({ name })`, an array in the
+  first took the place of the second in the plain object, and the setter of such a property was called last.
+
+### Migrating from 1.x
+
+1. Look at the properties that the subclasses of `Array`, `Set`, `Map`, `Date` and `URL` have besides their elements,
+   their entries, their time value or their `href`: `instanceToInstance` now copies them, and so does `plainToInstance`
+   those of an instance of a subclass of `Date` or `URL`. Give `@Exclude()` to a property that a copy must not take from
+   the instance, such as a cache; to a read-only one, which the transformation cannot set, so it throws a `TypeError`;
+   and to a link back to the object that holds the instance, which throws a `MaxDepthExceededError` unless the
+   `enableCircularCheck` option is on.
+2. Give the subclasses of `Date` and `URL` constructors that take a time value or a URL string as their first argument,
+   as those of `Date` and `URL` do: the transformations call them to copy and to convert dates and URLs, without
+   `createInstance`. The copy of an instance that has another time value or `href` than the instance throws a
+   `TypeError`.
+3. Where such a constructor takes something else, or freezes its instances, or where code expects a `Date` or a `URL`
+   from an instance of a subclass, give `@Type(() => Date)` or `@Type(() => URL)` to the property: the copy is then a
+   `Date` or a `URL`, as in 1.0. An instance given to the transformation itself, by itself or in an array, has no
+   property to decorate: copy it with `new Date(value.getTime())` or `new URL(value.href)` instead.
+4. Check the result of `plainToInstance` with a subclass of `Date`, as with `Date`: its type is `unknown`, and a value
+   that it cannot convert comes back as it is.
+5. Check the `@Transform` functions with `{ toClassOnly: true }` on the properties whose `@Type` gives a subclass of
+   `Date`: they receive an instance of the subclass where they received a string or a number.
+6. Where `@Type` gives a subclass of `URL` with a `toJSON` method of its own, `instanceToPlain` now makes a `URL`, whose
+   JSON is its `href`. To keep the JSON of the subclass, call the method of the instance from a `@Transform` with
+   `{ toPlainOnly: true }`, such as `({ obj, key }) => (obj[key] as Link).toJSON()`.
+7. Where a value nests instances of the subclasses of `Date` or `URL`, or objects in the own properties of a collection,
+   as deep as the `maxDepth` option allows, raise it: each is now a level.
+
+A process can load 1.x and 2.x together, such as while the libraries that use them move one at a time: both keep the
+metadata of the decorators in the same place and form, so each transforms the classes decorated through the other.
 
 ## [1.0.0][v1.0.0] - 2026-12-18
 

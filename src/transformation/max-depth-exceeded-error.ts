@@ -1,7 +1,8 @@
 /**
  * Thrown when a transformation meets a value nested deeper than its `maxDepth` option allows, 64 levels by default.
- * Each object, array, `Set` and `Map` that the transformation walks is a level, the value given to it included. A
- * circular reference nests without end, so it also ends with this error unless `enableCircularCheck` is on.
+ * Each object, array, `Set` and `Map` that the transformation walks is a level, the value given to it included, and so
+ * is an instance of a subclass of `Date` or `URL` whose own properties it copies. A circular reference nests without
+ * end, so it also ends with this error unless `enableCircularCheck` is on.
  *
  * It extends `RangeError`, the class of the stack overflow that the limit prevents. Its message names the limit and
  * nothing of the value, so a server can send it to the client that sent the value.

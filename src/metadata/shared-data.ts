@@ -2,8 +2,8 @@ import type { ClassTransformerSharedData } from '../interfaces/index.js';
 import { getGlobalSlot } from '../utils/global-slot.util.js';
 
 /**
- * The key of the shared data on the global object. The `.v1` names the shape of the data, which every 1.x release
- * keeps: changing it takes a new major version and a new key.
+ * The key of the shared data on the global object. The `.v1` names the shape of the data, not the version of the
+ * package: every release since 1.0.0 keeps it, and a shape that breaks its readers takes a new key in a major version.
  */
 const SHARED_DATA_KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
 
@@ -11,8 +11,8 @@ const SHARED_DATA_KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v
 const MAP_FIELDS = ['types', 'transforms', 'exposes', 'excludes'] as const;
 
 /**
- * Tells shared data in the shape of version 1, which every 1.x release reads: its four maps are maps. Map is the same
- * class for every copy of the library in the process.
+ * Tells shared data in the shape of version 1, which every release since 1.0.0 reads: its four maps are maps. Map is
+ * the same class for every copy of the library in the process.
  */
 function isSharedData(value: unknown): value is ClassTransformerSharedData {
   return (
@@ -34,8 +34,8 @@ function readSharedData(value: unknown): ClassTransformerSharedData | undefined 
 }
 
 /**
- * The metadata that every copy of this major version loaded in one process shares: the first copy to load creates it,
- * and the others use it, whatever their release. Each copy keeps its caches to itself.
+ * The metadata that every copy of the library loaded in one process shares, from release 1.0.0 on: the first copy to
+ * load creates it, and the others use it, whatever their release. Each copy keeps its caches to itself.
  */
 export const sharedData: ClassTransformerSharedData = getGlobalSlot(SHARED_DATA_KEY, readSharedData, () => ({
   version: 1,

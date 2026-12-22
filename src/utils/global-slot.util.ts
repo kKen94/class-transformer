@@ -16,7 +16,7 @@ export function getGlobalSlot<T>(key: symbol, read: (value: unknown) => T | unde
     if (value === undefined) {
       throw new TypeError(
         `The global object holds a value under ${String(key)} that this copy of class-transformer cannot read: ` +
-          'load copies of one major version only.',
+          'only copies of the library, and code that keeps the shape of its shared data, may write it.',
       );
     }
     return value;

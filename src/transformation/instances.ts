@@ -1,5 +1,7 @@
 import type { AnyClass, ClassConstructor, ClassTransformOptions } from '../interfaces/index.js';
 import { type AnyObject, classOf, isObject } from '../utils/index.js';
+import { isCollectionClass } from './built-in-values.js';
+import type { Target } from './discriminators.js';
 
 /** A collection that the transformation fills: an array, a `Set` or a `Map`. */
 type Collection = unknown[] | Set<unknown> | Map<unknown, unknown>;
@@ -52,6 +54,23 @@ export function newInstance(options: ClassTransformOptions, cls: AnyClass, sourc
 }
 
 /**
+ * The class of the new object that an object becomes: the target, or else the class of the value. Only an array or a
+ * `Set` fills a collection: any other object, even one that inherits from Array such as
+ * `{ '100000000': 'x', __proto__: [] }`, becomes a plain object, which cannot turn into a huge sparse array
+ * (prevent-array-bomb.spec.ts).
+ *
+ * @param value - The object.
+ * @param targetType - The class, or the `@Type` metadata with a discriminator, that the place of the object gives.
+ */
+export function objectClassOf(value: AnyObject, targetType: Target): AnyClass | undefined {
+  let cls = typeof targetType === 'function' ? targetType : undefined;
+  // From the prototype: a property named constructor, which a plain object or an instance may hold, is data.
+  const valueClass = classOf(value);
+  if (!cls && valueClass !== Object) cls = valueClass;
+  return isCollectionClass(cls) ? undefined : cls;
+}
+
+/**
  * Tells a `Map` or a `Set` that `plainToInstance` is given with a class of its kind, `Map`, `Set` or a subclass of
  * them: the value holds the entries or the elements of the new instance, which are data.
  *
@@ -91,6 +110,14 @@ export function copyClassOf(value: Collection): AnyClass {
   const base = Array.isArray(value) ? Array : value instanceof Set ? Set : Map;
   const cls = classOf(value);
   return cls !== undefined && cls.prototype instanceof base ? cls : base;
+}
+
+/**
+ * Tells the class of the copy of an instance of a subclass of `Array`, `Set` or `Map`, as `copyClassOf` gives it: the
+ * copy then gets the other own properties of the instance.
+ */
+export function isCollectionSubclass(cls: AnyClass | undefined): cls is AnyClass {
+  return cls !== undefined && cls !== Array && cls !== Set && cls !== Map;
 }
 
 /**
@@ -141,14 +168,13 @@ function getPropertyDescriptor(object: object, key: PropertyKey): PropertyDescri
 
 /**
  * Tells whether a member of a new instance must be left as it is, when transforming to a class: a method, or an
- * accessor without a setter. A Map keeps its entries apart from its properties: a key such as "size" or "get" is not
- * a member of the Map.
+ * accessor without a setter. The keys of the entries of a Map, such as "size" or "get", are none of its members: only
+ * the properties of an instance are asked about.
  *
  * @param newValue - The new instance.
  * @param key - The name of the property.
  */
 export function isProtectedMember(newValue: AnyObject, key: string): boolean {
-  if (newValue instanceof Map) return false;
   const prototype: unknown = Object.getPrototypeOf(newValue);
   // Most properties are fields, which the prototype chain does not have: only its members need their descriptor.
   if (isObject(prototype) && key in prototype && !getPropertyDescriptor(prototype, key).set) return true;

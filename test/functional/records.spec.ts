@@ -83,6 +83,8 @@ describe('records', () => {
     const fromArray = plainToInstance(Album, { photos: list });
     const date = new Date(0);
     const fromDate = plainToInstance(Album, { photos: date });
+    const url = new URL('https://a.png');
+    const fromURL = plainToInstance(Album, { photos: url });
 
     expect(fromText.photos).toBe('cover');
     expect(fromArray.photos).toEqual(list);
@@ -90,6 +92,9 @@ describe('records', () => {
     expect((fromArray.photos as unknown as object[])[0]).not.toBeInstanceOf(Photo);
     expect(fromDate.photos).toEqual(date);
     expect(fromDate.photos).not.toBe(date);
+    expect(fromURL.photos).toBeInstanceOf(URL);
+    expect((fromURL.photos as unknown as URL).href).toBe('https://a.png/');
+    expect(fromURL.photos).not.toBe(url);
   });
 
   it('keeps the keys that name members of objects as data, and leaves out __proto__', () => {
