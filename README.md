@@ -33,8 +33,7 @@ plainToInstance(User, [body]); // an array gives an array of users
 JSON.stringify(instanceToPlain(user)); // {"name":"Ada","birthday":"1815-12-10T00:00:00.000Z"}
 ```
 
-This is a maintained fork of [class-transformer](https://github.com/typestack/class-transformer), with the same
-decorators.
+It is a maintained fork of [class-transformer](https://github.com/typestack/class-transformer), with its decorators.
 
 ## Why this fork
 
@@ -59,11 +58,14 @@ Measured on 23 December 2026 with class-transformer 0.5.1 (22 November 2021), Mo
 npm install @kken94/class-transformer
 ```
 
-With NestJS or TypeORM, set `experimentalDecorators` and `emitDecoratorMetadata` to `true` in `tsconfig.json`. With
-standard decorators, the default of TypeScript, there is nothing to set.
+Then set one of these in `tsconfig.json`:
 
-In both cases give every `@Type` a function, such as `@Type(() => Photo)`: this package then does not need
-reflect-metadata. [Setup][setup] has the details, and what swc and esbuild support.
+- With NestJS, TypeORM or routing-controllers, `"experimentalDecorators": true` and `"emitDecoratorMetadata": true`.
+- Otherwise `"target": "es2022"`, for the standard decorators of TypeScript. With `esnext`, which `tsc --init` writes,
+  Node.js stops at the first decorator with a `SyntaxError`.
+
+Give every `@Type` a function, such as `@Type(() => Photo)`, and this package does not need reflect-metadata.
+[Setup][setup] has the settings of esbuild, swc, Vite, Vitest and Jest.
 
 ## Nested objects
 
@@ -209,8 +211,7 @@ class Square extends Shape {
 const shape = plainToInstance(Shape, { kind: 'circle', radius: 2 }); // Circle { radius: 2 }
 ```
 
-An unknown `kind` throws a `DiscriminatorError`. [Nested objects][nested-objects] has the options, and the same for one
-property.
+An unknown `kind` throws a `DiscriminatorError`. [Nested objects][nested-objects] has the options.
 
 ## With NestJS
 
@@ -235,7 +236,6 @@ export function useTransformer(app: INestApplication): void {
 - The mapped types of NestJS, such as `PartialType`, lose the decorators of this package without an error:
   [Setup][mapped-types] has what to use instead.
 - A body that names an unknown class, or is too deep, throws a `TransformationError`: [this pipe][nestjs] answers 400.
-- `@SerializeOptions` works as before.
 
 ## With the other two packages
 
@@ -251,7 +251,7 @@ Use the three at the same major version. The original routing-controllers does n
 
 | Guide                                        | What it answers                                                                             |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Setup][setup]                               | Which compiler settings do I need? What do swc and esbuild support?                         |
+| [Setup][setup]                               | Which settings do my compiler and my test runner need?                                      |
 | [Nested objects][nested-objects]             | How do I get the right class for nested objects, lists, Maps and generic classes?           |
 | [Names and visibility][names-and-visibility] | How do I hide, rename or choose properties, for a user, a version or a direction?           |
 | [Values][values]                             | What becomes of dates, numbers, defaults, `null`, and an `ObjectId`?                        |

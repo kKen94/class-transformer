@@ -29,8 +29,9 @@ TypeScript has two kinds of decorators, and every decorator of this package work
 
 `emitDecoratorMetadata` records the declared type of each decorated property. It is optional here.
 
-**Standard decorators** are the default since TypeScript 5.0, and need no setting. This package needs TypeScript 5.2 or
-later, which gives decorators their metadata:
+**Standard decorators** are the default since TypeScript 5.0. They need a `target` other than `esnext`, which
+`tsc --init` writes: with it, Node.js stops at the first decorator with a `SyntaxError`. This package needs TypeScript
+5.2 or later, which gives decorators their metadata:
 
 ```json
 {
@@ -77,18 +78,38 @@ transformation. What a field without a value becomes is in [Class fields](values
 
 ## Compilers and runtimes
 
-Decorators run in the JavaScript that a compiler emits for them, and the compilers differ:
+Node.js does not run decorators: a compiler turns them into JavaScript that it runs. Where a compiler leaves them as
+they are, Node.js stops at the first with `SyntaxError: Invalid or unexpected token`. Each compiler needs its setting:
 
-| Compiler                                 | `experimentalDecorators`             | Declared types                               |
-| ---------------------------------------- | ------------------------------------ | -------------------------------------------- |
-| `tsc`                                    | with the setting of that name        | with `emitDecoratorMetadata`                 |
-| swc                                      | with `legacyDecorator`               | with `decoratorMetadata`                     |
-| esbuild, and tools built on it, like tsx | with the setting of that name        | never: give a type function and `collection` |
-| the type stripping of Node.js            | never: a decorated class is an error | never                                        |
+| Compiler                      | Standard decorators                                           | `experimentalDecorators`                                 |
+| ----------------------------- | ------------------------------------------------------------- | -------------------------------------------------------- |
+| `tsc`, and Jest with ts-jest  | a `target` such as `es2022`, not `esnext`                     | the setting of that name                                 |
+| Vite 8 and Vitest 5           | the plugin of swc, as below                                   | the setting of that name                                 |
+| swc                           | `decorators: true` in `jsc.parser`                            | the same, and `legacyDecorator: true` in `jsc.transform` |
+| esbuild                       | `--target=es2022`: it ignores the `target` of `tsconfig.json` | the setting of that name                                 |
+| tsx                           | nothing                                                       | the setting of that name                                 |
+| the type stripping of Node.js | never                                                         | never                                                    |
 
-`tsc` and esbuild compile standard decorators too. They follow the TC39 proposals for decorators and for decorator
-metadata, at Stage 2.7 in December 2026: what TypeScript emits for them may change before they become part of
-JavaScript.
+With `experimentalDecorators`, `tsc`, Vite and Vitest record the declared types when `emitDecoratorMetadata` is on, and
+swc with `decoratorMetadata: true` in `jsc.transform`. esbuild and tsx never do: there, give every `@Type` a type
+function, and the `collection` option to Maps, Sets and subclasses of `Array`.
+
+For standard decorators in Vite and Vitest, run `npm install --save-dev unplugin-swc @swc/core`, and write in
+`vite.config.js`:
+
+```js
+import swc from 'unplugin-swc';
+
+export default {
+  plugins: [swc.vite({ jsc: { parser: { syntax: 'typescript', decorators: true } } })],
+};
+```
+
+Vitest keeps the code that it compiled, and does not see that `tsconfig.json` changed: run `vitest --clearCache` after
+you change these settings. Tried with Vite 8.4 and Vitest 5.1.
+
+Standard decorators follow the TC39 proposals for decorators and for decorator metadata, at Stage 2.7 in December 2026:
+what TypeScript emits for them may change before they become part of JavaScript.
 
 ## Several copies of the library
 
