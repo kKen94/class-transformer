@@ -13,6 +13,82 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `@Exclude` and `@Expose` on a class apply only where their options say: in the direction that `toClassOnly` or
+  `toPlainOnly` leaves, for their `groups`, and in their versions, from `since` to `until`. The other transformations
+  take the strategy of the nearest ancestor whose decorator applies, or that of the options. In 1.x such a decorator set
+  the strategy of every transformation, whatever its options. So `@Exclude({ toClassOnly: true })` on a class no longer
+  limits `instanceToPlain`, which writes the whole object, and `@Exclude({ toPlainOnly: true })` no longer limits
+  `plainToInstance`, which accepts every property: remove the option to keep what 1.x did
+  ([typestack/class-transformer#289](https://github.com/typestack/class-transformer/issues/289)).
+- A property keeps every `@Expose` given to it, such as one for each direction, or for some groups and some versions,
+  each with its own name or path: a transformation uses the top one of those that apply. In 1.x the top one took the
+  place of the others, so that the property had its own name, or was left out, where only the others applied
+  ([typestack/class-transformer#378](https://github.com/typestack/class-transformer/issues/378),
+  [typestack/class-transformer#1192](https://github.com/typestack/class-transformer/issues/1192),
+  [typestack/class-transformer#121](https://github.com/typestack/class-transformer/issues/121),
+  [typestack/class-transformer#1259](https://github.com/typestack/class-transformer/issues/1259)).
+- `plainToInstance` drops the names that an `@Expose` of its direction gives and that it does not use, unless a property
+  of the class has that name: also those of an ancestor whose `@Expose` a class replaces, and the keys that `toClass` of
+  a naming policy turns into one. In 1.x it copied these two to the instance, as the keys that the class does not know.
+- `@Expose({ name })` on a class throws a `TypeError` when the class is defined, as `@Expose({ path })` does. In 1.x the
+  name had no effect there.
+- The metadata storage answers what the decorators mean in a transformation, no longer how they were written:
+  `defaultMetadataStorage` has `findPlainPlace`, `getExposedMetadatas` and `clear` only. `findPlainPlace` takes the
+  place of `findExposeMetadata`, `findExposeMetadataByCustomName`, `findExcludeMetadata`, `getExcludedMetadatas`,
+  `getExposedProperties`, `getExcludedProperties` and `getStrategy`, and `findTypeMetadata` and `findTransformMetadatas`
+  are gone. `getExposedMetadatas` gives every `@Expose` of a property, not only one. In place of `addTypeMetadata`,
+  `addTransformMetadata`, `addExposeMetadata` and `addExcludeMetadata`, call the decorator as a function:
+  `Expose({ name: 'uid' })(User.prototype, 'id')`.
+- The metadata that the copies of the library share has a new form, for the libraries that read or write it: a list of
+  the entries of each class, under `Symbol.for('@kken94/class-transformer.metadata-storage.v2')` and, for standard
+  decorators, `Symbol.for('@kken94/class-transformer.decorator-entries.v2')` (`ClassTransformerSharedData` and
+  `DecoratorEntry`).
+- The classes decorated with 1.x are not known to 2.0, nor those of 2.0 to 1.x. A transformation of 2.0 throws a
+  `TypeError` that names the class when 1.x decorated it or one of its ancestors, since its `@Exclude()` would have no
+  effect: use one version in a program, that of the libraries that depend on the package included.
+
+### Added
+
+- The `direction` option of `plainToInstance` and `plainToInstanceAsync`: with `'output'` they read what
+  `instanceToPlain` wrote with the same options, under its names and paths and with its exclusions, such as a client
+  that shares the classes of a server and reads its responses.
+- The `groups`, `since` and `until` options of `@Exclude`, on properties and on classes, which leave a property out for
+  some groups or in some versions
+  ([typestack/class-transformer#202](https://github.com/typestack/class-transformer/issues/202),
+  [typestack/class-transformer#614](https://github.com/typestack/class-transformer/issues/614)). The `ScopeOptions` type
+  has the options that tell when `@Expose`, `@Exclude` and `@Transform` apply.
+- `defaultMetadataStorage.findPlainPlace`, which tells where a property of a class is in the plain objects of a
+  transformation, by the rules that the transformations follow, or that they leave it out, for the libraries that
+  describe or check the same objects. The `PlainPlace` type is its answer.
+
+### Changed
+
+- The metadata of the decorators keeps no class alive: a program that makes decorated classes while it runs, such as
+  those of a generic, can have them collected. In 1.x the storage kept every class decorated with
+  `experimentalDecorators`.
+
+### Fixed
+
+- `plainToInstance` gives a value to every property that `@Expose` exposes under its name, each through its own `@Type`
+  and `@Transform`. In 1.x only the first of them got it
+  ([typestack/class-transformer#1503](https://github.com/typestack/class-transformer/issues/1503)). With a naming
+  policy, such properties no longer throw a `TypeError`.
+- `plainToInstance` fills a property that has the name of an `@Expose` that it does not use, such as one of another
+  group. In 1.x it dropped the value.
+- A property to which a class gives an `@Expose` for one direction keeps the `path` that an ancestor gives it for the
+  other one. In 1.x the property was left out there.
+- `plainToInstance` leaves alone a method, and a getter without a setter, that `@Expose({ path })` decorates, as it does
+  those with a name. In 1.x it put the value of the plain object in the place of the method, and threw a `TypeError` for
+  the getter.
+- With a naming policy, a property that the transformation leaves out may have the plain name of another one. In 1.x
+  `plainToInstance` threw a `TypeError`.
+- With a naming policy and `ignoreDecorators`, `plainToInstance` reads each property of a class under its plain name
+  only, as it does without `ignoreDecorators`. In 1.x it gave each key to the property that `toClass` names, so that
+  `last_ip` did not fill `lastIP`, or left the key as it was without `toClass`; with `excludeExtraneousValues`, it read
+  the properties under their names in the class.
+
 ## [1.1.0][v1.1.0] - 2026-12-22
 
 This version takes the place of 1.0.0, which came out a few days before it and is deprecated on npm. For that reason

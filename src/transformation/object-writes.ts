@@ -1,18 +1,14 @@
-import type { AnyClass } from '../interfaces/index.js';
-import { type ClassMetadata, getClassMetadata } from '../metadata/class-metadata.js';
+import type { ClassView, PathKeys } from '../metadata/class-view.js';
 import { type AnyObject, defineValue, isPlainObject, toPropertyKey } from '../utils/index.js';
 import type { PathWriter } from './path-writer.js';
 import { Pending, quiet, settled } from './pending.js';
 
-/**
- * The object, record or `Map` being transformed, the class of an object and the metadata of that class, and the new
- * object being built.
- */
+/** The object, record or `Map` being transformed, and the new object being built. */
 export interface Walk {
   readonly value: AnyObject;
   readonly newValue: AnyObject | Map<unknown, unknown>;
-  readonly cls: AnyClass | undefined;
-  readonly metadata: ClassMetadata | undefined;
+  /** What the decorators of the class of the object say in this transformation; undefined for one without a class. */
+  readonly view: ClassView | undefined;
   /**
    * Whether the keys go to the entries of the new object, a `Map`; else, as when it is left out, to its properties, as
    * those of the copy of an instance of a subclass of `Map` do.
@@ -32,12 +28,11 @@ export interface Walk {
  *
  * @param value - The object being transformed.
  * @param newValue - The new object.
- * @param cls - The class of the new object, whose decorators apply; undefined for an object without a class.
+ * @param view - What the decorators of the class of the new object say; undefined for an object without a class.
  * @param entries - Whether the keys go to the entries of the new object, a `Map`, instead of its properties.
  */
-export function newWalk(value: object, newValue: object, cls: AnyClass | undefined, entries = false): Walk {
-  const metadata = cls === undefined ? undefined : getClassMetadata(cls);
-  return { value: value as AnyObject, newValue: newValue as AnyObject, cls, metadata, entries, writes: undefined };
+export function newWalk(value: object, newValue: object, view: ClassView | undefined, entries = false): Walk {
+  return { value: value as AnyObject, newValue: newValue as AnyObject, view, entries, writes: undefined };
 }
 
 /**
@@ -115,7 +110,7 @@ export function writeAtPath(
   walk: Walk,
   writer: PathWriter,
   property: string,
-  path: readonly string[],
+  path: PathKeys,
   value: unknown,
   exposeUnsetFields: boolean,
 ): void {

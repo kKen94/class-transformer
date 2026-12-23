@@ -1,8 +1,7 @@
 import type { MemberDecorator, TypeFunction, TypeOptions } from '../interfaces/index.js';
-import { addStandardEntry } from '../metadata/standard-metadata.js';
-import { defaultMetadataStorage } from '../metadata/default-metadata-storage.js';
+import { addDecoratorEntry } from '../metadata/decorator-entries.js';
+import { isDecoratorContext } from '../utils/decorator.util.js';
 import { getDesignType } from '../utils/index.js';
-import { getLegacyMember, getPropertyName, isDecoratorContext } from '../utils/decorator.util.js';
 
 /**
  * Gives the class of the values of a property: the type function returns it, and a discriminator in the options can
@@ -15,36 +14,21 @@ import { getLegacyMember, getPropertyName, isDecoratorContext } from '../utils/d
  */
 export function Type(typeFunction?: TypeFunction, options: TypeOptions = {}): MemberDecorator {
   return (target: unknown, key: unknown): void => {
-    if (isDecoratorContext(key)) {
-      const propertyName = getPropertyName('Type', key);
-      if (!typeFunction) {
+    addDecoratorEntry('Type', 'member', target, key, propertyName => {
+      const isStandard = isDecoratorContext(key);
+      const designType = isStandard ? undefined : getDesignType(target as object, propertyName);
+      const resolvedTypeFunction = typeFunction ?? (designType && ((): typeof designType => designType));
+      if (!resolvedTypeFunction) {
+        const needed = 'needs a type function, such as @Type(() => Photo)';
         throw new TypeError(
-          `@Type() on ${propertyName} needs a type function, such as @Type(() => Photo): standard decorators come ` +
-            'without the declared type of the property.',
+          isStandard
+            ? `@Type() on ${propertyName} ${needed}: standard decorators come without the declared type of the property.`
+            : `@Type() on ${(target as object).constructor.name}.${propertyName} ${needed}, or emitDecoratorMetadata ` +
+                'with reflect-metadata loaded.',
         );
       }
-      addStandardEntry('Type', key, {
-        kind: 'type',
-        metadata: { propertyName, reflectedType: options.collection, typeFunction, options },
-      });
-      return;
-    }
-
-    const { target: cls, propertyName } = getLegacyMember('Type', target, key);
-    const designType = getDesignType(target as object, propertyName);
-    const resolvedTypeFunction = typeFunction ?? (designType && ((): typeof designType => designType));
-    if (!resolvedTypeFunction) {
-      throw new TypeError(
-        `@Type() on ${cls.name}.${propertyName} needs a type function, such as @Type(() => Photo), or ` +
-          'emitDecoratorMetadata with reflect-metadata loaded.',
-      );
-    }
-    defaultMetadataStorage.addTypeMetadata({
-      target: cls,
-      propertyName,
-      reflectedType: options.collection ?? designType,
-      typeFunction: resolvedTypeFunction,
-      options,
+      const reflectedType = options.collection ?? designType;
+      return { kind: 'type', metadata: { propertyName, reflectedType, typeFunction: resolvedTypeFunction, options } };
     });
   };
 }

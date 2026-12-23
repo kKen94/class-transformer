@@ -229,3 +229,9 @@ declare const signal: PlatformAbortSignal;
 export const aborted = plainToInstanceAsync(User, plain, { signal });
 // @ts-expect-error: the sync functions take no signal.
 plainToInstance(User, plain, { signal });
+
+// The direction tells which plain objects plainToInstance reads.
+export const received = plainToInstance(User, plain, { direction: 'output' });
+export const receivedIsUser: Equal<typeof received, User> = true;
+// @ts-expect-error: they are those that a client writes, or those that instanceToPlain wrote.
+plainToInstance(User, plain, { direction: 'both' });

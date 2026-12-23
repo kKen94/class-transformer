@@ -53,6 +53,7 @@ converted or left out.
 - [The metadata storage](#the-metadata-storage)
   - [Data shared with other libraries](#data-shared-with-other-libraries)
 - [Options](#options)
+  - [Reading what instanceToPlain wrote](#reading-what-instancetoplain-wrote)
 - [Development](#development)
 - [Release notes](#release-notes)
 
@@ -126,8 +127,11 @@ takes the place of class-validator-jsonschema.
 - TypeScript 5.2 or later, for the type declarations.
 
 The package has an ESM build for `import` and a CommonJS build for `require`. Both builds, and every other copy of the
-library loaded in the process, from version 1.0.0 on, share the metadata of the decorators, so classes decorated through
-one are known to the others (see [Data shared with other libraries](#data-shared-with-other-libraries)).
+library loaded in the process, from version 2.0.0 on, share the metadata of the decorators, so classes decorated through
+one are known to the others (see [Data shared with other libraries](#data-shared-with-other-libraries)). Version 1.x
+keeps its metadata elsewhere: a class decorated with it throws a `TypeError` that names the class in the transformations
+of this version, which would otherwise ignore its `@Exclude()`. Use one version in a program:
+`npm ls @kken94/class-transformer` lists the ones that npm installed.
 
 ### Standard decorators and experimentalDecorators
 
@@ -561,6 +565,71 @@ A renamed property keeps the other options of its `@Expose`: `plainToInstance` r
 exposed name only, and only within the `groups` and the versions of the decorator. An `@Expose` with `toClassOnly` or
 `toPlainOnly` renames the property in that direction only. `instanceToInstance` keeps the names of the class.
 
+A property takes several `@Expose`, such as one for each direction, or one for a group and one for everyone:
+
+```typescript
+import { Expose, instanceToPlain, plainToInstance } from '@kken94/class-transformer';
+
+export class User {
+  @Expose({ name: 'user_name', toClassOnly: true })
+  @Expose({ name: 'userName', toPlainOnly: true })
+  name!: string;
+
+  @Expose({ name: 'full_address', groups: ['staff'] })
+  @Expose({ name: 'city' })
+  address!: string;
+}
+
+const user = plainToInstance(User, { user_name: 'Ada', city: 'London' });
+const plainUser = instanceToPlain(user); // { userName: 'Ada', city: 'London' }
+```
+
+Each transformation uses one of them: among those of its direction, the top one that its groups and its version let
+apply. So put the most special one on top: below the one named `city`, which always applies, `full_address` would never
+be used. When none of them applies, the property is left out. A subclass that gives the property an `@Expose` replaces
+all those of its ancestors for the same direction, and keeps those for the other one.
+
+`plainToInstance` drops a key that is the name of an `@Expose` of its direction that it does not use, such as
+`full_address` without the group `staff`: it would otherwise copy the key to the instance, as any key that the class
+does not know. The key fills a property of that name only when the class has one, with a decorator or on its new
+instances. A property is read under one name; to read it under an older one too, look for it in a `@Transform` function:
+
+```typescript
+import { Expose, Transform } from '@kken94/class-transformer';
+
+export class Contact {
+  @Expose()
+  @Transform(({ value, obj }) => value ?? obj.mail, { toClassOnly: true })
+  email!: string;
+}
+```
+
+The instance gets the older key too, as any key that the class does not know: `excludeExtraneousValues` leaves those
+out.
+
+Several properties may have one name. `plainToInstance` gives the value to each of them, through its own `@Type` and
+`@Transform`, and never to a property without `@Expose` that has that name in the class. `instanceToPlain` writes the
+last one: to write them together, join them in one and exclude the others.
+
+```typescript
+import { Exclude, Expose, plainToInstance, Transform } from '@kken94/class-transformer';
+
+export class Place {
+  @Expose({ name: 'location' })
+  @Transform(({ value }) => (Array.isArray(value) ? value[0] : undefined), { toClassOnly: true })
+  @Transform(({ obj }) => [obj.latitude, obj.longitude], { toPlainOnly: true })
+  latitude!: number;
+
+  @Expose({ name: 'location' })
+  @Exclude({ toPlainOnly: true })
+  @Transform(({ value }) => (Array.isArray(value) ? value[1] : undefined), { toClassOnly: true })
+  longitude!: number;
+}
+
+const place = plainToInstance(Place, { location: [45, 9] }); // Place { latitude: 45, longitude: 9 }
+// instanceToPlain(place) gives { location: [45, 9] } back
+```
+
 A property can also come from an object nested in the plain object: `@Expose({ path: ['customer', 'fullName'] })` reads
 `customer.fullName` of the plain object into the property, and writes it back there.
 
@@ -610,7 +679,9 @@ a key that spells a property as the class does, such as `userId` here, is left o
 spelling. Any other key goes to the property that `toClass` names, or stays as it is without `toClass`. The properties
 that a policy knows are those with the decorators of this library and those that a new instance has (see
 [Class fields](#class-fields)): two of them with one plain name, such as `userId` and `userID`, throw a `TypeError` that
-names both.
+names both, unless an `@Expose` gives that name to each, or the transformation leaves one of them out. `plainToInstance`
+drops the plain name of a property that it leaves out, unless another property has it, as it drops the names of the
+`@Expose` that it does not use, and the keys that `toClass` turns into one of them.
 
 The policy applies to the properties of classes only: the keys of Maps, of records and of plain objects without a class
 are data, and keep their names. `@Expose({ name })` and `@Expose({ path })` name their properties themselves, and
@@ -640,6 +711,11 @@ export class User {
 }
 ```
 
+One `@Exclude` that applies is enough, whatever `@Expose` says, and on a property of an ancestor it holds in the
+subclasses too. Its options tell when it applies: in one direction, as in the next section, for some
+[groups](#using-groups-to-control-exposed-properties) or in some
+[versions](#using-versioning-to-control-exposed-and-excluded-properties).
+
 ## Skipping properties in one direction
 
 The `toClassOnly` and `toPlainOnly` options limit a decorator to one direction:
@@ -657,7 +733,8 @@ export class User {
 }
 ```
 
-Here `password` is left out only by `instanceToPlain`.
+Here `password` is left out only by `instanceToPlain`. A decorator with `toClassOnly` applies to `plainToInstance` and
+to `instanceToInstance`, which both make instances.
 
 ## Skipping all properties of the class
 
@@ -696,6 +773,23 @@ export class Admin extends User {}
 ```
 
 A class with both decorators, and the subclasses that take their strategy from it, follow the strategy of the options.
+
+On a class, `@Exclude` and `@Expose` take the options that tell when they apply: `toClassOnly`, `toPlainOnly`, `groups`,
+`since` and `until`. The other transformations take the strategy of the nearest ancestor whose decorator applies, or
+that of the options:
+
+```typescript
+import { Exclude, Expose } from '@kken94/class-transformer';
+
+// instanceToPlain writes id only; plainToInstance reads both.
+@Exclude({ toPlainOnly: true })
+export class Credentials {
+  @Expose()
+  id!: number;
+
+  password!: string;
+}
+```
 
 Or set the strategy for one transformation, without decorating the class:
 
@@ -761,6 +855,24 @@ const user1 = instanceToPlain(user, { groups: ['user'] }); // id, name, email an
 const user2 = instanceToPlain(user, { groups: ['admin'] }); // id, name and email
 ```
 
+`@Exclude` takes groups too, and leaves the property out for them. A decorator with groups does not apply to a
+transformation without groups: an `@Expose` with groups then leaves its property out, and an `@Exclude` with groups lets
+it through:
+
+```typescript
+import { Exclude, instanceToPlain } from '@kken94/class-transformer';
+
+class Member {
+  name = 'Ada';
+
+  @Exclude({ groups: ['public'] })
+  phone = '555 0100';
+}
+
+const forPublic = instanceToPlain(new Member(), { groups: ['public'] }); // { name: 'Ada' }
+const forAll = instanceToPlain(new Member()); // { name: 'Ada', phone: '555 0100' }
+```
+
 ## Using versioning to control exposed and excluded properties
 
 For an API with several versions, `since` and `until` choose the versions that expose a property:
@@ -788,6 +900,9 @@ const user5 = instanceToPlain(user, { version: 2.1 }); // id, name and password
 ```
 
 0 is a version like any other: `@Expose({ until: 0 })` leaves a property out from version 0 on.
+
+`@Exclude` takes `since` and `until` too, and leaves the property out in those versions. A decorator with versions
+applies to a transformation without a version: `@Expose` then exposes its property, and `@Exclude` leaves it out.
 
 ## Converting date strings into Date objects
 
@@ -1068,7 +1183,8 @@ const page = plainToInstance(UserPage, { total: 1, items: [{ name: 'Umed' }] });
 // each element of page.items is a User
 ```
 
-Make each class once, at module level, and reuse it: the metadata storage keeps every decorated class.
+Make each class once, at module level, and reuse it: every call makes another class, whose decorators the library reads
+again. The metadata keeps none of them alive.
 
 ## Classes whose constructors need arguments
 
@@ -1184,41 +1300,90 @@ The option takes a positive integer, or `Infinity` for no limit.
 
 ## The metadata storage
 
-The decorators keep their metadata in `defaultMetadataStorage`, exported from the package root. Libraries that build on
-the decorators read it through `findTypeMetadata`, `findExposeMetadata`, `findExcludeMetadata`, `getExposedMetadatas`,
-`getExcludedMetadatas` and `getStrategy`, which the tests keep stable:
+`defaultMetadataStorage`, exported from the package root, answers what the decorators say, for the libraries that
+describe or check the same plain objects as the transformations, such as a generator of JSON Schemas. `findPlainPlace`
+tells where a property is in the plain objects of a transformation, by the rules that the transformation itself follows:
 
 ```typescript
-import { defaultMetadataStorage } from '@kken94/class-transformer';
+import { type AnyClass, defaultMetadataStorage, Expose, TransformationType } from '@kken94/class-transformer';
 
-// the @Type() of Album.photos, or undefined when the property has none
-const photos = defaultMetadataStorage.findTypeMetadata(Album, 'photos');
-// 'excludeAll' or 'exposeAll' when @Exclude() or @Expose() decorates the class, or else its nearest ancestor that has
-// one of them; 'none' with both, or when no class of the hierarchy has them
-const strategy = defaultMetadataStorage.getStrategy(Album);
+class Order {
+  @Expose({ path: ['customer', 'fullName'] })
+  customerName!: string;
+
+  @Expose({ name: 'note', groups: ['staff'] })
+  internalNote!: string;
+
+  createdAt!: Date;
+}
+
+/** Where a request body has the properties of a class that a library knows, such as those with validation rules. */
+function describeBody(cls: AnyClass, properties: string[], groups: string[] = []) {
+  return properties.flatMap(property => {
+    const place = defaultMetadataStorage.findPlainPlace(cls, property, TransformationType.PLAIN_TO_CLASS, { groups });
+    return place === undefined ? [] : [`${property} at ${place.path.join('.')}`];
+  });
+}
+
+describeBody(Order, ['customerName', 'internalNote', 'createdAt']);
+// ['customerName at customer.fullName', 'createdAt at createdAt']
+```
+
+It takes the class, the name of the property in the class, the direction and the options of the transformation, and
+gives `undefined` for a property that the transformation leaves out. A property that no decorator names is answered as
+one that the instances have, since a field of a class leaves no trace. When a naming policy gives two properties one
+name, it throws the `TypeError` of the transformation.
+
+`getExposedMetadatas` gives every `@Expose` of the properties of a class and of its ancestors, whatever its direction,
+its groups and its versions. What the two methods give is yours: changing it changes no metadata. To add metadata, call
+the decorator as a function:
+
+```typescript
+import { Expose } from '@kken94/class-transformer';
+
+Expose({ name: 'uid' })(User.prototype, 'id'); // as @Expose({ name: 'uid' }) on User.id
 ```
 
 Each copy of the library, such as its ESM and its CommonJS build, has a `defaultMetadataStorage` of its own, and all of
-them read and write the same metadata: `clear()` forgets it for every copy. Standard decorators keep their metadata on
-the class, so the storage reads it again when the class is next looked up.
+them read the same metadata: `clear()` forgets it for every copy. Standard decorators keep their metadata on the class,
+so the storage reads it again when the class is next looked up.
 
 ### Data shared with other libraries
 
-The decorators applied with `experimentalDecorators` keep their metadata in plain data under
-`Symbol.for('@kken94/class-transformer.metadata-storage.v1')` of the global object, shared by every copy of the library:
-an object with `version: 1` and the maps `types`, `transforms`, `exposes` and `excludes`, by class and property
-(`ClassTransformerSharedData`). Its `revision` grows with every change of the maps, so that each copy knows when to
-forget what it found: a library that changes a map increments it. Standard decorators keep theirs on the class, as an
-array of `{ kind, metadata }` under `Symbol.for('@kken94/class-transformer.decorator-entries.v1')` of its decorator
-metadata (`DecoratorEntry`); a library may write such entries on the classes it makes, and they are read like those of
-decorators. The transformations read the hierarchy of a class this way: a property takes its `@Type` from the class, or
-else from its nearest ancestor that has one. In each direction, it takes the `@Expose` that the class gives it for that
-direction, or else the one of its nearest ancestor that gives it one, and every `@Exclude` of the class and of its
-ancestors for that direction leaves it out, whatever `@Expose` says. The `@Transform` decorators of every class apply,
-the ancestors' first. The `@Exclude()` or `@Expose()` of the class itself, or else of its nearest ancestor that has one,
-sets its strategy. The mapped types of `@kken94/class-validator` read and write this data. The `v1` of both keys is the
-version of the data, not of the package: the data only gains optional fields, and data that its readers could not read
-would get new keys, in a major version.
+The decorators applied with `experimentalDecorators`, or called as functions, keep their metadata in plain data under
+`Symbol.for('@kken94/class-transformer.metadata-storage.v2')` of the global object, shared by every copy of the library:
+an object with `version: 2` and `entries`, a `WeakMap` that gives the entries of each class
+(`ClassTransformerSharedData`). Its `revision` grows by one with every change, so that each copy knows when to forget
+what it found: a library that adds an entry increments it. `clear()` puts a new `WeakMap` in `entries`, so read the
+field each time. Standard decorators keep their entries on the class, under
+`Symbol.for('@kken94/class-transformer.decorator-entries.v2')` of its decorator metadata.
+
+The entries of a class are an array of `{ kind, metadata }` (`DecoratorEntry`), in the order in which its decorators
+were applied, from the bottom one to the top one. The `kind` is `'type'`, `'transform'`, `'expose'`, `'exclude'` or
+`'discriminator'`; the `metadata` has the `propertyName`, undefined for the class itself, the `options` of the decorator
+and its function. A library may write entries in either place for the classes it makes, and they are read like those of
+decorators: a class has those of the shared data, then those of its own decorator metadata. Entries in another shape
+throw a `TypeError` that names the class.
+
+```typescript
+import type { ClassTransformerSharedData } from '@kken94/class-transformer';
+
+const key = Symbol.for('@kken94/class-transformer.metadata-storage.v2');
+const shared = Reflect.get(globalThis, key) as ClassTransformerSharedData;
+
+class Made {}
+shared.entries.set(Made, [{ kind: 'expose', metadata: { propertyName: 'id', options: { name: 'uid' } } }]);
+shared.revision++;
+```
+
+The transformations read the hierarchy of a class this way. A property takes its `@Type` from the class, or else from
+its nearest ancestor that has one. In each direction it takes the `@Expose` that the class gives it for that direction,
+or else those of its nearest ancestor that gives it any, and uses the top one that applies. Every `@Exclude` of the
+class and of its ancestors that applies leaves it out, whatever `@Expose` says. The `@Transform` decorators of every
+class apply, the ancestors' first. The `@Exclude()` or `@Expose()` of the class itself that applies, or else of its
+nearest ancestor that has one that applies, sets its strategy. The mapped types of `@kken94/class-validator` read and
+write this data. The `v2` of both keys is the version of the data, not of the package: the data only gains optional
+fields, and data that its readers could not read would get new keys, in a major version.
 
 ## Options
 
@@ -1238,10 +1403,38 @@ The transformation functions take these options:
 | `exposeDefaultValues`      | `false`     | When transforming to a class, keeps the initializer of a property instead of setting it to `undefined`.                                                                                                                  |
 | `exposeUnsetFields`        | `true`      | Keeps the properties whose value is `undefined` in the result.                                                                                                                                                           |
 | `maxDepth`                 | `64`        | The deepest nesting of the value; see [Limiting the nesting depth](#limiting-the-nesting-depth).                                                                                                                         |
+| `direction`                | `'input'`   | Which plain objects `plainToInstance` reads: those that a client sends, or with `'output'` those that `instanceToPlain` wrote; see [Reading what instanceToPlain wrote](#reading-what-instancetoplain-wrote).            |
 | `namingPolicy`             | none        | Names the properties of classes in plain objects; see [Naming policies](#naming-policies).                                                                                                                               |
 | `createInstance`           | `new cls()` | Makes the instances of classes; see [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments).                                                                                             |
 
 The async functions also take a `signal`; see [Async transformation](#async-transformation).
+
+### Reading what instanceToPlain wrote
+
+`plainToInstance` reads what a client sends: the names, the groups and the exclusions of its own direction. The answer
+of a server has those of `instanceToPlain`. A client that shares the classes of the server reads it with
+`direction: 'output'`, and with the options that the server gave to `instanceToPlain`:
+
+```typescript
+import { Exclude, Expose, plainToInstance, Type } from '@kken94/class-transformer';
+
+class Invoice {
+  @Exclude({ toClassOnly: true }) // the server sets it: it reads none from a client
+  id!: number;
+
+  @Expose({ name: 'issuedOn', toPlainOnly: true })
+  @Type(() => Date)
+  date!: Date;
+}
+
+const response = await fetch('/api/invoices/7');
+const invoice = plainToInstance(Invoice, (await response.json()) as object, { direction: 'output' });
+// invoice has the id, and the date read from issuedOn
+```
+
+The names, the paths, the exclusions, the strategies, the groups, the versions and the naming policy are then those of
+`instanceToPlain`; the functions of `@Type` and `@Transform` stay those of `plainToInstance`. Properties that write one
+name all read it. The other transformations ignore the option.
 
 ## Development
 

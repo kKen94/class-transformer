@@ -86,6 +86,18 @@ describe('the entries of a Map', () => {
       }
     });
 
+    it('plainToInstance with Map makes them of the keys of a plain object, whatever their names', () => {
+      const plain = JSON.parse('{ "size": 1, "get": { "a": 2 }, "__proto__": { "b": 3 } }') as object;
+
+      expect(plainToInstance(Map, plain)).toEqual(
+        new Map<string, unknown>([
+          ['size', 1],
+          ['get', { a: 2 }],
+          ['__proto__', { b: 3 }],
+        ]),
+      );
+    });
+
     it('plainToInstance with Map transforms each Map of an array the same way', () => {
       const [first, second] = plainToInstance(Map, [new Map([['a', { b: 1 }]]), { c: 2 }]);
 

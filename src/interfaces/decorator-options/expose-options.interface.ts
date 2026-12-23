@@ -1,9 +1,11 @@
+import type { ScopeOptions } from './scope-options.interface.js';
+
 /**
  * The options of the `@Expose` decorator.
  */
-export interface ExposeOptions {
+export interface ExposeOptions extends ScopeOptions {
   /**
-   * The name of the property in plain objects. `instanceToInstance` ignores it.
+   * The name of the property in plain objects. `instanceToInstance` ignores it. It applies to properties only.
    */
   name?: string;
 
@@ -21,45 +23,4 @@ export interface ExposeOptions {
    * ```
    */
   path?: readonly string[];
-
-  /**
-   * The first version of the transformation that exposes the property, included.
-   *
-   * Example:
-   * ```ts
-   * instanceToPlain(payload, { version: 1.0 });
-   * ```
-   */
-  since?: number;
-
-  /**
-   * The version of the transformation from which the property is no longer exposed: the property is exposed before
-   * it.
-   *
-   * Example:
-   * ```ts
-   * instanceToPlain(payload, { version: 1.0 });
-   * ```
-   */
-  until?: number;
-
-  /**
-   * The groups the property belongs to: it is exposed only when the transformation has one of them.
-   *
-   * Example:
-   * ```ts
-   * instanceToPlain(payload, { groups: ['user'] });
-   * ```
-   */
-  groups?: string[];
-
-  /**
-   * Exposes the property only when transforming from a plain object to an instance of a class.
-   */
-  toClassOnly?: boolean;
-
-  /**
-   * Exposes the property only when transforming from an instance of a class to a plain object.
-   */
-  toPlainOnly?: boolean;
 }

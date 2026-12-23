@@ -2,6 +2,7 @@ import type { AnyClass, ClassConstructor, ClassTransformOptions } from '../inter
 import { type AnyObject, classOf, isObject } from '../utils/index.js';
 import { isCollectionClass } from './built-in-values.js';
 import type { Target } from './discriminators.js';
+import type { Walk } from './object-writes.js';
 
 /** A collection that the transformation fills: an array, a `Set` or a `Map`. */
 type Collection = unknown[] | Set<unknown> | Map<unknown, unknown>;
@@ -168,15 +169,27 @@ function getPropertyDescriptor(object: object, key: PropertyKey): PropertyDescri
 
 /**
  * Tells whether a member of a new instance must be left as it is, when transforming to a class: a method, or an
- * accessor without a setter. The keys of the entries of a Map, such as "size" or "get", are none of its members: only
- * the properties of an instance are asked about.
- *
- * @param newValue - The new instance.
- * @param key - The name of the property.
+ * accessor without a setter.
  */
-export function isProtectedMember(newValue: AnyObject, key: string): boolean {
+function isProtectedMember(newValue: AnyObject, key: string): boolean {
   const prototype: unknown = Object.getPrototypeOf(newValue);
   // Most properties are fields, which the prototype chain does not have: only its members need their descriptor.
   if (isObject(prototype) && key in prototype && !getPropertyDescriptor(prototype, key).set) return true;
   return newValue[key] instanceof Function;
+}
+
+/**
+ * Tells whether the new object of a walk takes a key. The entries of a `Map` take any, such as "size" or "get"; an
+ * object takes any but `__proto__`, which would set its prototype, and an instance of a class keeps its protected
+ * members too.
+ *
+ * @param walk - The object being transformed.
+ * @param key - The key.
+ * @param toPlain - Whether the new object is a plain object, whatever the class of the value.
+ */
+export function takesKey({ newValue, view, entries }: Walk, key: string, toPlain: boolean): boolean {
+  if (entries) return true;
+  if (key === '__proto__') return false;
+  const isInstance = !toPlain && view !== undefined && view.target !== Object;
+  return !isInstance || !isProtectedMember(newValue as AnyObject, key);
 }

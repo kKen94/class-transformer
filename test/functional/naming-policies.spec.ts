@@ -102,6 +102,17 @@ describe('the namingPolicy option', () => {
     expect(plainToInstance(User, instanceToPlain(user, naming), naming)).toEqual(user);
   });
 
+  it('knows a property that new instances lack by its decorator', () => {
+    class Event {}
+    Type(() => Date)(Event.prototype, 'startsAt');
+    const upper: NamingPolicy = { toPlain: name => name.toUpperCase() };
+    const start = new Date(0);
+
+    expect(plainToInstance(Event, { STARTSAT: 0 }, { namingPolicy: upper })).toEqual({ startsAt: start });
+    // Its name in the class is no unknown key, which would be copied.
+    expect(plainToInstance(Event, { startsAt: 0 }, naming)).toEqual({});
+  });
+
   it('fills a property known by its decorators only, such as an accessor', () => {
     class Account {
       #balance = 0;
@@ -175,6 +186,26 @@ describe('the namingPolicy option', () => {
     expect(instanceToPlain(order, naming)).toEqual({ ID: 1, total_price: 3, customerInfo: { fullName: 'Ada' } });
   });
 
+  it('names a property that has the name that another one takes in plain objects', () => {
+    class Account {
+      @Expose({ name: 'userId' })
+      externalId = 0;
+
+      userId = 0;
+    }
+    const account = plainToInstance(Account, { userId: 1, user_id: 2 }, naming);
+
+    expect(account).toEqual({ externalId: 1, userId: 2 });
+    expect(instanceToPlain(account, naming)).toEqual({ userId: 1, user_id: 2 });
+
+    // The same without the property in the class: toClass names it.
+    class Import {
+      @Expose({ name: 'userId' })
+      externalId = 0;
+    }
+    expect(plainToInstance(Import, { userId: 1, user_id: 2 }, naming)).toEqual({ externalId: 1, userId: 2 });
+  });
+
   it('keeps the keys of Maps, of records and of objects without a class, which are data', () => {
     class Settings {
       @Type(() => String, { collection: Map })
@@ -184,18 +215,23 @@ describe('the namingPolicy option', () => {
       addressesByName: Record<string, Address>;
 
       freeForm: Record<string, unknown>;
+
+      @Type(() => Object)
+      moreData: Record<string, unknown>;
     }
     const plain = {
       by_key: { someKey: 'a' },
       addresses_by_name: { homeAddress: { street_name: 'Main' } },
       free_form: { innerKey: { deepKey: 1 } },
+      more_data: { innerKey: { deepKey: 1 }, other_key: 2 },
     };
     const settings = plainToInstance(Settings, plain, naming);
 
     expect([...settings.byKey.keys()]).toEqual(['someKey']);
     expect(Object.keys(settings.addressesByName)).toEqual(['homeAddress']);
     expect(settings.addressesByName.homeAddress?.streetName).toBe('Main');
-    expect(settings.freeForm).toEqual({ innerKey: { deepKey: 1 } });
+    expect(settings.freeForm).toEqual(plain.free_form);
+    expect(settings.moreData).toEqual(plain.more_data);
     expect(instanceToPlain(settings, naming)).toEqual({
       ...plain,
       addresses_by_name: { homeAddress: { street_name: 'Main', zip_code: '' } },
@@ -232,18 +268,31 @@ describe('the namingPolicy option', () => {
     );
   });
 
-  it('follows the policy with ignoreDecorators', () => {
+  it.each<[title: string, namingPolicy: NamingPolicy, plain: object]>([
+    ['snakeCaseNaming', snakeCaseNaming, { user_name: 'ada', last_ip: '::1' }],
+    ['a policy without toClass', { toPlain: name => name.toUpperCase() }, { USERNAME: 'ada', LASTIP: '::1' }],
+  ])('is followed with ignoreDecorators, which ignores the decorators only: %s', (_, namingPolicy, plain) => {
     class Renamed {
       @Expose({ name: 'other' })
       userName = '';
-    }
-    const plain = instanceToPlain(Object.assign(new Renamed(), { userName: 'ada' }), {
-      ...naming,
-      ignoreDecorators: true,
-    });
 
-    expect(plain).toEqual({ user_name: 'ada' });
-    expect(plainToInstance(Renamed, { user_name: 'bob' }, { ...naming, ignoreDecorators: true }).userName).toBe('bob');
+      @Exclude()
+      lastIP = '';
+    }
+    class Clash {
+      userId = 1;
+
+      @Exclude()
+      userID = 2;
+    }
+    const options = { namingPolicy, ignoreDecorators: true };
+    const user = Object.assign(new Renamed(), { userName: 'ada', lastIP: '::1' });
+
+    expect(instanceToPlain(user, options)).toEqual(plain);
+    expect(plainToInstance(Renamed, plain, options)).toEqual(user);
+    // Each property has one spelling, and each name one property.
+    expect(plainToInstance(Renamed, { userName: 'bob', lastIP: '::2' }, options)).toEqual(new Renamed());
+    expect(() => plainToInstance(Clash, {}, options)).toThrow(TypeError);
   });
 
   it('throws a TypeError when two properties have one plain name, in both directions', () => {
@@ -259,6 +308,39 @@ describe('the namingPolicy option', () => {
     expect(() => plainToInstance(Clash, { user_id: 1 }, naming)).toThrow(new TypeError(message));
   });
 
+  it('lets a property that the transformation leaves out share the name of another one', () => {
+    class Account {
+      userId = 1;
+
+      @Exclude()
+      userID = 2;
+    }
+    class Grouped {
+      userId = 1;
+
+      @Expose({ groups: ['admin'] })
+      userID = 2;
+    }
+
+    for (const cls of [Account, Grouped]) {
+      expect(plainToInstance(cls, { user_id: 7 }, naming)).toEqual({ userId: 7, userID: 2 });
+      expect(instanceToPlain(new cls(), naming)).toEqual({ user_id: 1 });
+    }
+    expect(() => plainToInstance(Grouped, { user_id: 7 }, { ...naming, groups: ['admin'] })).toThrow(TypeError);
+  });
+
+  it('reads the properties under their plain names with ignoreDecorators and excludeExtraneousValues', () => {
+    class Account {
+      @Expose({ name: 'other' })
+      userId: number;
+    }
+    const options = { ...naming, ignoreDecorators: true, excludeExtraneousValues: true };
+
+    expect(plainToInstance(Account, { user_id: 1, extra: 2 }, options)).toEqual({ userId: 1 });
+    expect(plainToInstance(Account, { userId: 1, other: 2 }, options)).toEqual({ userId: undefined });
+    expect(instanceToPlain(Object.assign(new Account(), { userId: 1 }), options)).toEqual({ user_id: 1 });
+  });
+
   it('names a property whose @Expose gives an empty name, which is no name, by the policy', () => {
     class Unnamed {
       @Expose({ name: '' })
@@ -267,18 +349,6 @@ describe('the namingPolicy option', () => {
 
     expect(instanceToPlain(Object.assign(new Unnamed(), { userName: 'ada' }), naming)).toEqual({ user_name: 'ada' });
     expect(plainToInstance(Unnamed, { user_name: 'bob' }, naming).userName).toBe('bob');
-  });
-
-  it('keeps the keys as they are with ignoreDecorators and a policy without toClass', () => {
-    const upper: NamingPolicy = { toPlain: name => name.toUpperCase() };
-    const user = plainToInstance(
-      User,
-      { USERID: 1, firstName: 'Ada' },
-      { namingPolicy: upper, ignoreDecorators: true },
-    );
-
-    expect(user.firstName).toBe('Ada');
-    expect((user as User & Record<string, unknown>).USERID).toBe(1);
   });
 
   it('round-trips through a policy of its own', () => {

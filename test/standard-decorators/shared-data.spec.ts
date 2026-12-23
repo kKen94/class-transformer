@@ -2,8 +2,8 @@ import * as api from '../../src/index';
 import { defaultMetadataStorage, Exclude, Expose, plainToInstance, Transform, Type } from '../../src/index';
 import type { ClassTransformerSharedData, TransformFnParams } from '../../src/index';
 
-const KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
-const ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v1');
+const KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v2');
+const ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v2');
 
 function sharedData(): ClassTransformerSharedData {
   return Reflect.get(globalThis, KEY) as ClassTransformerSharedData;
@@ -50,9 +50,7 @@ describe('the decorator entries of standard decorators', () => {
   it('stay on the class, exactly as the decorators wrote them, after a transformation', () => {
     expect(plainToInstance(User, { full_name: 'Umed', photo: {} }).name).toBe('Umed>top>bottom');
 
-    for (const map of [sharedData().types, sharedData().transforms, sharedData().exposes, sharedData().excludes]) {
-      expect(map.has(User)).toBe(false);
-    }
+    expect(sharedData().entries.has(User)).toBe(false);
     const metadata: unknown = Reflect.get(User, Reflect.get(Symbol, 'metadata') as symbol);
     expect(Reflect.get(metadata as object, ENTRIES)).toEqual([
       { kind: 'transform', metadata: { propertyName: 'name', transformFn: bottom, options: {} } },

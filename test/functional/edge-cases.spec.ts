@@ -74,6 +74,14 @@ describe('edge cases', () => {
     });
   });
 
+  it('chooses the keys of an object without a prototype by the strategy and the excluded prefixes', () => {
+    const data = Object.assign(Object.create(null) as object, { id: 1, _rev: 2 });
+
+    expect(instanceToPlain(data)).toEqual({ id: 1, _rev: 2 });
+    expect(instanceToPlain(data, { excludePrefixes: ['_'] })).toEqual({ id: 1 });
+    expect(instanceToPlain(data, { strategy: 'excludeAll' })).toEqual({});
+  });
+
   // The class of an object is the one of its prototype: data under the name constructor, which JSON can give an
   // instance, never changes it.
   it('keeps the class of an instance that holds a property named constructor, with its decorators', () => {

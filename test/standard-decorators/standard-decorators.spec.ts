@@ -6,7 +6,6 @@ import {
   instanceToPlain,
   plainToInstance,
   Transform,
-  TransformationType,
   TransformInstanceToPlain,
   Type,
 } from '../../src/index';
@@ -101,11 +100,11 @@ describe('standard decorators', () => {
 
   it('give their metadata to the storage once the class is defined', () => {
     const exposedDuringDefinition: string[][] = [];
+    const exposedBy = (cls: abstract new () => unknown): string[] =>
+      defaultMetadataStorage.getExposedMetadatas(cls).map(({ propertyName }) => propertyName);
     const inspect = (value: abstract new () => unknown, context: ClassDecoratorContext): void => {
       void context;
-      exposedDuringDefinition.push(
-        defaultMetadataStorage.getExposedProperties(value, TransformationType.CLASS_TO_PLAIN),
-      );
+      exposedDuringDefinition.push(exposedBy(value));
     };
 
     @inspect
@@ -115,7 +114,7 @@ describe('standard decorators', () => {
     }
 
     expect(exposedDuringDefinition).toEqual([[]]);
-    expect(defaultMetadataStorage.getExposedProperties(User, TransformationType.CLASS_TO_PLAIN)).toEqual(['name']);
+    expect(exposedBy(User)).toEqual(['name']);
   });
 
   it('keep their metadata on the class through clear()', () => {

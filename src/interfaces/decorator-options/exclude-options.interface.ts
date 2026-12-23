@@ -1,14 +1,6 @@
-/**
- * Possible transformation options for the `@Exclude` decorator.
- */
-export interface ExcludeOptions {
-  /**
-   * Exclude this property only when transforming from plain to class instance.
-   */
-  toClassOnly?: boolean;
+import type { ScopeOptions } from './scope-options.interface.js';
 
-  /**
-   * Exclude this property only when transforming from class instance to plain object.
-   */
-  toPlainOnly?: boolean;
-}
+/**
+ * The options of the `@Exclude` decorator: when it applies.
+ */
+export type ExcludeOptions = ScopeOptions;

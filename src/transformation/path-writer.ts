@@ -1,4 +1,5 @@
 import type { AnyClass } from '../interfaces/index.js';
+import type { PlainPath } from '../metadata/class-view.js';
 import { type AnyObject, defineValue, isObject, isPlainObject } from '../utils/index.js';
 import { samePlaceError } from './plain-names.js';
 
@@ -44,12 +45,13 @@ export class PathWriter {
   /**
    * @param object - The new plain object.
    * @param cls - The class of the object being transformed, which the errors name.
-   * @param keys - The other properties of the object, each with its name in the new object.
+   * @param keys - The properties of the object, each with its place in the new object: those that have a name there
+   * are already written.
    */
-  constructor(object: AnyObject, cls: AnyClass, keys: ReadonlyMap<string, string>) {
+  constructor(object: AnyObject, cls: AnyClass, keys: ReadonlyMap<string, PlainPath>) {
     this.#object = object;
     this.#cls = cls;
-    for (const [property, plainName] of keys) this.#owners.set(placeOf([plainName], 0), property);
+    for (const [property, name] of keys) if (typeof name === 'string') this.#owners.set(placeOf([name], 0), property);
   }
 
   /**

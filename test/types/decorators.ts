@@ -11,7 +11,7 @@ class Video {
   url = '';
 }
 
-@Exclude()
+@Exclude({ toPlainOnly: true, groups: ['guest'] })
 export class Album {
   @Expose({ name: 'album_name' })
   // The value of a property comes from the data, of any type: it is checked before it is used as a string.
@@ -27,8 +27,16 @@ export class Album {
   @Type((options: TypeHelpOptions) => (options.object.kind === 'video' ? Video : Photo))
   cover: Photo | Video = new Photo();
 
-  @Exclude({ toPlainOnly: true })
+  // A property takes several decorators of a kind, each with the groups, the versions and the direction it is for.
+  @Expose({ name: 'secret_code', groups: ['admin'] })
+  @Expose({ name: 'code', since: 1, until: 2 })
+  @Exclude({ groups: ['guest'], since: 2, toPlainOnly: true })
+  @Exclude({ until: 1, toClassOnly: true })
   password = '';
+
+  // @ts-expect-error: @Exclude takes no name.
+  @Exclude({ name: 'internal' })
+  internal = '';
 
   @TransformInstanceToPlain()
   get summary(): Album {

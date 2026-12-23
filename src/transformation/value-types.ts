@@ -67,14 +67,14 @@ function getUndecoratedType(
 export function getValueType(
   type: TransformationType,
   options: ClassTransformOptions,
-  { value, newValue, cls, metadata }: Walk,
+  { value, newValue, view }: Walk,
   propertyName: string,
   subValue: unknown,
 ): ValueType {
   const valueIsMap = subValue instanceof Map;
-  if (cls === undefined) return { type: undefined, collection: undefined, isMap: valueIsMap, isRecord: false };
-  const typeMetadata = metadata?.types.get(propertyName);
-  if (!typeMetadata) return getUndecoratedType(type, options, cls, propertyName, valueIsMap);
+  if (view === undefined) return { type: undefined, collection: undefined, isMap: valueIsMap, isRecord: false };
+  const typeMetadata = view.types.get(propertyName);
+  if (!typeMetadata) return getUndecoratedType(type, options, view.target, propertyName, valueIsMap);
 
   const typeHelp: TypeHelpOptions = { newObject: newValue, object: value, property: propertyName };
   const newType = typeMetadata.typeFunction(typeHelp);

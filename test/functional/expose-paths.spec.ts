@@ -47,6 +47,19 @@ describe('the path option of @Expose', () => {
     });
   });
 
+  it('writes the keys of a nested object in the order of the @Expose, whatever the one of the instance', () => {
+    class Size {
+      @Expose({ path: ['size', 'width'] })
+      width = 1;
+
+      @Expose({ path: ['size', 'height'] })
+      height = 2;
+    }
+    const size = Object.assign(Object.create(Size.prototype) as Size, { height: 4, width: 3 });
+
+    expect(JSON.stringify(instanceToPlain(size))).toBe('{"size":{"width":3,"height":4}}');
+  });
+
   it('leaves the property missing when its path is missing or goes through a value that is no plain object', () => {
     class WithDefault {
       @Expose({ path: ['customer', 'fullName'] })
@@ -159,6 +172,30 @@ describe('the path option of @Expose', () => {
     expect(() => instanceToPlain(new Overwrite())).toThrow(
       'The properties customer and customerName of Overwrite take one place in plain objects, customer.fullName',
     );
+  });
+
+  it('never writes over a method, or a getter without a setter', () => {
+    class User {
+      firstName = 'Ada';
+
+      @Expose({ path: ['names', 'full'] })
+      get fullName(): string {
+        return `${this.firstName} Lovelace`;
+      }
+
+      @Expose({ path: ['names', 'greeting'] })
+      greet(): string {
+        return `Hello, ${this.firstName}`;
+      }
+    }
+    const names = { full: 'Ada Lovelace', greeting: 'Hello, Ada' };
+
+    const user = plainToInstance(User, { firstName: 'Ada', names: { full: 'x', greeting: 'y' } });
+
+    expect(user.fullName).toBe(names.full);
+    expect(user.greet()).toBe(names.greeting);
+    expect(Object.keys(user)).toEqual(['firstName']);
+    expect(instanceToPlain(user)).toEqual({ firstName: 'Ada', names });
   });
 
   it('leaves out a circular reference at a path with enableCircularCheck', () => {

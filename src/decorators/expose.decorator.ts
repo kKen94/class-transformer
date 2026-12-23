@@ -1,21 +1,23 @@
 import type { ClassOrMemberDecorator, ExposeOptions } from '../interfaces/index.js';
-import { addStandardEntry } from '../metadata/standard-metadata.js';
-import { defaultMetadataStorage } from '../metadata/default-metadata-storage.js';
-import { getLegacyTarget, getPropertyName, isDecoratorContext } from '../utils/decorator.util.js';
+import { addDecoratorEntry } from '../metadata/decorator-entries.js';
 
 /** The keys that a path never takes: they would reach the prototypes of the objects on the way. */
 const PROTOTYPE_KEYS: ReadonlySet<unknown> = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
- * Checks the `path` option: two keys or more, each a non-empty string other than `__proto__`, `constructor` and
- * `prototype`, on a property, without the `name` option.
+ * Checks the place that the `name` and `path` options give a property in plain objects: a class takes none, and a
+ * property one of the two. A path has two keys or more, each a non-empty string other than `__proto__`, `constructor`
+ * and `prototype`.
  */
-function checkPath(options: ExposeOptions, propertyName: string | undefined): void {
-  const { path } = options;
+function checkPlace({ name, path }: ExposeOptions, propertyName: string | undefined): void {
+  if (propertyName === undefined) {
+    const given = name !== undefined ? 'name' : path !== undefined ? 'path' : undefined;
+    if (given !== undefined) throw new TypeError(`@Expose() on a class takes no ${given}: give it to properties.`);
+    return;
+  }
   if (path === undefined) return;
-  if (propertyName === undefined) throw new TypeError('@Expose() on a class takes no path: give it to properties.');
   const where = `@Expose() on ${propertyName}`;
-  if (options.name !== undefined) throw new TypeError(`${where} takes a name or a path, not both.`);
+  if (name !== undefined) throw new TypeError(`${where} takes a name or a path, not both.`);
   const keys: unknown = path;
   if (!Array.isArray(keys) || keys.length < 2) {
     throw new TypeError(`${where} takes a path of two keys or more: give a single key as the name option.`);
@@ -33,20 +35,16 @@ function checkPath(options: ExposeOptions, propertyName: string | undefined): vo
 /**
  * Marks a class or a property as exposed. An exposed property is transformed even with the `excludeAll` strategy,
  * and the options can rename it, place it in nested objects, or limit it to some groups, versions or one direction of
- * the transformation.
+ * the transformation. A property takes several, such as one for each direction: a transformation uses the top one of
+ * those that apply to it. On a class, it exposes every property, even with the `excludeAll` strategy.
  *
  * Can be applied to classes, properties, accessors, getters and methods.
  */
 export function Expose(options: ExposeOptions = {}): ClassOrMemberDecorator {
   return (target: unknown, key?: unknown): void => {
-    if (isDecoratorContext(key)) {
-      const propertyName = key.kind === 'class' ? undefined : getPropertyName('Expose', key);
-      checkPath(options, propertyName);
-      addStandardEntry('Expose', key, { kind: 'expose', metadata: { propertyName, options } });
-    } else {
-      const member = getLegacyTarget('Expose', target, key);
-      checkPath(options, member.propertyName);
-      defaultMetadataStorage.addExposeMetadata({ ...member, options });
-    }
+    addDecoratorEntry('Expose', 'any', target, key, propertyName => {
+      checkPlace(options, propertyName);
+      return { kind: 'expose', metadata: { propertyName, options } };
+    });
   };
 }

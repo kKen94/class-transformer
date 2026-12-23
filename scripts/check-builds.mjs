@@ -24,15 +24,17 @@ const BUDGET = {
   // the URLs that plainToInstance takes and the new, empty collections that createInstance must return, to 10640 bytes
   // (17 December 2026); the copies of the subclasses of Array, Set, Map, Date and URL that keep their class and their
   // own properties, the check of the copies of dates and URLs, and the conversions of the subclasses of Date, to 11428
-  // bytes (22 December 2026).
-  bundles: { '.': 11_450 },
+  // bytes (22 December 2026); several @Expose on a property, the groups and versions of @Exclude, the direction option,
+  // findPlainPlace and the refusal of the classes that 1.x decorated, to 11602 bytes (23 December 2026).
+  bundles: { '.': 11_620 },
   // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
   // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, the subclasses of
-  // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), and the
+  // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), the
   // copies of the subclasses of the built-in classes and the conversions of the subclasses of Date, with theirs, to
-  // 93595 bytes (22 December 2026). The two builds of the executor sit side by side in the tarball: it grows by 2 KB
-  // more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
-  tarball: 93_800,
+  // 93595 bytes (22 December 2026), and several @Expose on a property, the direction option and findPlainPlace, with
+  // theirs, to 97700 bytes (23 December 2026). The two builds of the executor sit side by side in the tarball: it grows
+  // by 2 KB more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
+  tarball: 97_900,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -63,12 +65,12 @@ function check(condition, message) {
 
 // The two builds are two copies of the library: each has a storage of its own over the metadata that every copy of
 // the library shares, plain data on the global object.
-const SHARED_DATA_KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
+const SHARED_DATA_KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v2');
 /** @type {import('@kken94/class-transformer').ClassTransformerSharedData} */
 const sharedData = Reflect.get(globalThis, SHARED_DATA_KEY);
 check(
-  Object.getPrototypeOf(sharedData) === Object.prototype && sharedData.version === 1,
-  'The global object holds no shared data of version 1.',
+  Object.getPrototypeOf(sharedData) === Object.prototype && sharedData.version === 2,
+  'The global object holds no shared data of version 2.',
 );
 check(esm.defaultMetadataStorage !== cjs.defaultMetadataStorage, 'The builds share the facade of the storage.');
 
@@ -80,13 +82,17 @@ class Album {
   photo;
 }
 esm.Type(() => Photo)(Album.prototype, 'photo');
-check(sharedData.types.get(Album)?.get('photo') !== undefined, 'The ESM build keeps @Type out of the shared data.');
+esm.Expose({ name: 'cover', toPlainOnly: true })(Album.prototype, 'photo');
+esm.Expose({ name: 'image', toClassOnly: true })(Album.prototype, 'photo');
+check(sharedData.entries.get(Album)?.length === 3, 'The ESM build keeps its decorators out of the shared data.');
+const album = cjs.plainToInstance(Album, { image: {} });
+check(album.photo instanceof Photo, 'The CommonJS build does not see the @Type of the ESM build.');
 check(
-  cjs.plainToInstance(Album, { photo: {} }).photo instanceof Photo,
-  'The CommonJS build does not see the metadata of the ESM build.',
+  Object.keys(cjs.instanceToPlain(album)).join() === 'cover',
+  'The CommonJS build does not see the two @Expose that the ESM build gave to one property.',
 );
 cjs.defaultMetadataStorage.clear();
-check(sharedData.types.size === 0, 'clear() of the CommonJS build leaves the shared data.');
+check(!sharedData.entries.has(Album), 'clear() of the CommonJS build leaves the shared data.');
 check(
   !(esm.plainToInstance(Album, { photo: {} }).photo instanceof Photo),
   'The ESM build keeps the metadata that the CommonJS build cleared.',

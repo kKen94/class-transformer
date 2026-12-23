@@ -25,8 +25,8 @@ export interface ClassTransformOptions {
   excludeExtraneousValues?: boolean;
 
   /**
-   * The groups of the transformation: an `@Expose` or `@Transform` that names groups takes part only when the
-   * transformation has one of them.
+   * The groups of the transformation: an `@Expose`, `@Exclude` or `@Transform` that names groups takes part only when
+   * the transformation has one of them.
    */
   groups?: string[];
 
@@ -35,6 +35,14 @@ export interface ClassTransformOptions {
    * included, to its `until` version, excluded. 0 is a version like any other.
    */
   version?: number;
+
+  /**
+   * Which plain objects `plainToInstance()` reads: those that a client writes (`'input'`, the default), or those that
+   * `instanceToPlain()` wrote with the same options (`'output'`). With `'output'`, the names, the paths, the exclusions
+   * and the strategy are those of `instanceToPlain()`, while the types and the `@Transform` functions stay those of
+   * `plainToInstance()`. The other transformations ignore it.
+   */
+  direction?: 'input' | 'output';
 
   /**
    * Leaves out the properties whose name starts with one of these prefixes: with `['_']`, the properties named like

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import {
+  type ClassConstructor,
   Exclude,
   Expose,
   instanceToInstance,
@@ -97,6 +98,29 @@ describe('a property that a class and its parent both expose', () => {
 
 // A class without @Exclude() or @Expose() of its own takes the strategy of its nearest ancestor that has one: a subclass
 // of a class that exposes only some of its properties never transforms the others.
+describe('a property to which a class and its parent both give a type', () => {
+  it('takes the one of the class, or else of its nearest ancestor that gives one', () => {
+    class Photo {
+      size = 0;
+    }
+    class Portrait extends Photo {}
+    class Page {
+      @Type(() => Photo)
+      cover: Photo;
+    }
+    class Profile extends Page {
+      @Type(() => Portrait)
+      override cover = new Portrait();
+    }
+    class PublicProfile extends Profile {}
+    const typeIn = (cls: ClassConstructor<Page>) => plainToInstance(cls, { cover: { size: 1 } }).cover.constructor;
+
+    expect(typeIn(Page)).toBe(Photo);
+    expect(typeIn(Profile)).toBe(Portrait);
+    expect(typeIn(PublicProfile)).toBe(Portrait);
+  });
+});
+
 describe('@Exclude() and @Expose() on a class', () => {
   function users() {
     @Exclude()

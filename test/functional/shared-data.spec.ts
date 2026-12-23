@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import * as api from '../../src/index';
 import {
   defaultMetadataStorage,
@@ -9,27 +11,19 @@ import {
   TransformationType,
   Type,
 } from '../../src/index';
-import type {
-  AnyClass,
-  ClassTransformerSharedData,
-  DecoratorEntry,
-  ExcludeMetadata,
-  ExposeMetadata,
-  TransformFnParams,
-  TransformMetadata,
-  TypeMetadata,
-} from '../../src/index';
+import type { AnyClass, ClassTransformerSharedData, DecoratorEntry, TransformFnParams } from '../../src/index';
 
 // The metadata that class-transformer shares with its other copies and with other libraries, such as the mapped types of
 // @kken94/class-validator, and the rules by which a class reads it, as the README documents them.
-const KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
-const ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v1');
+const KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v2');
+const ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v2');
+/** Where release 1.x keeps its own. */
+const RELEASE_1_KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v1');
+const RELEASE_1_ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v1');
 // The library defines Symbol.metadata where the runtime lacks it.
 const METADATA = Reflect.get(Symbol, 'metadata') as symbol;
 
 type Api = typeof api;
-type Kind = DecoratorEntry['kind'];
-type AnyRecord = TypeMetadata | TransformMetadata | ExposeMetadata | ExcludeMetadata;
 
 function sharedData(): ClassTransformerSharedData {
   return Reflect.get(globalThis, KEY) as ClassTransformerSharedData;
@@ -60,15 +54,39 @@ async function withGlobalValue(value: unknown, run: () => Promise<void>): Promis
  * Gives a class decorator metadata of its own holding the entries given, as a library that makes classes does: the
  * metadata object inherits from the one of the parent, as the one of a decorated class does.
  */
-function setEntries(cls: AnyClass, entries: unknown): void {
+function setEntries(cls: AnyClass, entries: unknown, key: symbol = ENTRIES): void {
   const parent: unknown = Reflect.get(Object.getPrototypeOf(cls) as object, METADATA);
   const metadata: object = Object.create(typeof parent === 'object' ? parent : null) as object;
-  if (entries !== undefined) Reflect.set(metadata, ENTRIES, entries);
+  if (entries !== undefined) Reflect.set(metadata, key, entries);
   Object.defineProperty(cls, METADATA, { value: metadata, configurable: true, enumerable: true, writable: true });
+}
+
+/** Writes the entries of a class in the shared data, as a library that makes classes does. */
+function shareEntries(cls: AnyClass, entries: unknown): void {
+  const data = sharedData();
+  data.entries.set(cls, entries as DecoratorEntry[]);
+  data.revision++;
+}
+
+/** The two places where a library writes the entries of a class. */
+const places: [string, (cls: AnyClass, entries: unknown) => void][] = [
+  ['the shared data', shareEntries],
+  ['the decorator metadata of the class', setEntries],
+];
+
+/** Runs the garbage collector, which V8 gives to the contexts made once the flag is set. */
+function collectGarbage(): void {
+  setFlagsFromString('--expose-gc');
+  (runInNewContext('gc') as () => void)();
 }
 
 function append(label: string): (params: TransformFnParams) => string {
   return ({ value }) => `${String(value)}>${label}`;
+}
+
+/** An entry of @Transform that adds a label to the value. */
+function transformEntry(propertyName: string, label: string, options = {}): DecoratorEntry {
+  return { kind: 'transform', metadata: { propertyName, transformFn: append(label), options } };
 }
 
 describe('shared data', () => {
@@ -76,98 +94,97 @@ describe('shared data', () => {
     defaultMetadataStorage.clear();
   });
 
-  it('is a plain object of version 1 with four maps, on the global object', () => {
+  it('is a plain object of version 2 with the entries of the classes, on the global object', () => {
     const data = sharedData();
 
     expect(Object.getPrototypeOf(data)).toBe(Object.prototype);
-    expect(data.version).toBe(1);
-    for (const map of [data.types, data.transforms, data.exposes, data.excludes]) expect(map).toBeInstanceOf(Map);
+    expect(Object.keys(data)).toEqual(['version', 'revision', 'entries']);
+    expect(data.version).toBe(2);
+    expect(data.revision).toEqual(expect.any(Number));
+    expect(data.entries).toBeInstanceOf(WeakMap);
   });
 
-  it('holds what the methods of the storage add, by class and property', () => {
+  it('takes the entries of the decorators called as functions, from the first to the last, one write each', () => {
     class Photo {}
     class User {}
-    const type: TypeMetadata = {
-      target: User,
-      propertyName: 'photo',
-      reflectedType: undefined,
-      typeFunction: () => Photo,
-      options: {},
-    };
-    const transforms: TransformMetadata[] = [
-      { target: User, propertyName: 'name', transformFn: append('bottom'), options: {} },
-      { target: User, propertyName: 'name', transformFn: append('top'), options: { toClassOnly: true } },
-    ];
-    const expose: ExposeMetadata = { target: User, propertyName: 'name', options: { name: 'full_name' } };
-    const exclude: ExcludeMetadata = { target: User, propertyName: undefined, options: {} };
+    const { revision } = sharedData();
+    const photoType = (): typeof Photo => Photo;
+    const trim = append('trim');
 
-    defaultMetadataStorage.addTypeMetadata(type);
-    for (const metadata of transforms) defaultMetadataStorage.addTransformMetadata(metadata);
-    defaultMetadataStorage.addExposeMetadata(expose);
-    defaultMetadataStorage.addExcludeMetadata(exclude);
+    Type(photoType)(User.prototype, 'photo');
+    Expose({ name: 'full_name' })(User.prototype, 'name');
+    Expose({ name: 'name', toPlainOnly: true })(User.prototype, 'name');
+    Transform(trim, { toClassOnly: true })(User.prototype, 'name');
+    Exclude()(User);
 
-    const data = sharedData();
-    expect(data.types.get(User)).toEqual(new Map([['photo', type]]));
-    expect(data.transforms.get(User)).toEqual(new Map([['name', transforms]]));
-    expect(data.exposes.get(User)).toEqual(new Map([['name', expose]]));
-    expect(data.excludes.get(User)).toEqual(new Map([[undefined, exclude]]));
+    expect(sharedData().revision).toBe(revision + 5);
+    expect(sharedData().entries.get(User)).toEqual([
+      {
+        kind: 'type',
+        metadata: { propertyName: 'photo', reflectedType: undefined, typeFunction: photoType, options: {} },
+      },
+      { kind: 'expose', metadata: { propertyName: 'name', options: { name: 'full_name' } } },
+      { kind: 'expose', metadata: { propertyName: 'name', options: { name: 'name', toPlainOnly: true } } },
+      { kind: 'transform', metadata: { propertyName: 'name', transformFn: trim, options: { toClassOnly: true } } },
+      { kind: 'exclude', metadata: { propertyName: undefined, options: {} } },
+    ]);
   });
 
-  it('empties its maps on clear(), without replacing them', () => {
-    class User {}
-    const data = sharedData();
-    const maps = () => [data.types, data.transforms, data.exposes, data.excludes];
-    const before = maps();
-    const storage = defaultMetadataStorage;
-    storage.addTypeMetadata({
-      target: User,
-      propertyName: 'name',
-      reflectedType: undefined,
-      typeFunction: () => String,
-      options: {},
-    });
-    storage.addTransformMetadata({ target: User, propertyName: 'name', transformFn: append('x'), options: {} });
-    storage.addExposeMetadata({ target: User, propertyName: 'name', options: {} });
-    storage.addExcludeMetadata({ target: User, propertyName: 'password', options: {} });
-    for (const map of before) expect(map.size).toBe(1);
-
-    storage.clear();
-
-    expect(sharedData()).toBe(data);
-    maps().forEach((map, index) => {
-      expect(map).toBe(before[index]);
-      expect(map.size).toBe(0);
-    });
-  });
-
-  it('applies the metadata added after a class was transformed to the next transformation', () => {
+  it('applies a decorator called after a class was transformed to the next transformation', () => {
     class User {
       name: string;
     }
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed');
 
-    defaultMetadataStorage.addTransformMetadata({
-      target: User,
-      propertyName: 'name',
-      transformFn: append('trimmed'),
-      options: {},
-    });
+    Transform(append('trimmed'))(User.prototype, 'name');
 
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed>trimmed');
   });
 
-  it('applies what another library writes in the maps once it increments the revision', () => {
+  it('applies what another library writes once it increments the revision', () => {
     class User {
       name: string;
     }
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed');
 
     const data = sharedData();
-    const transform: TransformMetadata = { target: User, propertyName: 'name', transformFn: append('x'), options: {} };
-    data.transforms.set(User, new Map([['name', [transform]]]));
+    data.entries.set(User, [transformEntry('name', 'x')]);
     data.revision++;
 
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed>x');
+  });
+
+  it('keeps no class alive, though its decorators were read', async () => {
+    const makeClass = (): WeakRef<AnyClass> => {
+      class Made {
+        name: string;
+      }
+      Expose({ name: 'full_name' })(Made.prototype, 'name');
+      expect(plainToInstance(Made, { full_name: 'Umed' }).name).toBe('Umed');
+      return new WeakRef(Made);
+    };
+    const made = makeClass();
+
+    // A WeakRef holds its target until the job that made it ends.
+    await new Promise(resolve => setTimeout(resolve));
+    collectGarbage();
+
+    expect(made.deref()).toBeUndefined();
+  });
+
+  it('gets a new, empty WeakMap on clear(), and a new revision', () => {
+    class User {}
+    const data = sharedData();
+    Expose()(User.prototype, 'name');
+    const { entries, revision } = data;
+
+    defaultMetadataStorage.clear();
+
+    expect(sharedData()).toBe(data);
+    expect(data.entries).toBeInstanceOf(WeakMap);
+    expect(data.entries).not.toBe(entries);
+    expect(data.entries.has(User)).toBe(false);
+    expect(data.revision).toBe(revision + 1);
   });
 });
 
@@ -189,8 +206,8 @@ describe('decorator entries written by another library', () => {
     { kind: 'exclude', metadata: { propertyName: 'password', options: { toPlainOnly: true } } },
     { kind: 'expose', metadata: { propertyName: 'name', options: {} } },
     // In the order the decorators run, from the bottom up.
-    { kind: 'transform', metadata: { propertyName: 'name', transformFn: append('bottom'), options: {} } },
-    { kind: 'transform', metadata: { propertyName: 'name', transformFn: append('top'), options: {} } },
+    transformEntry('name', 'bottom'),
+    transformEntry('name', 'top'),
   ];
 
   const plain = {
@@ -201,14 +218,14 @@ describe('decorator entries written by another library', () => {
     extra: 'left out',
   };
 
-  it('transform a class as the equivalent decorators do', () => {
+  it.each(places)('transform a class as the equivalent decorators do, from %s', (_name, write) => {
     class Made {
       name: string;
       email: string;
       photo: Photo;
       password: string;
     }
-    setEntries(Made, entries);
+    write(Made, entries);
 
     @Exclude()
     class Decorated {
@@ -248,98 +265,70 @@ describe('decorator entries written by another library', () => {
     });
   });
 
-  it.each([
+  const wrongEntries: [string, unknown][] = [
     ['entries that are not an array', 'entries'],
     ['an entry that is not an object', ['expose']],
     ['an entry without its kind', [{ metadata: { propertyName: 'name', options: {} } }]],
     ['an entry without its metadata', [{ kind: 'expose' }]],
     ['an entry of an unknown kind', [{ kind: 'validate', metadata: { propertyName: 'name', options: {} } }]],
+    ['an entry of the kind toString', [{ kind: 'toString', metadata: { propertyName: 'name', options: {} } }]],
     ['an entry whose metadata is not an object', [{ kind: 'expose', metadata: null }]],
     ['an entry without options', [{ kind: 'expose', metadata: { propertyName: 'name' } }]],
+    ['an entry whose property is a symbol', [{ kind: 'expose', metadata: { propertyName: Symbol('x'), options: {} } }]],
     ['a type without a type function', [{ kind: 'type', metadata: { propertyName: 'photo', options: {} } }]],
+    ['a transform without a function', [{ kind: 'transform', metadata: { propertyName: 'name', options: {} } }]],
     [
       'a transform without a property',
       [{ kind: 'transform', metadata: { propertyName: undefined, transformFn: append('x'), options: {} } }],
     ],
-  ])('refuse %s with a TypeError', (_name, written) => {
+    ['a discriminator of a property', [{ kind: 'discriminator', metadata: { propertyName: 'kind', options: {} } }]],
+  ];
+
+  it.each(
+    places.flatMap(([place, write]) => wrongEntries.map(([name, wrong]) => [name, place, wrong, write] as const)),
+  )('refuse %s with a TypeError, from %s', (_name, _place, wrong, write) => {
     class Made {
       name: string;
     }
-    setEntries(Made, written);
+    write(Made, wrong);
 
-    expect(() => plainToInstance(Made, { name: 'Umed' })).toThrow(TypeError);
+    expect(() => plainToInstance(Made, { name: 'Umed' })).toThrow(
+      new TypeError(
+        'The class Made has decorator entries that this version of class-transformer cannot read: use versions of ' +
+          'the libraries released together.',
+      ),
+    );
+  });
+
+  it('come after those of the shared data on the class itself, as decorators applied above them', () => {
+    class Reading {
+      value: unknown;
+    }
+    const entriesOf = (name: string, cls: AnyClass, transformFn: (params: TransformFnParams) => unknown) =>
+      [
+        { kind: 'type', metadata: { propertyName: 'value', typeFunction: () => cls, options: {} } },
+        { kind: 'expose', metadata: { propertyName: 'value', options: { name } } },
+        { kind: 'transform', metadata: { propertyName: 'value', transformFn, options: {} } },
+      ] as DecoratorEntry[];
+    shareEntries(Reading, entriesOf('shared', String, append('shared')));
+    setEntries(
+      Reading,
+      entriesOf('own', Number, ({ value }) => typeof value),
+    );
+
+    expect(plainToInstance(Reading, { shared: '1', own: '2' })).toEqual({ value: 'number>shared' });
+  });
+
+  it('may give a class a discriminator', () => {
+    class Shape {
+      kind: string;
+    }
+    const options = { property: 'kind', subTypes: [] };
+    shareEntries(Shape, [{ kind: 'discriminator', metadata: { propertyName: undefined, options } }]);
+
+    expect(plainToInstance(Shape, { kind: 'circle' })).toEqual(Object.assign(new Shape(), { kind: 'circle' }));
   });
 });
-
-/**
- * The rules of the README, written out: the chain of a class, its own records (the shared data, then its entries),
- * the nearest class that has a record, the transforms of the whole chain, and the strategy of the nearest class that
- * sets one.
- */
-const reference = {
-  chain(cls: AnyClass): AnyClass[] {
-    const chain = [cls];
-    for (
-      let base: unknown = Object.getPrototypeOf(cls);
-      typeof base === 'function' && base.prototype !== undefined;
-      base = Object.getPrototypeOf(base)
-    ) {
-      chain.push(base as AnyClass);
-    }
-    return chain;
-  },
-
-  own(cls: AnyClass, kind: Kind, propertyName: string | undefined): AnyRecord[] {
-    const data = sharedData();
-    const maps = { type: data.types, transform: data.transforms, expose: data.exposes, exclude: data.excludes };
-    const fromMap: unknown = (maps[kind] as Map<AnyClass, Map<string | undefined, unknown>>)
-      .get(cls)
-      ?.get(propertyName);
-    // A copy: the list of the shared data stays as it is.
-    const records = (Array.isArray(fromMap) ? [...fromMap] : fromMap === undefined ? [] : [fromMap]) as AnyRecord[];
-    const metadata: unknown = Object.hasOwn(cls, METADATA) ? Reflect.get(cls, METADATA) : undefined;
-    const entries = (
-      typeof metadata === 'object' && metadata !== null && Object.hasOwn(metadata, ENTRIES)
-        ? Reflect.get(metadata, ENTRIES)
-        : []
-    ) as DecoratorEntry[];
-    for (const entry of entries) {
-      if (entry.kind === kind && entry.metadata.propertyName === propertyName) {
-        records.push({ ...entry.metadata, target: cls });
-      }
-    }
-    return records;
-  },
-
-  nearest(cls: AnyClass, kind: Kind, propertyName: string): AnyRecord | undefined {
-    for (const member of reference.chain(cls)) {
-      const records = reference.own(member, kind, propertyName);
-      if (records.length > 0) return records.at(-1);
-    }
-    return undefined;
-  },
-
-  transforms(cls: AnyClass, propertyName: string, type: TransformationType): AnyRecord[] {
-    const list = reference.chain(cls).flatMap(member => reference.own(member, 'transform', propertyName));
-    return list.reverse().filter(record => {
-      const { toClassOnly, toPlainOnly } = record.options as { toClassOnly?: boolean; toPlainOnly?: boolean };
-      if (toClassOnly === true && toPlainOnly === true) return true;
-      if (toClassOnly === true) return type !== TransformationType.CLASS_TO_PLAIN;
-      if (toPlainOnly === true) return type === TransformationType.CLASS_TO_PLAIN;
-      return true;
-    });
-  },
-
-  strategy(cls: AnyClass): 'excludeAll' | 'exposeAll' | 'none' {
-    for (const member of reference.chain(cls)) {
-      const exclude = reference.own(member, 'exclude', undefined).length > 0;
-      const expose = reference.own(member, 'expose', undefined).length > 0;
-      if (exclude !== expose) return exclude ? 'excludeAll' : 'exposeAll';
-      if (exclude) return 'none';
-    }
-    return 'none';
-  },
-};
 
 describe('the resolution of the metadata of a hierarchy', () => {
   class Base {}
@@ -349,79 +338,45 @@ describe('the resolution of the metadata of a hierarchy', () => {
   class Empty extends Leaf {}
   // A class with no strategy of its own: it takes the one of Middle, its nearest ancestor that sets one.
   class Branch extends Middle {}
-  const classes: [string, AnyClass][] = [
-    ['Base', Base],
-    ['Middle', Middle],
-    ['Leaf', Leaf],
-    ['Empty', Empty],
-    ['Branch', Branch],
-  ];
-  const properties = ['name', 'age', 'secret', 'nickname'];
 
   beforeEach(() => {
     defaultMetadataStorage.clear();
-    const storage = defaultMetadataStorage;
-    const typeOf = (target: AnyClass, propertyName: string, cls: AnyClass): TypeMetadata => ({
-      target,
-      propertyName,
-      reflectedType: undefined,
-      typeFunction: () => cls,
-      options: {},
-    });
 
-    storage.addTypeMetadata(typeOf(Base, 'name', String));
-    storage.addTransformMetadata({ target: Base, propertyName: 'name', transformFn: append('a'), options: {} });
-    storage.addTransformMetadata({ target: Base, propertyName: 'age', transformFn: append('c'), options: {} });
-    storage.addExcludeMetadata({ target: Base, propertyName: 'secret', options: {} });
-    storage.addExcludeMetadata({ target: Base, propertyName: undefined, options: {} });
-    storage.addTransformMetadata({
-      target: Base,
-      propertyName: 'secret',
-      transformFn: append('h'),
-      options: { toClassOnly: true, toPlainOnly: true },
-    });
+    shareEntries(Base, [
+      {
+        kind: 'type',
+        metadata: { propertyName: 'age', reflectedType: undefined, typeFunction: () => String, options: {} },
+      },
+      transformEntry('name', 'a'),
+      transformEntry('age', 'c'),
+      { kind: 'exclude', metadata: { propertyName: 'secret', options: {} } },
+      { kind: 'exclude', metadata: { propertyName: undefined, options: {} } },
+    ]);
     setEntries(Base, [
       { kind: 'expose', metadata: { propertyName: 'name', options: { name: 'full_name' } } },
       {
         kind: 'type',
         metadata: { propertyName: 'age', reflectedType: undefined, typeFunction: () => Number, options: {} },
       },
-      { kind: 'transform', metadata: { propertyName: 'age', transformFn: append('b'), options: {} } },
+      transformEntry('age', 'b'),
     ]);
 
-    storage.addExposeMetadata({ target: Middle, propertyName: 'name', options: { name: 'nom', toClassOnly: true } });
+    shareEntries(Middle, [
+      { kind: 'expose', metadata: { propertyName: 'name', options: { name: 'nom', toClassOnly: true } } },
+    ]);
     setEntries(Middle, [
-      {
-        kind: 'transform',
-        metadata: { propertyName: 'name', transformFn: append('d'), options: { toPlainOnly: true } },
-      },
+      transformEntry('name', 'd', { toPlainOnly: true }),
       { kind: 'exclude', metadata: { propertyName: 'age', options: { toPlainOnly: true } } },
-      // A property whose only transform applies toward plain objects.
-      {
-        kind: 'transform',
-        metadata: { propertyName: 'nickname', transformFn: append('i'), options: { toPlainOnly: true } },
-      },
       { kind: 'expose', metadata: { propertyName: undefined, options: {} } },
     ]);
 
-    storage.addTypeMetadata(typeOf(Leaf, 'name', String));
-    storage.addTransformMetadata({
-      target: Leaf,
-      propertyName: 'age',
-      transformFn: append('e'),
-      options: { toPlainOnly: true },
-    });
-    storage.addExcludeMetadata({ target: Leaf, propertyName: undefined, options: {} });
+    shareEntries(Leaf, [
+      transformEntry('age', 'e', { toPlainOnly: true }),
+      { kind: 'exclude', metadata: { propertyName: undefined, options: {} } },
+    ]);
     setEntries(Leaf, [
-      {
-        kind: 'type',
-        metadata: { propertyName: 'name', reflectedType: undefined, typeFunction: () => Date, options: {} },
-      },
-      {
-        kind: 'transform',
-        metadata: { propertyName: 'age', transformFn: append('f'), options: { toClassOnly: true } },
-      },
-      { kind: 'transform', metadata: { propertyName: 'name', transformFn: append('g'), options: {} } },
+      transformEntry('age', 'f', { toClassOnly: true }),
+      transformEntry('name', 'g'),
       { kind: 'expose', metadata: { propertyName: 'secret', options: {} } },
       { kind: 'expose', metadata: { propertyName: undefined, options: {} } },
     ]);
@@ -430,30 +385,33 @@ describe('the resolution of the metadata of a hierarchy', () => {
     setEntries(Branch, []);
   });
 
-  it.each(classes)('of %s agrees with the rules of the README', (_name, cls) => {
-    const storage = defaultMetadataStorage;
-    for (const property of properties) {
-      expect(storage.findTypeMetadata(cls, property)).toEqual(reference.nearest(cls, 'type', property));
-      expect(storage.findExposeMetadata(cls, property)).toEqual(reference.nearest(cls, 'expose', property));
-      expect(storage.findExcludeMetadata(cls, property)).toEqual(reference.nearest(cls, 'exclude', property));
-      for (const type of Object.values(TransformationType)) {
-        expect(storage.findTransformMetadatas(cls, property, type)).toEqual(reference.transforms(cls, property, type));
-      }
-    }
-    expect(storage.getStrategy(cls)).toBe(reference.strategy(cls));
+  const plain = { full_name: 'x', nom: 'n', age: '1', secret: 's', extra: 'y' };
+
+  it('gives a class what its nearest ancestors say, and its own strategy or that of the nearest one that has it', () => {
+    // Base: @Exclude() on the class, and the name exposed as full_name.
+    expect(plainToInstance(Base, plain)).toEqual({ name: 'x>a' });
+    // Middle: @Expose() on the class, and the name read as nom, in place of full_name, which is dropped.
+    expect(plainToInstance(Middle, plain)).toEqual({ name: 'n>a', age: '1>b>c', extra: 'y' });
+    expect(plainToInstance(Branch, plain)).toEqual({ name: 'n>a', age: '1>b>c', extra: 'y' });
+    // Leaf: @Exclude() and @Expose() on the class, which give it no strategy. Its @Expose() on secret does not undo the
+    // @Exclude() of Base.
+    expect(plainToInstance(Leaf, plain)).toEqual({ name: 'n>a>g', age: '1>b>c>f', extra: 'y' });
+    expect(plainToInstance(Empty, plain)).toEqual({ name: 'n>a>g', age: '1>b>c>f', extra: 'y' });
+    expect(plainToInstance(Empty, plain, { strategy: 'excludeAll' })).toEqual({ name: 'n>a>g' });
+    expect(plainToInstance(Branch, plain, { strategy: 'excludeAll' })).toEqual({
+      name: 'n>a',
+      age: '1>b>c',
+      extra: 'y',
+    });
   });
 
   it('applies the transforms of the ancestors first, and those of a class from top to bottom', () => {
-    // Base: @Exclude() on the class, and the name exposed as full_name.
-    expect(plainToInstance(Base, { full_name: 'x', age: 'y' })).toEqual({ name: 'x>a' });
-    // Leaf: @Exclude() and @Expose() on the class, which give no strategy; Middle renames name to nom toward the class,
-    // and excludes age toward plain objects.
-    expect(plainToInstance(Leaf, { full_name: 'x', nom: 'n', age: 'y' })).toEqual({
-      full_name: 'x',
-      name: 'n>a>g',
-      age: 'y>b>c>f',
-    });
-    expect(instanceToPlain(Object.assign(new Leaf(), { name: 'x', age: 'y' }))).toEqual({ full_name: 'x>a>d>g' });
+    const properties = { name: 'x', age: 'y', secret: 's' };
+
+    // Middle excludes age toward plain objects, and renames name toward the class only.
+    expect(instanceToPlain(Object.assign(new Base(), properties))).toEqual({ full_name: 'x>a' });
+    expect(instanceToPlain(Object.assign(new Middle(), properties))).toEqual({ full_name: 'x>a>d' });
+    expect(instanceToPlain(Object.assign(new Leaf(), properties))).toEqual({ full_name: 'x>a>d>g' });
   });
 });
 
@@ -471,18 +429,17 @@ describe('two copies of the library', () => {
     class Album {
       photo: unknown;
     }
-    copy.defaultMetadataStorage.addTypeMetadata({
-      target: Album,
-      propertyName: 'photo',
-      reflectedType: undefined,
-      typeFunction: () => Photo,
-      options: {},
-    });
+    copy.Type(() => Photo)(Album.prototype, 'photo');
+    copy.Expose({ name: 'cover' })(Album.prototype, 'photo');
 
-    expect(sharedData().types.get(Album)?.get('photo')?.target).toBe(Album);
-    expect(defaultMetadataStorage.findTypeMetadata(Album, 'photo')?.target).toBe(Album);
-    expect(plainToInstance(Album, { photo: {} }).photo).toBeInstanceOf(Photo);
-    expect(copy.plainToInstance(Album, { photo: {} }).photo).toBeInstanceOf(Photo);
+    const place = { path: ['cover'] };
+    expect(sharedData().entries.get(Album)).toHaveLength(2);
+    expect(defaultMetadataStorage.findPlainPlace(Album, 'photo', TransformationType.PLAIN_TO_CLASS)).toEqual(place);
+    expect(copy.defaultMetadataStorage.findPlainPlace(Album, 'photo', TransformationType.PLAIN_TO_CLASS)).toEqual(
+      place,
+    );
+    expect(plainToInstance(Album, { cover: {} }).photo).toBeInstanceOf(Photo);
+    expect(copy.plainToInstance(Album, { cover: {} }).photo).toBeInstanceOf(Photo);
   });
 
   it('see the metadata that the other adds or clears after they transformed a class', async () => {
@@ -492,84 +449,120 @@ describe('two copies of the library', () => {
     }
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed');
 
-    copy.defaultMetadataStorage.addTransformMetadata({
-      target: User,
-      propertyName: 'name',
-      transformFn: append('copy'),
-      options: {},
-    });
+    copy.Transform(append('copy'))(User.prototype, 'name');
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed>copy');
 
     copy.defaultMetadataStorage.clear();
-    for (const map of Object.values(sharedData()).filter(value => value instanceof Map)) {
-      expect((map as Map<unknown, unknown>).size).toBe(0);
-    }
+    expect(sharedData().entries.has(User)).toBe(false);
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed');
   });
 
-  it('use the data that a copy of an earlier release left, and add to it', async () => {
+  it('use the data that another copy left, and add to it', async () => {
     class Photo {}
     class Album {
       photo: unknown;
       cover: unknown;
     }
-    // The data as release 1.0.0 laid it out, with a record of its decorators.
-    const older = {
-      version: 1,
-      types: new Map([
-        [
-          Album,
-          new Map([
-            [
-              'photo',
-              {
-                target: Album,
-                propertyName: 'photo',
-                reflectedType: undefined,
-                typeFunction: () => Photo,
-                options: {},
-              },
-            ],
-          ]),
-        ],
-      ]),
-      transforms: new Map(),
-      exposes: new Map(),
-      excludes: new Map(),
-    };
+    const typeFunction = (): typeof Photo => Photo;
+    const typeOf = (propertyName: string): DecoratorEntry => ({
+      kind: 'type',
+      metadata: { propertyName, reflectedType: undefined, typeFunction, options: {} },
+    });
+    const older = { version: 2, revision: 7, entries: new WeakMap([[Album, [typeOf('photo')]]]) };
 
     await withGlobalValue(older, async () => {
       const copy = await loadCopy();
       expect(Reflect.get(globalThis, KEY)).toBe(older);
       expect(copy.plainToInstance(Album, { photo: {} }).photo).toBeInstanceOf(Photo);
 
-      copy.defaultMetadataStorage.addTypeMetadata({
-        target: Album,
-        propertyName: 'cover',
-        reflectedType: undefined,
-        typeFunction: () => Photo,
-        options: {},
-      });
-      expect(older.types.get(Album)?.get('cover')?.target).toBe(Album);
+      copy.Type(typeFunction)(Album.prototype, 'cover');
+      expect(older.entries.get(Album)).toEqual([typeOf('photo'), typeOf('cover')]);
+      expect(older.revision).toBe(8);
       expect(copy.plainToInstance(Album, { cover: {} }).cover).toBeInstanceOf(Photo);
-      // Each copy has the methods of its own release, whatever the release that created the data.
-      expect(copy.defaultMetadataStorage.findExposeMetadata(Album, 'photo')).toBeUndefined();
-      expect(copy.defaultMetadataStorage.getStrategy(Album)).toBe('none');
     });
   });
 
   it.each([
-    [
-      'a later version',
-      { version: 2, types: new Map(), transforms: new Map(), exposes: new Map(), excludes: new Map() },
-    ],
-    ['a missing map', { version: 1, types: new Map(), transforms: new Map(), exposes: new Map() }],
-    ['maps that are not maps', { version: 1, types: {}, transforms: {}, exposes: {}, excludes: {} }],
+    ['an earlier version', { version: 1, revision: 0, entries: new WeakMap() }],
+    ['a later version', { version: 3, revision: 0, entries: new WeakMap() }],
+    ['data without entries', { version: 2, revision: 0 }],
+    ['entries that are not a WeakMap', { version: 2, revision: 0, entries: new Map() }],
     ['a value that is not an object', 'storage'],
   ])('refuse to load over %s, and leave it in place', async (_name, value) => {
     await withGlobalValue(value, async () => {
       await expect(loadCopy()).rejects.toThrow(TypeError);
       expect(Reflect.get(globalThis, KEY)).toBe(value);
     });
+  });
+});
+
+// An @Exclude() of release 1.x that this version ignored would send the property that it leaves out.
+describe('a class decorated with release 1.x', () => {
+  class User {
+    password = 'secret';
+  }
+  class Admin extends User {}
+
+  /** The data of release 1.x, with a record of the class in one of its maps. */
+  function release1Data(kind: string, cls: AnyClass): Record<string, unknown> {
+    const maps = { types: new Map(), transforms: new Map(), exposes: new Map(), excludes: new Map() };
+    const record = { target: cls, propertyName: 'password', options: {} };
+    return { version: 1, revision: 1, ...maps, [kind]: new Map([[cls, new Map([['password', record]])]]) };
+  }
+
+  /** The error that names the class, and what to do. */
+  const refusal = new TypeError(
+    'User is decorated with class-transformer 1.x, which this version cannot read: use one version of ' +
+      '@kken94/class-transformer.',
+  );
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, RELEASE_1_KEY);
+    Reflect.deleteProperty(User, METADATA);
+    defaultMetadataStorage.clear();
+  });
+
+  it.each(['types', 'transforms', 'exposes', 'excludes'])('is refused when the map of the %s has it', kind => {
+    Reflect.set(globalThis, RELEASE_1_KEY, release1Data(kind, User));
+
+    expect(() => instanceToPlain(new User())).toThrow(refusal);
+    expect(() => plainToInstance(User, {})).toThrow(refusal);
+    expect(() => defaultMetadataStorage.getExposedMetadatas(User)).toThrow(refusal);
+  });
+
+  it('is refused when its decorator metadata holds entries of 1.x', () => {
+    const metadata = { propertyName: 'password', options: {} };
+    setEntries(User, [{ kind: 'exclude', metadata }], RELEASE_1_ENTRIES);
+
+    expect(() => instanceToPlain(new User())).toThrow(refusal);
+  });
+
+  it('is refused as the parent of another class too, by its own name', () => {
+    Reflect.set(globalThis, RELEASE_1_KEY, release1Data('excludes', User));
+    expect(() => instanceToPlain(new Admin())).toThrow(refusal);
+    Reflect.deleteProperty(globalThis, RELEASE_1_KEY);
+    defaultMetadataStorage.clear();
+
+    setEntries(User, [], RELEASE_1_ENTRIES);
+    expect(() => instanceToPlain(new Admin())).toThrow(refusal);
+  });
+
+  it('refuses no other class, and never makes the data of 1.x', () => {
+    expect(instanceToPlain(new User())).toEqual({ password: 'secret' });
+    expect(Reflect.has(globalThis, RELEASE_1_KEY)).toBe(false);
+
+    class Other {}
+    Reflect.set(globalThis, RELEASE_1_KEY, release1Data('excludes', Other));
+    defaultMetadataStorage.clear();
+    expect(instanceToPlain(new User())).toEqual({ password: 'secret' });
+  });
+
+  it.each([
+    ['a value that is not an object', 'storage'],
+    ['an object without the maps', { version: 1 }],
+  ])('is not looked for in %s', (_name, data) => {
+    Reflect.set(globalThis, RELEASE_1_KEY, data);
+
+    expect(instanceToPlain(new User())).toEqual({ password: 'secret' });
   });
 });

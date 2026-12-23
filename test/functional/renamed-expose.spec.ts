@@ -138,7 +138,7 @@ describe('a property renamed by @Expose', () => {
     expect(plainToInstance(Leaf, { base_label: 'b', middle_label: 'c' })).toMatchObject({ label: 'c' });
   });
 
-  it('fills the first property exposed under a name that two properties share', () => {
+  it('fills every property exposed under a name that two properties share', () => {
     class Item {
       @Expose({ name: 'id' })
       itemId: string;
@@ -147,7 +147,33 @@ describe('a property renamed by @Expose', () => {
       legacyId: string;
     }
 
-    expect(plainToInstance(Item, { id: '7' })).toEqual({ itemId: '7' });
+    expect(plainToInstance(Item, { id: '7' })).toEqual({ itemId: '7', legacyId: '7' });
+  });
+
+  it('is left out by the prefix of its key in the object that is transformed', () => {
+    class Item {
+      @Expose({ name: '_id' })
+      id = 0;
+
+      @Expose({ name: 'note' })
+      _note = '';
+    }
+    const options = { excludePrefixes: ['_'] };
+    const item = Object.assign(new Item(), { id: 1, _note: 'n' });
+    const plain = instanceToPlain(item, options);
+
+    expect(plain).toEqual({ _id: 1 });
+    expect(instanceToInstance(item, options)).toEqual({ id: 1, _note: '' });
+    expect(plainToInstance(Item, { _id: 1, note: 'n' }, options)).toEqual({ id: 0, _note: 'n' });
+    expect(plainToInstance(Item, plain, { ...options, direction: 'output' })).toEqual({ id: 1, _note: '' });
+  });
+
+  it('is a property of a class, never the class itself', () => {
+    expect(() => {
+      @Expose({ name: 'full_name' })
+      class OnClass {}
+      return OnClass;
+    }).toThrow(new TypeError('@Expose() on a class takes no name: give it to properties.'));
   });
 
   describe('in one direction only', () => {

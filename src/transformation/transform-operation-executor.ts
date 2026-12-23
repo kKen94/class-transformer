@@ -1,6 +1,8 @@
 import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
+import { getClassMetadata } from '../metadata/class-metadata.js';
+import type { ClassView, PlainPath } from '../metadata/class-view.js';
 import { type AnyObject, classOf, defineValue, isObject, isPromise } from '../utils/index.js';
 import {
   addOnceSettled,
@@ -22,10 +24,10 @@ import {
   copyClassOf,
   isCollectionOf,
   isCollectionSubclass,
-  isProtectedMember,
   newCollection,
   newInstance,
   objectClassOf,
+  takesKey,
 } from './instances.js';
 import { KeyExtrasFinder } from './key-extras-finder.js';
 import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
@@ -40,7 +42,7 @@ import {
   writeProperty,
 } from './object-writes.js';
 import { Pending, settled } from './pending.js';
-import { getPathProperties, getPropertyKeys, getStateKeys, type KeyExtras } from './property-keys.js';
+import { getPropertyKeys, getStateKeys } from './property-keys.js';
 import { getValueType, isRecordSource, type ValueType } from './value-types.js';
 
 /**
@@ -71,9 +73,10 @@ export class TransformOperationExecutor {
   #stopped = false;
   /** The `exposeUnsetFields` option. */
   readonly #exposeUnsetFields: boolean;
-  /** Whether the options turn on what `KeyExtrasFinder` looks for: else only the paths of a class can. */
-  readonly #extrasByOptions: boolean;
-  #keyExtras: KeyExtrasFinder | undefined;
+  /** What the decorators of the class of the last object say: the elements of an array mostly have one class. */
+  #lastView: ClassView | undefined;
+  /** Finds what else chooses the keys of the instances of classes, when an option turns it on. */
+  readonly #keyExtras: KeyExtrasFinder | undefined;
 
   /**
    * @param rootClass - The class to transform the value given to the transform function into.
@@ -96,7 +99,9 @@ export class TransformOperationExecutor {
     const later = isAsync ? this.#later.bind(this) : undefined;
     this.#call = { type: transformationType, options, signal: isAsync ? options.signal : undefined, later };
     this.#exposeUnsetFields = Boolean(options.exposeUnsetFields);
-    this.#extrasByOptions = options.namingPolicy !== undefined || options.excludeExtraneousValues === true;
+    const hasKeyExtras =
+      options.namingPolicy !== undefined || options.excludeExtraneousValues === true || options.direction === 'output';
+    this.#keyExtras = hasKeyExtras ? new KeyExtrasFinder(transformationType, options) : undefined;
   }
 
   /** Stops an async transformation that has failed or aborted: the work still to come is skipped. */
@@ -164,8 +169,9 @@ export class TransformOperationExecutor {
     if (isMap) return this.#transformObject(value, targetType, true, omittedKey);
     const dateOrURL = copyDateOrURL(value, targetType, this.#toPlain);
     if (dateOrURL !== undefined) {
-      const isState = !this.#toPlain && hasOwnState(dateOrURL) && hasOwnState(value);
-      return isState ? this.#copyOwnState(value, dateOrURL, omittedKey) : dateOrURL;
+      const cls = this.#toPlain ? undefined : classOf(dateOrURL);
+      const isState = cls !== undefined && hasOwnState(dateOrURL) && hasOwnState(value);
+      return isState ? this.#copyOwnState(value, dateOrURL, cls, omittedKey) : dateOrURL;
     }
     const copy = copyBuiltInValue(value);
     if (copy !== undefined) return copy;
@@ -178,11 +184,11 @@ export class TransformOperationExecutor {
    * Gives the copy of an instance of a subclass of `Date` or `URL` the own properties of the instance, transformed as
    * those of any other instance are.
    */
-  #copyOwnState(value: AnyObject, copy: object, omittedKey: string | undefined): unknown {
+  #copyOwnState(value: AnyObject, copy: object, cls: AnyClass, omittedKey: string | undefined): unknown {
     this.#enter(value, true);
     try {
-      const walk = newWalk(value, copy, classOf(copy));
-      this.#transformKeys(walk, getStateKeys(walk.metadata, value, this.#options), omittedKey);
+      const walk = newWalk(value, copy, this.#viewOf(cls));
+      this.#transformKeys(walk, getStateKeys(cls, walk, this.#options), omittedKey);
       return finishWalk(walk);
     } finally {
       this.#leave(value, true);
@@ -257,6 +263,14 @@ export class TransformOperationExecutor {
     this.#depth--;
     if (isObjectLevel) this.#objectDepth--;
     if (this.#options.enableCircularCheck) this.#recursionStack.delete(value);
+  }
+
+  /** What the decorators of a class say in this transformation. */
+  #viewOf(cls: AnyClass): ClassView {
+    if (this.#lastView?.target !== cls) {
+      this.#lastView = getClassMetadata(cls).view(this.#transformationType, this.#options);
+    }
+    return this.#lastView;
   }
 
   /** Tells a value that the circular check leaves out: an object being walked. */
@@ -346,7 +360,8 @@ export class TransformOperationExecutor {
       const cls = objectClassOf(value, targetType);
       const makesInstance = !this.#toPlain && cls !== undefined && cls !== Object;
       const newValue = makesInstance ? newInstance(this.#options, cls, value) : {};
-      return this.#transformProperties(newWalk(value, newValue, cls, newValue instanceof Map), omittedKey);
+      const view = cls === undefined ? undefined : this.#viewOf(cls);
+      return this.#transformProperties(newWalk(value, newValue, view, newValue instanceof Map), omittedKey);
     } finally {
       this.#leave(value, true);
     }
@@ -389,29 +404,27 @@ export class TransformOperationExecutor {
    * @param omittedKey - The discriminator property to leave out of a new instance.
    */
   #transformProperties(walk: Walk, omittedKey?: string): unknown {
-    const { value, newValue, cls, metadata } = walk;
-    const type = this.#transformationType;
+    const { newValue, view } = walk;
+    // The keys of plain data, whose class is Object, keep their names.
     const extras =
-      this.#extrasByOptions || metadata?.hasPaths === true
-        ? (this.#keyExtras ??= new KeyExtrasFinder(type, this.#options)).find(cls, metadata, newValue as AnyObject)
-        : undefined;
-    const keys = getPropertyKeys(metadata, value, type, this.#options, extras);
+      view === undefined || view.target === Object ? undefined : this.#keyExtras?.find(view, newValue as AnyObject);
+    const keys = getPropertyKeys(walk, this.#transformationType, this.#options, extras);
     this.#transformKeys(walk, keys, omittedKey);
-    if (extras !== undefined && extras.paths.length > 0) this.#transformPaths(walk, keys, extras);
+    if (view?.hasPaths) this.#transformPaths(walk, view, keys);
     return finishWalk(walk);
   }
 
-  /** Transforms the properties of an object that the keys name, each with its key on the new object. */
-  #transformKeys(walk: Walk, keys: ReadonlyMap<string, string>, omittedKey: string | undefined): void {
-    const { value, newValue, cls, entries } = walk;
-    // Only the properties of an instance of a class have members to protect: a plain object, or the entries of a Map,
-    // take any key but __proto__, which would set the prototype of a new object.
-    const protects = !this.#toPlain && !entries && cls !== undefined && cls !== Object;
-    for (const [key, newKey] of keys) {
-      if (key === omittedKey || (newKey === '__proto__' && !entries)) continue;
-      if (protects && isProtectedMember(newValue as AnyObject, newKey)) continue;
+  /** Transforms the properties of an object that have a name in plain objects: each with that name. */
+  #transformKeys(walk: Walk, keys: ReadonlyMap<string, PlainPath>, omittedKey: string | undefined): void {
+    const { value } = walk;
+    const toClass = this.#transformationType === TransformationType.PLAIN_TO_CLASS;
+    for (const [property, name] of keys) {
+      if (typeof name !== 'string') continue;
+      const key = toClass ? name : property;
+      const newKey = this.#toPlain ? name : property;
+      if (key === omittedKey || !takesKey(walk, newKey, this.#toPlain)) continue;
       // Read the property once: a getter runs once.
-      this.#transformProperty(walk, key, newKey, value[key]);
+      this.#transformProperty(walk, property, newKey, value[key]);
     }
   }
 
@@ -424,7 +437,7 @@ export class TransformOperationExecutor {
    */
   #transformOwnProperties(value: object, copy: object, cls: AnyClass, filled: unknown): unknown {
     const after = filled instanceof Pending ? filled.promise : undefined;
-    const walk = newWalk(value, copy, cls);
+    const walk = newWalk(value, copy, this.#viewOf(cls));
     return this.#transformProperties(after === undefined ? walk : { ...walk, writes: [after], after });
   }
 
@@ -432,28 +445,25 @@ export class TransformOperationExecutor {
    * Transforms the properties at a path: read from the nested plain objects of the value, or written into new ones
    * after the other properties.
    */
-  #transformPaths(walk: Walk, keys: ReadonlyMap<string, string>, extras: KeyExtras): void {
+  #transformPaths(walk: Walk, { target }: ClassView, keys: ReadonlyMap<string, PlainPath>): void {
     const { value, newValue } = walk;
-    const type = this.#transformationType;
-    const writer = this.#toPlain ? new PathWriter(newValue as AnyObject, extras.cls, keys) : undefined;
-    for (const { propertyName, options } of getPathProperties(extras.metadata, type, this.#options, extras.paths)) {
+    const writer = this.#toPlain ? new PathWriter(newValue as AnyObject, target, keys) : undefined;
+    for (const [property, path] of keys) {
+      if (typeof path === 'string') continue;
       if (writer === undefined) {
-        const found = readPath(value, options.path);
-        if (found.found) this.#transformProperty(walk, options.path[0], propertyName, found.value);
+        const found = readPath(value, path);
+        const isTaken = found.found && takesKey(walk, property, false);
+        if (isTaken) this.#transformProperty(walk, property, property, found.value);
         continue;
       }
-      const finalValue = this.#propertyValue(walk, propertyName, propertyName, value[propertyName]);
-      if (finalValue === SKIPPED) continue;
-      writeAtPath(walk, writer, propertyName, options.path, finalValue, this.#exposeUnsetFields);
+      const finalValue = this.#propertyValue(walk, property, value[property]);
+      if (finalValue !== SKIPPED) writeAtPath(walk, writer, property, path, finalValue, this.#exposeUnsetFields);
     }
   }
 
-  /**
-   * Transforms the property `key` of an object, whose value is `rawValue`, and sets the result on the new object under
-   * `newKey`.
-   */
-  #transformProperty(walk: Walk, key: string, newKey: string, rawValue: unknown): void {
-    const finalValue = this.#propertyValue(walk, key, newKey, rawValue);
+  /** Transforms a property of an object, whose value is `rawValue`, and sets the result on the new object. */
+  #transformProperty(walk: Walk, property: string, newKey: string, rawValue: unknown): void {
+    const finalValue = this.#propertyValue(walk, property, rawValue);
     if (finalValue !== SKIPPED) this.#write(walk, newKey, finalValue);
   }
 
@@ -468,24 +478,21 @@ export class TransformOperationExecutor {
   }
 
   /**
-   * The new value of the property `key` of an object, whose value is `rawValue`; or `SKIPPED` for a circular reference
-   * that the transformation leaves out.
+   * The new value of a property of an object, whose value is `rawValue`; or `SKIPPED` for a circular reference that the
+   * transformation leaves out.
    */
-  #propertyValue(walk: Walk, key: string, newKey: string, rawValue: unknown): unknown {
-    const { value, metadata } = walk;
-    const type = this.#transformationType;
-    // The name of the property in the class, which its decorators know: the new name when transforming to a class.
-    const propertyName = type === TransformationType.PLAIN_TO_CLASS ? newKey : key;
+  #propertyValue(walk: Walk, property: string, rawValue: unknown): unknown {
+    const { value, view } = walk;
     // A method gives what it returns to a plain object. Transforming to a class never calls the functions of the
     // source (typestack/class-transformer#596): one that a property holds, such as a comparator, is its value.
     const subValue = typeof rawValue === 'function' && this.#toPlain ? (rawValue.call(value) as unknown) : rawValue;
     if (this.#isCircular(subValue)) {
-      if (type !== TransformationType.CLASS_TO_CLASS) return SKIPPED;
-      return applyCustomTransforms(this.#call, subValue, metadata, key, value);
+      if (this.#transformationType !== TransformationType.CLASS_TO_CLASS) return SKIPPED;
+      return applyCustomTransforms(this.#call, subValue, view, property, value);
     }
     return this.#toPlain
-      ? this.#toPlainValue(walk, propertyName, rawValue, subValue)
-      : this.#toClassValue(walk, propertyName, newKey, subValue);
+      ? this.#toPlainValue(walk, property, rawValue, subValue)
+      : this.#toClassValue(walk, property, subValue);
   }
 
   /**
@@ -496,7 +503,7 @@ export class TransformOperationExecutor {
     if (this.#async && isPromise(rawValue)) {
       return this.#laterValue(rawValue, data => this.#toPlainValue(walk, propertyName, data, data));
     }
-    const transformed = applyCustomTransforms(this.#call, rawValue, walk.metadata, propertyName, walk.value);
+    const transformed = applyCustomTransforms(this.#call, rawValue, walk.view, propertyName, walk.value);
     // No custom transformation changed the value: transform the value itself, for a method what it returns.
     if (transformed === rawValue) return this.#typedValue(walk, propertyName, subValue);
     const valueType = getValueType(this.#transformationType, this.#options, walk, propertyName, subValue);
@@ -509,30 +516,28 @@ export class TransformOperationExecutor {
    * The value of a property transformed to a class: the type first, then the custom transformations. The async
    * transformations transform what a promise resolves to.
    */
-  #toClassValue(walk: Walk, propertyName: string, newKey: string, subValue: unknown): unknown {
+  #toClassValue(walk: Walk, propertyName: string, subValue: unknown): unknown {
+    const { newValue, view } = walk;
     if (this.#async && isPromise(subValue)) {
       return this.#laterValue(
         subValue,
-        data => this.#toClassValue(walk, propertyName, newKey, data),
-        data => applyCustomTransforms(this.#call, data, walk.metadata, propertyName, walk.value),
+        data => this.#toClassValue(walk, propertyName, data),
+        data => applyCustomTransforms(this.#call, data, view, propertyName, walk.value),
       );
     }
-    const { cls, newValue } = walk;
     // Without a value, exposeDefaultValues keeps the initializer of the new instance, which the custom
     // transformations then receive as they would receive a value.
     const typed =
       subValue === undefined &&
       this.#options.exposeDefaultValues &&
-      cls !== undefined &&
-      cls !== Object &&
+      view !== undefined &&
+      view.target !== Object &&
       !walk.entries
-        ? (newValue as AnyObject)[newKey]
+        ? (newValue as AnyObject)[propertyName]
         : this.#typedValue(walk, propertyName, subValue);
     return typed instanceof Pending
-      ? this.#later(typed.promise, data =>
-          applyCustomTransforms(this.#call, data, walk.metadata, propertyName, walk.value),
-        )
-      : applyCustomTransforms(this.#call, typed, walk.metadata, propertyName, walk.value);
+      ? this.#later(typed.promise, data => applyCustomTransforms(this.#call, data, view, propertyName, walk.value))
+      : applyCustomTransforms(this.#call, typed, view, propertyName, walk.value);
   }
 
   /**

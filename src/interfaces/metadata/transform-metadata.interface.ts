@@ -1,5 +1,5 @@
 import type { AnyClass } from '../class-constructor.type.js';
-import type { TransformOptions } from '../decorator-options/transform-options.interface.js';
+import type { TransformOptions } from '../decorator-options/transform-options.type.js';
 import type { TransformFnParams } from './transform-fn-params.interface.js';
 
 /**

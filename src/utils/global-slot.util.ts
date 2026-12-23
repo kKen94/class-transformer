@@ -5,7 +5,7 @@
  * value, the one `create` makes is stored. A value that `read` refuses throws a `TypeError`: replacing it would split
  * the metadata between the copies.
  *
- * @param key - The registered symbol, such as `Symbol.for('@kken94/class-transformer.metadata-storage.v1')`.
+ * @param key - The registered symbol, such as `Symbol.for('@kken94/class-transformer.metadata-storage.v2')`.
  * @param read - Returns the value found under the key in a shape this copy can use, or undefined.
  * @param create - Makes the value when the global object has none.
  */
