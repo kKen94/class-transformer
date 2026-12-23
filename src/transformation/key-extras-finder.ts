@@ -6,6 +6,16 @@ import { newInstance } from './instances.js';
 import { getPlainNames, type PlainNames, takesUnexposed } from './plain-names.js';
 import type { KeyExtras } from './property-keys.js';
 
+/** The finder of a transformation, when an option makes the keys depend on more than the decorators. */
+export function getKeyExtrasFinder(
+  type: TransformationType,
+  options: ClassTransformOptions,
+): KeyExtrasFinder | undefined {
+  const { namingPolicy, excludeExtraneousValues, direction } = options;
+  const isNeeded = namingPolicy !== undefined || excludeExtraneousValues === true || direction === 'output';
+  return isNeeded ? new KeyExtrasFinder(type, options) : undefined;
+}
+
 /**
  * Finds, for one transformation, what chooses the keys of the instances of classes besides their decorators: the
  * declared properties that `excludeExtraneousValues` keeps, and what the keys of plain objects fill with a naming

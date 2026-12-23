@@ -1,3 +1,4 @@
+import type { ClassTransformOptions } from '../interfaces/index.js';
 import type { ClassView, PathKeys } from '../metadata/class-view.js';
 import { type AnyObject, isObject, isPlainObject, ownKeysOf, toPropertyKey } from '../utils/index.js';
 import type { PathWriter } from './path-writer.js';
@@ -42,6 +43,15 @@ export interface WriteRules {
   readonly skipsUndefined: boolean;
 }
 
+/** The values that the new objects of a transformation go without. */
+export function writeRulesOf(toPlain: boolean, options: ClassTransformOptions): WriteRules {
+  return {
+    skipsFunctions: toPlain,
+    skipsNull: options.exposeNullFields === false,
+    skipsUndefined: options.exposeUnsetFields === false,
+  };
+}
+
 /** The object, record or `Map` being transformed, and the new object being built. */
 export interface Walk extends ObjectClass {
   readonly value: AnyObject;
@@ -61,6 +71,8 @@ export interface Walk extends ObjectClass {
   sent: ReadonlyMap<string, unknown> | undefined;
   /** The writes of the values that an async transformation waits for. */
   writes: Promise<unknown>[] | undefined;
+  /** The properties that `refuse` left out of the new object. */
+  refused: Set<string> | undefined;
 }
 
 /**
@@ -83,8 +95,20 @@ export function newWalk(
 ): Walk {
   const writes = after === undefined ? undefined : [after];
   const [source, target] = [value as AnyObject, newValue as AnyObject];
-  const sent = undefined;
-  return { value: source, newValue: target, view, bound, omittedKey, subtype, rules, entries, after, sent, writes };
+  return {
+    value: source,
+    newValue: target,
+    view,
+    bound,
+    omittedKey,
+    subtype,
+    rules,
+    entries,
+    after,
+    sent: undefined,
+    writes,
+    refused: undefined,
+  };
 }
 
 /**
@@ -93,6 +117,15 @@ export function newWalk(
  * promise may resolve to it.
  */
 export const SKIPPED: unique symbol = Symbol('skipped');
+
+/**
+ * Leaves out of a new object a property for which there is a value: one that the object keeps as it is, such as a
+ * method, or one that a condition of `@Exclude` leaves out.
+ */
+export function refuse(walk: Walk, property: string): typeof SKIPPED {
+  (walk.refused ??= new Set()).add(property);
+  return SKIPPED;
+}
 
 /** A new value for a place that nothing can be left out of, such as a promise: undefined instead of `SKIPPED`. */
 export function unlessSkipped(value: unknown): unknown {
@@ -206,10 +239,22 @@ function holdsUndefined(object: AnyObject, key: string): boolean {
  * Removes the own properties of a new instance that hold `undefined`, such as the class fields without a value, which
  * every instance has. The elements of an array are none of them, and a property that cannot be deleted stays.
  */
-export function withoutUnsetFields(instance: unknown): unknown {
+function withoutUnsetFields(instance: unknown): unknown {
   if (!isObject(instance)) return instance;
   for (const key of ownKeysOf(instance)) if (holdsUndefined(instance, key)) Reflect.deleteProperty(instance, key);
   return instance;
+}
+
+/**
+ * An instance that a transformation made, once it has all its values: with `exposeUnsetFields: false`, without the
+ * class fields that nothing has set.
+ *
+ * @param made - The instance, or in an async transformation a `Pending` of it.
+ * @param rules - The values that the new objects go without.
+ */
+export function completed(made: unknown, { skipsUndefined }: WriteRules): unknown {
+  if (!skipsUndefined) return made;
+  return made instanceof Pending ? new Pending(made.promise.then(withoutUnsetFields)) : withoutUnsetFields(made);
 }
 
 /**

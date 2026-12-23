@@ -1,6 +1,7 @@
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
 import type { ClassView, PlainPath } from '../metadata/class-view.js';
+import { type DroppedKeys, getDroppedKeys } from '../metadata/validation-data.js';
 import { type AnyObject, classOf, isObject, isPlainObject, readProperty, toPropertyKey } from '../utils/index.js';
 import {
   addOnceSettled,
@@ -20,6 +21,7 @@ import {
 import { ClassFinder } from './class-finder.js';
 import { convertValue, copyDateOrURL, isConversionTarget, isStrictTarget } from './conversions.js';
 import { applyCustomTransforms, callExposed, isExcluded, type TransformCall } from './custom-transforms.js';
+import { recordDroppedKeys } from './dropped-keys.js';
 import { callToJSON, ForeignValues } from './foreign-values.js';
 import {
   copyClassOf,
@@ -32,20 +34,22 @@ import {
   ownClassOf,
   takesKey,
 } from './instances.js';
-import { KeyExtrasFinder } from './key-extras-finder.js';
+import { getKeyExtrasFinder, type KeyExtrasFinder } from './key-extras-finder.js';
 import {
+  completed,
   finishWalk,
   isLeftOut,
   newWalk,
   NO_CLASS,
   put,
+  refuse,
   SKIPPED,
   unlessSkipped,
   type Walk,
-  withoutUnsetFields,
   writeAtPath,
   writeProperty,
   type WriteRules,
+  writeRulesOf,
 } from './object-writes.js';
 import { PathWriter, readPath } from './path-writer.js';
 import { Pending, quiet, settled } from './pending.js';
@@ -92,6 +96,8 @@ export class TransformOperationExecutor {
   readonly #rules: WriteRules;
   /** Finds what else chooses the keys of the instances of classes, when an option turns it on. */
   readonly #keyExtras: KeyExtrasFinder | undefined;
+  /** Where class-validator reads the keys that the new instances did not take, when the application loads it. */
+  readonly #droppedKeys: DroppedKeys | undefined;
 
   /**
    * @param type - The direction of the transformation.
@@ -126,14 +132,9 @@ export class TransformOperationExecutor {
       foreign: this.#foreign,
       later: isAsync ? this.#later.bind(this) : undefined,
     };
-    this.#rules = {
-      skipsFunctions: this.#toPlain,
-      skipsNull: options.exposeNullFields === false,
-      skipsUndefined: options.exposeUnsetFields === false,
-    };
-    const hasKeyExtras =
-      options.namingPolicy !== undefined || options.excludeExtraneousValues === true || options.direction === 'output';
-    this.#keyExtras = hasKeyExtras ? new KeyExtrasFinder(type, options) : undefined;
+    this.#rules = writeRulesOf(this.#toPlain, options);
+    this.#keyExtras = getKeyExtrasFinder(type, options);
+    this.#droppedKeys = this.#toClass ? getDroppedKeys() : undefined;
   }
 
   /** Stops an async transformation that has failed or aborted: the work still to come is skipped. */
@@ -206,7 +207,7 @@ export class TransformOperationExecutor {
     if (value == null || place === NO_TYPE || place.isMap || place.isRecord) return value;
     const type = place.typeOf === undefined ? place.type : place.typeOf(value);
     if (NodeBuffer !== undefined && type === NodeBuffer) return toBuffer(value, NodeBuffer);
-    return isStrictTarget(type, this.#toPlain) ? this.#complete(convertValue(type, value)) : value;
+    return isStrictTarget(type, this.#toPlain) ? completed(convertValue(type, value), this.#rules) : value;
   }
 
   /** Transforms an array, a `Set` or a `Map`. */
@@ -279,23 +280,12 @@ export class TransformOperationExecutor {
    */
   #copyOwnState(value: AnyObject, copy: object, place: ValueType): unknown {
     const cls = this.#toPlain || !hasOwnState(copy) || !hasOwnState(value) ? undefined : classOf(copy);
-    if (cls === undefined) return this.#complete(copy);
+    if (cls === undefined) return completed(copy, this.#rules);
     this.#position.enter(value, true);
     const walk = newWalk(value, copy, this.#classes.ofCopy(cls, place), this.#rules);
     this.#transformKeys(walk, getStateKeys(cls, walk, this.#options));
     this.#position.leave(value, true);
-    return this.#complete(finishWalk(walk));
-  }
-
-  /**
-   * An instance that the transformation made, once it has all its values: with `exposeUnsetFields: false`, without the
-   * class fields that nothing has set.
-   *
-   * @param made - The instance, or in an async transformation a `Pending` of it.
-   */
-  #complete(made: unknown): unknown {
-    if (!this.#rules.skipsUndefined) return made;
-    return made instanceof Pending ? new Pending(made.promise.then(withoutUnsetFields)) : withoutUnsetFields(made);
+    return completed(finishWalk(walk), this.#rules);
   }
 
   /**
@@ -430,7 +420,7 @@ export class TransformOperationExecutor {
     const newValue = made ?? (cls === undefined ? {} : newInstance(this.#options, cls, value));
     const result = this.#transformProperties(newWalk(value, newValue, found, this.#rules, newValue instanceof Map));
     this.#position.leave(value, true);
-    return cls === undefined ? result : this.#complete(result);
+    return cls === undefined ? result : completed(result, this.#rules);
   }
 
   /**
@@ -441,6 +431,7 @@ export class TransformOperationExecutor {
     const keys = getPropertyKeys(walk, this.#type, this.#options, this.#keyExtras, this.#foreign);
     this.#transformKeys(walk, keys);
     if (walk.view?.hasPaths) this.#transformPaths(walk, walk.view, keys);
+    if (this.#droppedKeys && walk.view?.isValidated) recordDroppedKeys(this.#droppedKeys, walk, keys, this.#options);
     return finishWalk(walk);
   }
 
@@ -451,7 +442,11 @@ export class TransformOperationExecutor {
       if (typeof name !== 'string') continue;
       const key = this.#toClass ? name : property;
       const newKey = this.#toPlain ? name : property;
-      if (key === omittedKey || !takesKey(walk, newKey, this.#toPlain)) continue;
+      if (key === omittedKey) continue;
+      if (!takesKey(walk, newKey, this.#toPlain)) {
+        refuse(walk, newKey);
+        continue;
+      }
       this.#position.moveTo(key);
       // Read the property once: a getter runs once.
       const read = sent?.has(property) ? sent.get(property) : readProperty(value, key);
@@ -468,10 +463,10 @@ export class TransformOperationExecutor {
    * resolved: the properties are read and transformed at once, as every other value is, and written after them.
    */
   #completeCollection(value: object, newValue: object, cls: AnyClass, filled: unknown): unknown {
-    if (!this.#isCopy) return this.#complete(filled);
+    if (!this.#isCopy) return completed(filled, this.#rules);
     const after = filled instanceof Pending ? filled.promise : undefined;
     const walk = newWalk(value, newValue, this.#classes.ofCopy(cls, NO_TYPE), this.#rules, false, after);
-    return this.#complete(this.#transformProperties(walk));
+    return completed(this.#transformProperties(walk), this.#rules);
   }
 
   /**
@@ -485,8 +480,8 @@ export class TransformOperationExecutor {
       if (typeof path === 'string') continue;
       this.#position.moveTo(path);
       if (writer === undefined) {
-        if (takesKey(walk, property, false))
-          this.#write(walk, property, this.#valueAtPath(walk, property, value, path));
+        if (!takesKey(walk, property, false)) refuse(walk, property);
+        else this.#write(walk, property, this.#valueAtPath(walk, property, value, path));
         continue;
       }
       writeAtPath(walk, writer, property, path, this.#propertyValue(walk, property, readProperty(value, property)));
@@ -551,7 +546,7 @@ export class TransformOperationExecutor {
     if (this.#async && this.#foreign.isAwaited(value)) {
       return this.#later(value, data => this.#toClassValue(walk, property, data));
     }
-    if (isExcluded(this.#call, value, walk.view, property, walk.value)) return SKIPPED;
+    if (isExcluded(this.#call, value, walk.view, property, walk.value)) return refuse(walk, property);
     if (value === undefined && this.#toClass && walk.view !== undefined && !walk.entries) {
       return this.#defaultValue(walk, property);
     }

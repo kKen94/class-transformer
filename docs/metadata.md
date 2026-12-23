@@ -111,6 +111,10 @@ shared.entries.set(Made, [{ kind: 'expose', metadata: { propertyName: 'id', opti
 shared.revision++;
 ```
 
+With `@kken94/class-validator` 2 in the program, `plainToInstance` also writes in
+[the data of that package](https://github.com/kKen94/class-validator/blob/main/docs/metadata.md#data-shared-between-copies)
+the keys of the plain object that an instance did not take, for the classes that have rules.
+
 ### How the hierarchy of a class is read
 
 - **`@Type`**: a property takes the one of the class, or else that of its nearest ancestor that has one.

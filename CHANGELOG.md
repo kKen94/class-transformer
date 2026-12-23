@@ -116,6 +116,8 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 
 - `instanceToPlain` writes an instance of a subclass that a discriminator does not list under the name of its nearest
   ancestor that is listed. In 1.x it threw a `TypeError`.
+- `plainToInstance` tells `@kken94/class-validator` 2.0 which keys an instance did not take, such as that of an excluded
+  property, or `constructor`: its option `forbidNonWhitelisted` then refuses them. [#1862]
 - `@Type(Photo)`, with the class in place of a function that returns it, throws a `TypeError` that says what to write,
   when the class is defined. In 1.x the transformation failed.
 - `TypeHelpOptions.property` is always a `string`, and `object` and `newObject` the objects that hold the property.
@@ -808,6 +810,7 @@ This version has introduced a breaking-change when this library is used with cla
 [#1830]: https://github.com/typestack/class-transformer/issues/1830
 [#1831]: https://github.com/typestack/class-transformer/issues/1831
 [#1861]: https://github.com/typestack/class-transformer/issues/1861
+[#1862]: https://github.com/typestack/class-transformer/issues/1862
 [#1866]: https://github.com/typestack/class-transformer/issues/1866
 [class-validator#1033]: https://github.com/typestack/class-validator/issues/1033
 [class-validator#2199]: https://github.com/typestack/class-validator/issues/2199

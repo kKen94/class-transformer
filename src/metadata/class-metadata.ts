@@ -15,7 +15,7 @@ import { type ClassDecorators, type ClassStrategy, type ClassView, createClassVi
 import { getEntries, hasOwnMetadata } from './decorator-entries.js';
 import { sharedData } from './shared-data.js';
 import { type DiscriminatorPlace, filterSubtypes, getSubtypes, type Subtypes } from './subtypes.js';
-import { getValidatedProperties } from './validation-rules.js';
+import { getValidatedProperties } from './validation-data.js';
 
 /** The decorators of a class itself, not of its ancestors, by kind, each list from the bottom one to the top one. */
 interface OwnDecorators {
@@ -70,12 +70,12 @@ function getStrategies({ exposes, excludes }: OwnDecorators): ClassStrategy[] {
  *
  * @param target - The class.
  * @param classes - The decorators of the class itself first, then those of its ancestors, the nearest first.
- * @param validated - The properties with rules of class-validator.
+ * @param validated - The properties with rules of class-validator, for each class that has some.
  */
 function getDecorators(
   target: AnyClass,
   classes: readonly OwnDecorators[],
-  validated: readonly string[],
+  validated: readonly string[][],
 ): ClassDecorators {
   const ancestorsFirst = [...classes.slice(1), ...classes.slice(0, 1)];
   const exposes = ancestorsFirst.flatMap(own => own.exposes.filter(isOnProperty));
@@ -91,7 +91,8 @@ function getDecorators(
     excludes,
     transforms,
     strategies: classes.flatMap(getStrategies),
-    properties: new Set([...all.map(({ propertyName }) => propertyName), ...validated]),
+    properties: new Set([...all.map(({ propertyName }) => propertyName), ...validated.flat()]),
+    isValidated: validated.length > 0,
   };
 }
 
@@ -164,7 +165,7 @@ export class ClassMetadata {
     const hasDecorators = classes.some(own => Object.values(own).some((list: unknown[]) => list.length > 0));
     const validated = chain.map(getValidatedProperties).filter(properties => properties !== undefined);
     this.isDecorated = hasDecorators || validated.length > 0;
-    this.#decorators = getDecorators(target, classes, validated.flat());
+    this.#decorators = getDecorators(target, classes, validated);
     this.#discriminatorMetadata = getDiscriminator(classes);
     const { exposes, excludes, transforms, strategies } = this.#decorators;
     this.#scopes = [...exposes, ...excludes, ...transforms, ...strategies]

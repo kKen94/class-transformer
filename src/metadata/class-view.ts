@@ -55,6 +55,8 @@ export interface ClassDecorators {
   readonly strategies: readonly ClassStrategy[];
   /** The properties with a decorator of the class or of its ancestors, or with a rule of class-validator. */
   readonly properties: ReadonlySet<string>;
+  /** Whether the class or an ancestor has rules of class-validator, on its properties or on itself. */
+  readonly isValidated: boolean;
 }
 
 /**
@@ -72,6 +74,8 @@ export interface ClassView {
   readonly transforms: ReadonlyMap<string, readonly TransformMetadata[]>;
   /** The properties with any decorator, whether it applies or not, or with a rule of class-validator. */
   readonly properties: ReadonlySet<string>;
+  /** Whether the class or an ancestor has rules of class-validator, on its properties or on itself. */
+  readonly isValidated: boolean;
   /** The properties with an `@Expose` or an `@Exclude` of this direction, in its groups and versions or not. */
   readonly decorated: ReadonlySet<string>;
   /** The strategy that the class takes from its decorators, or from its nearest ancestor with one that applies. */
@@ -166,7 +170,10 @@ function nearestStrategy(applying: readonly ClassStrategy[]): ClassView['strateg
 }
 
 /** The part of a view that `@Expose` and `@Exclude` decide. */
-type Exposure = Omit<ClassView, 'target' | 'names' | 'types' | 'transforms' | 'properties' | 'decorated'>;
+type Exposure = Omit<
+  ClassView,
+  'target' | 'names' | 'types' | 'transforms' | 'properties' | 'isValidated' | 'decorated'
+>;
 
 /** What `@Expose` and `@Exclude` decide with `ignoreDecorators`. */
 const NO_EXPOSURE: Exposure = {
@@ -249,7 +256,7 @@ export function createClassView(
   type: TransformationType,
   options: ClassTransformOptions,
 ): ClassView {
-  const { target, types, properties } = decorators;
+  const { target, types, properties, isValidated } = decorators;
   const transforms = new Map<string, TransformMetadata[]>();
   for (const transform of options.ignoreDecorators ? [] : decorators.transforms) {
     if (!appliesTo(transform.options, type) || !isInScope(transform.options, options)) continue;
@@ -260,5 +267,5 @@ export function createClassView(
     if (appliesTo(scope, names)) decorated.add(propertyName);
   }
   const exposure = options.ignoreDecorators ? NO_EXPOSURE : resolveExposure(decorators, names, options);
-  return { target, names, types, transforms, properties, decorated, ...exposure };
+  return { target, names, types, transforms, properties, isValidated, decorated, ...exposure };
 }

@@ -213,6 +213,10 @@ One `@Exclude` that applies is enough, whatever `@Expose` says, and on a propert
 subclasses too. Its options tell when it applies: for some objects, as below, in [one direction](#one-direction-only),
 for some [groups](#groups) or in some [versions](#versions).
 
+`plainToInstance` drops what a client sends for such a property, without an error. To answer with one, validate the
+instance with the [`forbidNonWhitelisted`][forbid-non-whitelisted] option of `@kken94/class-validator`, which knows the
+keys that were dropped.
+
 ### Excluding a property of some objects
 
 The `if` option is a condition: the property is left out of the objects for which it returns true.
@@ -586,3 +590,5 @@ The declared properties are those that a new instance has: its fields (see [Clas
 the properties that its constructor sets. To learn them, `instanceToPlain` makes an instance of each class once per
 transformation, with [`createInstance`](options.md#classes-whose-constructors-need-arguments) when the options give it.
 Without it, a class whose constructor throws without arguments declares none.
+
+[forbid-non-whitelisted]: https://github.com/kKen94/class-validator/blob/main/docs/conditions.md#whitelisting
