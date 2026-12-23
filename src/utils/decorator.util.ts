@@ -47,7 +47,7 @@ export function getLegacyMember(
     rejectMember(decorator, 'static', key as string | symbol);
   }
   if (typeof key === 'symbol') rejectMember(decorator, 'symbol-named', key);
-  return { target: (target as object).constructor as AnyClass, propertyName: String(key) };
+  return { target: (target as object).constructor, propertyName: String(key) };
 }
 
 /**

@@ -13,5 +13,5 @@
     "rewrittenLink": true
   },
   // The decorator signatures use this helper type, which users never need to name.
-  "intentionallyNotExported": ["AnyMethod"]
+  "intentionallyNotExported": ["AnyClassContext", "AnyMethod"]
 }

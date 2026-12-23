@@ -171,3 +171,28 @@ export const optionsHoldTheContext: Equal<
   TransformFnParams<unknown, Order, Session>['options'],
   ClassTransformOptions<Session>
 > = true;
+
+// The decorators take classes whose constructor is private or protected too.
+@Exclude({ toPlainOnly: true })
+export class Coin {
+  @Expose()
+  readonly cents: number;
+
+  private constructor(cents: number) {
+    this.cents = cents;
+  }
+
+  static of(cents: number): Coin {
+    return new Coin(cents);
+  }
+}
+
+@Discriminator({ property: 'kind', subTypes: () => [] })
+export abstract class Payment {
+  @Type(() => Coin)
+  amount: Coin;
+
+  protected constructor(amount: Coin) {
+    this.amount = amount;
+  }
+}

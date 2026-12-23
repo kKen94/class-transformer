@@ -286,7 +286,7 @@ export const receivedIsUser: Equal<typeof received, User> = true;
 // @ts-expect-error: they are those that a client writes, or those that instanceToPlain wrote.
 plainToInstance(User, plain, { direction: 'both' });
 
-// TypeScript takes no class with a protected constructor for a class: that of an abstract class must be public.
+// A class whose constructor is protected or private is a class as any other, with the type of its instances.
 abstract class Guarded {
   name: string;
 
@@ -294,9 +294,49 @@ abstract class Guarded {
     this.name = name;
   }
 }
-// @ts-expect-error: its constructor is protected.
-export const guarded: unknown = plainToInstance(Guarded, plain);
-// @ts-expect-error: its constructor is protected.
+
+class Money {
+  readonly cents: number;
+
+  private constructor(cents: number) {
+    this.cents = cents;
+  }
+
+  static of(cents: number): Money {
+    return new Money(cents);
+  }
+}
+
+class Envelope<T> {
+  items: T[] = [];
+}
+
+export const guarded = plainToInstance(Guarded, plain);
+export const money = plainToInstance(Money, plain);
+export const moneys = plainToInstance(Money, readonlyPlains);
+export const maybeMoney = transformer.plainToInstance(Money, maybePlain);
+export const laterMoney = plainToInstanceAsync(Money, plain);
+export const laterMoneys = transformer.plainToInstanceAsync(Money, plains);
+export const guardedIsGuarded: Equal<typeof guarded, Guarded> = true;
+export const moneyIsMoney: Equal<typeof money, Money> = true;
+export const moneysAreMoneys: Equal<typeof moneys, Money[]> = true;
+export const maybeMoneyMayBeNull: Equal<typeof maybeMoney, Money | null> = true;
+export const laterMoneyIsMoney: Equal<typeof laterMoney, Promise<Money>> = true;
+export const laterMoneysAreMoneys: Equal<typeof laterMoneys, Promise<Money[]>> = true;
+export const listed: readonly AnyClass[] = [User, Person, Guarded, Money, Date];
 export const guardedType: unknown = Type(() => Guarded);
-// @ts-expect-error: its constructor is protected.
+export const moneyType: unknown = Type(() => Money);
 export const guardedDiscriminator: unknown = Discriminator({ property: 'kind', subTypes: [] })(Guarded);
+
+// The type arguments of a generic class are unknown, as before.
+export const envelope = plainToInstance(Envelope, plain);
+export const envelopeIsOfUnknown: Equal<typeof envelope, Envelope<unknown>> = true;
+
+// @ts-expect-error: a function that returns a class is no class.
+export const wrapped: unknown = plainToInstance(() => Money, plain);
+// @ts-expect-error: a function is no class either.
+export const listedFunction: readonly AnyClass[] = [() => Money];
+// @ts-expect-error: @Type takes a function that returns the class, which a class whose constructor is private is not.
+export const unwrappedType: unknown = Type(Money);
+// @ts-expect-error: a class whose constructor is private is made from objects too.
+export const moneyFromText: unknown = plainToInstance(Money, json);

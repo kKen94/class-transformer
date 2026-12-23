@@ -233,7 +233,7 @@ function getChain(target: AnyClass): readonly AnyClass[] {
     typeof base === 'function' && base.prototype !== undefined;
     base = Object.getPrototypeOf(base)
   ) {
-    chain.push(base as AnyClass);
+    chain.push(base);
   }
   return chain;
 }

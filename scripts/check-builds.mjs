@@ -17,37 +17,11 @@ import { INSTALL_SCRIPTS, installTarball, pack } from './pack.mjs';
 // The size budget, in bytes. A change that makes the package bigger than this fails the check, so that the growth is
 // a decision rather than a surprise: raise a number in the change that needs it, and say why in its pull request.
 const BUDGET = {
-  // The browser bundle of each entry with everything it exports, minified and gzipped, by entry of `exports`. Records,
-  // the async transformations, naming policies, paths in @Expose and createInstance raised it from 6832 to 10143 bytes;
-  // the conversions to strings and URLs, the copies of collections that keep their class, the Maps and Sets given to
-  // plainToInstance and the strategy that subclasses inherit, to 10456 bytes (16 December 2026); the subclasses of URL,
-  // the URLs that plainToInstance takes and the new, empty collections that createInstance must return, to 10640 bytes
-  // (17 December 2026); the copies of the subclasses of Array, Set, Map, Date and URL that keep their class and their
-  // own properties, the check of the copies of dates and URLs, and the conversions of the subclasses of Date, to 11428
-  // bytes (22 December 2026); several @Expose on a property, the groups and versions of @Exclude, the direction option,
-  // findPlainPlace and the refusal of the classes that 1.x decorated, to 11602 bytes, the values of other libraries,
-  // @Discriminator and its error, the types chosen by the value and the two lookups that tell the class of a value, to
-  // 15212 bytes, the conditions of @Exclude, the context, the null and unset fields that instances go without and the
-  // functions that plain objects go without, to 15636 bytes, and the defaults that instances keep and the conversions
-  // of bigints, to 15703 bytes, and the errors that say where a discriminator is declared and what to do, the promises
-  // on the way of a path and the views of a class kept for several groups, to 16256 bytes, and the values that a copy
-  // would break and the properties that the toJSON of a model gives, to 16595 bytes (23 December 2026).
-  bundles: { '.': 16_650 },
-  // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
-  // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, the subclasses of
-  // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), the
-  // copies of the subclasses of the built-in classes and the conversions of the subclasses of Date, with theirs, to
-  // 93595 bytes (22 December 2026), several @Expose on a property, the direction option and findPlainPlace, with
-  // theirs, to 97700 bytes, the values of other libraries, @Discriminator and the types chosen by the value, with
-  // theirs, to 124960 bytes, the conditions of @Exclude, the context and the null, unset and function values left out,
-  // with theirs, to 131042 bytes, and the defaults that instances keep and the conversions of bigints, with theirs, to
-  // 132387 bytes. The JavaScript without its comments, which build.mjs leaves to the declarations, brought it down to
-  // 110043 bytes, and the values that a copy would break and the properties that the toJSON of a model gives, with
-  // theirs, raised it to 111735 bytes. The README is now a front page, whose sections are the guides of docs/, which the
-  // tarball leaves out: 86535 bytes (23 December 2026). The two builds of the executor sit side by side in the
-  // tarball: it grows by 2 KB more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the
-  // other.
-  tarball: 86_700,
+  // The browser bundle of each entry with everything it exports, minified and gzipped, by entry of `exports`.
+  bundles: { '.': 16_700 },
+  // The tarball that npm publish uploads. The two builds of the executor sit side by side in it: it grows by 2 KB more
+  // when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
+  tarball: 87_500,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

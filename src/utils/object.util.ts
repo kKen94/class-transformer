@@ -30,6 +30,19 @@ export function isPlainObject(value: unknown): value is AnyObject {
 }
 
 /**
+ * Reads a property of an object, with the getters and the methods of its class, but without the members that every
+ * object inherits: in `{}`, the values named `toString`, `constructor` and `__proto__` are missing.
+ */
+export function readProperty(object: AnyObject, key: PropertyKey): unknown {
+  const value = object[key];
+  // These members are functions, but for __proto__: any other value needs no search of the object that holds it.
+  if ((typeof value !== 'function' && key !== '__proto__') || Object.hasOwn(object, key)) return value;
+  let holder = Object.getPrototypeOf(object) as object | null;
+  while (holder !== null && !Object.hasOwn(holder, key)) holder = Object.getPrototypeOf(holder) as object | null;
+  return key === 'constructor' || isPlainPrototype(holder) ? undefined : value;
+}
+
+/**
  * The class of an object: the `constructor` of its prototype. An own property named `constructor`, which the data of a
  * plain object or of an instance may hold, never changes it. A plain object has none, and neither has one that only
  * inherits from a plain object.
@@ -38,7 +51,7 @@ export function classOf(value: object): AnyClass | undefined {
   const prototype = Object.getPrototypeOf(value) as { constructor?: unknown } | null;
   if (prototype === null || isPlainPrototype(prototype)) return undefined;
   const { constructor } = prototype;
-  return typeof constructor === 'function' && constructor !== Object ? (constructor as AnyClass) : undefined;
+  return typeof constructor === 'function' && constructor !== Object ? constructor : undefined;
 }
 
 /** Tells whether a class is another one, or extends it, whatever `instanceof` answers for the other one. */

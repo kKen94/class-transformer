@@ -1,7 +1,7 @@
 // Writes a project that installs the packed package as an application does, for the checks of CI that need one: the
-// type check of the examples of the documents and of every entry with each supported version of TypeScript, in both decorator
-// implementations, and the smoke tests that import and require every entry on the oldest supported Node.js, on Bun and
-// on Deno. Run it after `npm run build`:
+// type check of the examples of the documents and of every entry with each supported version of TypeScript, in both
+// decorator implementations, and the smoke tests that import and require every entry on the oldest supported Node.js,
+// on Bun and on Deno. Run it after `npm run build`:
 //
 //   node scripts/create-consumer.mjs <folder>
 //

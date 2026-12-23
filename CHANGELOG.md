@@ -103,7 +103,9 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
   describe the plain objects of a class.
 - The types `ClassOnlyDecorator`, `DeclaredType`, `DiscriminatorMetadata`, `DiscriminatorOptions`,
   `DiscriminatorSubType`, `PlainPlace`, `ResolvedDiscriminator` and `ScopeOptions`.
-- `AnyClass` takes the type of the instances as its argument.
+- A class with a private or protected constructor, such as one that makes its instances in a static method, is accepted
+  wherever a class is named, and by the decorators of classes. `AnyClass` includes them, and takes the type of the
+  instances as its argument. `AbstractClass` and `ClosedClass` are its two halves.
 
 ### Changed
 
@@ -120,6 +122,8 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 - `exposeUnsetFields: false` leaves the fields that hold `undefined` out of the instances too. [#1216], [#1830],
   [#1689], [#1445], [#1787], [#1744]
 - `exposeUnsetFields: undefined` means the default, `true`. In 1.x it meant `false`.
+- A property named as a member that every object inherits, such as `constructor` or `toString`, is missing from an
+  object that does not have it. In 1.x it held the inherited function.
 - `plainToInstance` and `instanceToInstance` set an accessor without reading it first.
 - `instanceToPlain` drops an entry of a `Map` whose key becomes the text `__proto__`, which set the prototype.
 - `enableCircularCheck` also finds an object that a `@Transform` function returns.

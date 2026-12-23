@@ -1,5 +1,5 @@
 // The decorators with the standard decorators of TypeScript 5.2 and later, which also apply to accessor fields.
-import { Exclude, Expose, Transform, TransformInstanceToPlain, Type } from '../../../src/index.js';
+import { Discriminator, Exclude, Expose, Transform, TransformInstanceToPlain, Type } from '../../../src/index.js';
 import type { TransformFnParams, TypeHelpOptions } from '../../../src/index.js';
 
 class Photo {
@@ -74,4 +74,29 @@ export class Album {
   // @ts-expect-error: @Type decorates fields, accessors, getters and setters, not methods.
   @Type(() => Photo)
   load(): void {}
+}
+
+// The decorators take classes whose constructor is private or protected too.
+@Exclude({ toPlainOnly: true })
+export class Coin {
+  @Expose()
+  readonly cents: number;
+
+  private constructor(cents: number) {
+    this.cents = cents;
+  }
+
+  static of(cents: number): Coin {
+    return new Coin(cents);
+  }
+}
+
+@Discriminator({ property: 'kind', subTypes: () => [] })
+export abstract class Payment {
+  @Type(() => Coin)
+  amount: Coin;
+
+  protected constructor(amount: Coin) {
+    this.amount = amount;
+  }
 }

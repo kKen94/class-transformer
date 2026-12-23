@@ -3,7 +3,7 @@ import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
 import { type ClassMetadata, type Discriminating, getClassMetadata } from '../metadata/class-metadata.js';
 import type { ClassView } from '../metadata/class-view.js';
 import { describeDiscriminator, getSubtypes } from '../metadata/subtypes.js';
-import { type AnyObject, isOrExtends } from '../utils/index.js';
+import { type AnyObject, isOrExtends, readProperty } from '../utils/index.js';
 import { NO_CLASS, type ObjectClass, type SubtypeName } from './object-writes.js';
 import type { Position } from './position.js';
 import type { ValueType } from './value-types.js';
@@ -18,7 +18,7 @@ interface ReadClass {
 /** The class itself, or else its nearest ancestor, that passes a check. */
 export function findInChain(cls: AnyClass, isFound: (cls: AnyClass) => boolean): AnyClass | undefined {
   for (let current: unknown = cls; typeof current === 'function'; current = Object.getPrototypeOf(current)) {
-    if (isFound(current as AnyClass)) return current as AnyClass;
+    if (isFound(current)) return current;
   }
   return undefined;
 }
@@ -90,7 +90,7 @@ export class ClassFinder {
     if (isInstance) return this.#findForInstance(own, named, discriminator);
     // Data, or an instance of a class that has nothing to do with the named one.
     const { classes, names, property } = discriminator.accepted;
-    const subtype = classes.get(value[property]);
+    const subtype = classes.get(readProperty(value, property));
     if (subtype === undefined) return named === undefined ? NO_CLASS : this.#within(named);
     return this.#within(subtype, undefined, this.#nameOf(property, names.get(subtype)));
   }
@@ -147,7 +147,7 @@ export class ClassFinder {
   ): AnyClass {
     const { property, list, fallback, classes, names } = discriminator.accepted;
     if (list.length === 0 && fallback === undefined) throw noSubtypeError(discriminator, named);
-    const name = value[property];
+    const name = readProperty(value, property);
     const found = (own && findInChain(own, cls => names.has(cls))) ?? classes.get(name);
     if (found !== undefined) return found;
     // Without a name there is no doubt when every subtype is the class asked for.

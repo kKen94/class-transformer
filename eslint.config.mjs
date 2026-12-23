@@ -56,4 +56,12 @@ export default defineConfig(
   },
 
   // The blocks of class-transformer.
+  {
+    // The functions that make instances have an overload for the classes whose constructor is private: with one
+    // signature for every class, TypeScript would infer the instances of a generic class, Page<T>, as Page<any>.
+    files: ['src/transformation/class-transformer.ts', 'src/transformation/transform-functions.ts'],
+    rules: {
+      '@typescript-eslint/unified-signatures': 'off',
+    },
+  },
 );

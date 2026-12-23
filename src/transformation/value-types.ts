@@ -59,7 +59,7 @@ export const NO_TYPE: ValueType = typeOnly(undefined);
  * which no value converts to: TypeScript records it as the declared type of a `symbol`.
  */
 function namedClass(type: unknown): NamedClass | undefined {
-  return typeof type === 'function' && type !== Object && type !== Symbol ? (type as NamedClass) : undefined;
+  return typeof type === 'function' && type !== Object && type !== Symbol ? type : undefined;
 }
 
 /** What the place of a value given to the transformation says of it: the class given with it, if any. */

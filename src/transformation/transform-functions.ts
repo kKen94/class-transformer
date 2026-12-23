@@ -1,5 +1,12 @@
 import { TransformationType } from '../constants/transformation-type.constant.js';
-import type { AnyClass, AsyncTransformOptions, ClassTransformOptions, ConversionTarget } from '../interfaces/index.js';
+import type {
+  AbstractClass,
+  AnyClass,
+  AsyncTransformOptions,
+  ClassTransformOptions,
+  ClosedClass,
+  ConversionTarget,
+} from '../interfaces/index.js';
 import { runTransformation, runTransformationAsync } from './run-transformation.js';
 
 /**
@@ -52,9 +59,23 @@ export function plainToInstance(
   plain: unknown,
   options?: ClassTransformOptions,
 ): unknown;
-export function plainToInstance<T>(cls: AnyClass<T>, plain: readonly unknown[], options?: ClassTransformOptions): T[];
+export function plainToInstance<T>(
+  cls: AbstractClass<T>,
+  plain: readonly unknown[],
+  options?: ClassTransformOptions,
+): T[];
 export function plainToInstance<T, V extends object | null | undefined>(
-  cls: AnyClass<T>,
+  cls: AbstractClass<T>,
+  plain: V,
+  options?: ClassTransformOptions,
+): T | Extract<V, null | undefined>;
+export function plainToInstance<T>(
+  cls: ClosedClass<T>,
+  plain: readonly unknown[],
+  options?: ClassTransformOptions,
+): T[];
+export function plainToInstance<T, V extends object | null | undefined>(
+  cls: ClosedClass<T>,
   plain: V,
   options?: ClassTransformOptions,
 ): T | Extract<V, null | undefined>;
@@ -125,12 +146,22 @@ export function plainToInstanceAsync(
   options?: AsyncTransformOptions,
 ): Promise<unknown>;
 export function plainToInstanceAsync<T>(
-  cls: AnyClass<T>,
+  cls: AbstractClass<T>,
   plain: readonly unknown[],
   options?: AsyncTransformOptions,
 ): Promise<T[]>;
 export function plainToInstanceAsync<T, V extends object | null | undefined>(
-  cls: AnyClass<T>,
+  cls: AbstractClass<T>,
+  plain: V,
+  options?: AsyncTransformOptions,
+): Promise<T | Extract<V, null | undefined>>;
+export function plainToInstanceAsync<T>(
+  cls: ClosedClass<T>,
+  plain: readonly unknown[],
+  options?: AsyncTransformOptions,
+): Promise<T[]>;
+export function plainToInstanceAsync<T, V extends object | null | undefined>(
+  cls: ClosedClass<T>,
   plain: V,
   options?: AsyncTransformOptions,
 ): Promise<T | Extract<V, null | undefined>>;

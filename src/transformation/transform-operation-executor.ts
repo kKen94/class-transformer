@@ -1,7 +1,7 @@
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
 import type { ClassView, PlainPath } from '../metadata/class-view.js';
-import { type AnyObject, classOf, isObject, isPlainObject, toPropertyKey } from '../utils/index.js';
+import { type AnyObject, classOf, isObject, isPlainObject, readProperty, toPropertyKey } from '../utils/index.js';
 import {
   addOnceSettled,
   addTo,
@@ -455,7 +455,8 @@ export class TransformOperationExecutor {
       if (key === omittedKey || !takesKey(walk, newKey, this.#toPlain)) continue;
       this.#position.moveTo(key);
       // Read the property once: a getter runs once.
-      this.#transformProperty(walk, property, newKey, sent?.has(property) ? sent.get(property) : value[key]);
+      const read = sent?.has(property) ? sent.get(property) : readProperty(value, key);
+      this.#write(walk, newKey, this.#propertyValue(walk, property, read));
     }
   }
 
@@ -489,7 +490,7 @@ export class TransformOperationExecutor {
           this.#write(walk, property, this.#valueAtPath(walk, property, value, path));
         continue;
       }
-      writeAtPath(walk, writer, property, path, this.#propertyValue(walk, property, value[property]));
+      writeAtPath(walk, writer, property, path, this.#propertyValue(walk, property, readProperty(value, property)));
     }
   }
 
@@ -504,11 +505,6 @@ export class TransformOperationExecutor {
     return this.#later(value as PromiseLike<unknown>, data =>
       this.#valueAtPath(walk, property, isPlainObject(data) ? data : {}, rest),
     );
-  }
-
-  /** Transforms a property of an object, whose value is `rawValue`, and sets the result on the new object. */
-  #transformProperty(walk: Walk, property: string, newKey: string, rawValue: unknown): void {
-    this.#write(walk, newKey, this.#propertyValue(walk, property, rawValue));
   }
 
   /**
@@ -575,7 +571,7 @@ export class TransformOperationExecutor {
   #defaultValue({ newValue, view, value: object }: Walk, property: string): unknown {
     const isThere = property in newValue;
     if (view?.transforms.has(property) !== true) return isThere ? SKIPPED : undefined;
-    const value = (newValue as AnyObject)[property];
+    const value = readProperty(newValue as AnyObject, property);
     const transformed = applyCustomTransforms(this.#call, value, view, property, object);
     return transformed === value && isThere ? SKIPPED : transformed;
   }

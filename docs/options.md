@@ -247,6 +247,8 @@ a class whose constructor needs arguments, give the `createInstance` option a fu
 receives the class and the object being transformed, which is the plain object or the instance being copied, and returns
 the new instance. The transformation then sets its properties as usual.
 
+A private or a protected constructor is called like any other, and the types accept its class wherever a class is named.
+
 ```typescript
 import { plainToInstance, type ClassTransformOptions } from '@kken94/class-transformer';
 

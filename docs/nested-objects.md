@@ -218,9 +218,6 @@ A subclass accepts its own name, and those of the classes that extend it: `plain
 a `DiscriminatorError`. When it accepts no other class, the name may be missing: `plainToInstance(Dog, {})` is a `Dog`.
 The `fallback` counts only where its class is the one asked for, or extends it.
 
-The constructor of an abstract class must be public for TypeScript to accept the class here, in `@Type` and in
-`plainToInstance`: a `protected` one is a compiler error in the three places.
-
 `instanceToPlain` writes the name wherever the instance is, in a property without `@Type` too. A hierarchy of classes
 takes one `@Discriminator`: with two, the first use of the class throws a `TypeError`. The `discriminator` that the
 `@Type` of a property gives comes before the one of the class, and so does its `keepDiscriminatorProperty`.
@@ -394,6 +391,8 @@ Keys are data, whatever their name. A `Map` keeps every entry, and a plain objec
 `constructor` and `toString`, but for `__proto__`, which would set its prototype. Only an instance of a class keeps its
 methods and getters instead of the values of the plain object. A property named `constructor`, which JSON can give an
 instance, never changes its class.
+
+What every object inherits is no value of it: a property named `toString` is missing from `{}`.
 
 ## Generic classes
 
