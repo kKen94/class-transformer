@@ -377,14 +377,11 @@ describe('the createInstance option', () => {
     expect(createInstance).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the values it sets with exposeDefaultValues', () => {
+  it('keeps the values it sets to the properties that the plain object has no value for', () => {
     const money = plainToInstance(
       Money,
-      { currency: 'EUR' },
-      {
-        exposeDefaultValues: true,
-        createInstance: cls => Object.assign(build(cls, { currency: 'EUR' }), { amount: 99 }),
-      },
+      { currency: 'EUR', amount: undefined },
+      { createInstance: cls => Object.assign(build(cls, { currency: 'EUR' }), { amount: 99 }) },
     );
 
     expect(money.amount).toBe(99);

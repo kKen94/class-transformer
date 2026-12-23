@@ -3,6 +3,7 @@ import { type AnyObject, classOf, isObject } from '../utils/index.js';
 import { type AnyCollection, isCollectionClass } from './built-in-values.js';
 import { isConversionTarget } from './conversions.js';
 import type { Walk } from './object-writes.js';
+import type { ValueType } from './value-types.js';
 
 /** A collection that the transformation fills: an array, a `Set` or a `Map`. */
 type Collection = unknown[] | Set<unknown> | Map<unknown, unknown>;
@@ -62,7 +63,7 @@ export function newInstance(options: ClassTransformOptions, cls: AnyClass, sourc
  * @param type - The class that the place gives, if any.
  * @param toClass - Whether the transformation makes instances of plain objects: `plainToInstance`.
  */
-export function namedClassOf(type: AnyClass | undefined, toClass: boolean): AnyClass | undefined {
+export function namedClassOf(type: ValueType['type'], toClass: boolean): AnyClass | undefined {
   if (type === undefined || isConversionTarget(type) || isCollectionClass(type)) return undefined;
   return !toClass && isMapClass(type) ? undefined : type;
 }

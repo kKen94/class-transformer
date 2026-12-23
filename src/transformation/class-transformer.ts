@@ -9,7 +9,8 @@ import { runTransformation, runTransformationAsync } from './run-transformation.
 export class ClassTransformer {
   /**
    * Converts a class instance to a plain object, or an array of instances, mutable or read-only, to an array of plain
-   * objects. An instance of a class without decorators that has a `toJSON` method gives what `toJSON()` returns.
+   * objects. An instance of a class without decorators that has a `toJSON` method gives what `toJSON()` returns, and a
+   * `bigint` its decimal text, since JSON has none.
    */
   instanceToPlain(object: readonly unknown[], options?: ClassTransformOptions): Record<string, unknown>[];
   instanceToPlain(object: unknown, options?: ClassTransformOptions): Record<string, unknown>;
@@ -34,18 +35,22 @@ export class ClassTransformer {
    * convert as `@Type` does: a value they cannot convert is returned as it is, so their result is `unknown`.
    */
   plainToInstance(
-    cls: AnyClass & ConversionTarget,
+    cls: (AnyClass | BigIntConstructor) & ConversionTarget,
     plain: readonly unknown[],
     options?: ClassTransformOptions,
   ): unknown[];
-  plainToInstance(cls: AnyClass & ConversionTarget, plain: unknown, options?: ClassTransformOptions): unknown;
+  plainToInstance(
+    cls: (AnyClass | BigIntConstructor) & ConversionTarget,
+    plain: unknown,
+    options?: ClassTransformOptions,
+  ): unknown;
   plainToInstance<T>(cls: AnyClass<T>, plain: readonly unknown[], options?: ClassTransformOptions): T[];
   plainToInstance<T, V extends object | null | undefined>(
     cls: AnyClass<T>,
     plain: V,
     options?: ClassTransformOptions,
   ): T | Extract<V, null | undefined>;
-  plainToInstance(cls: AnyClass, plain: unknown, options?: ClassTransformOptions): unknown {
+  plainToInstance(cls: AnyClass | BigIntConstructor, plain: unknown, options?: ClassTransformOptions): unknown {
     return runTransformation(TransformationType.PLAIN_TO_CLASS, plain, cls, options);
   }
 
@@ -80,12 +85,12 @@ export class ClassTransformer {
    * once every promise it meets has resolved, as `plainToInstanceAsync` does.
    */
   plainToInstanceAsync(
-    cls: AnyClass & ConversionTarget,
+    cls: (AnyClass | BigIntConstructor) & ConversionTarget,
     plain: readonly unknown[],
     options?: AsyncTransformOptions,
   ): Promise<unknown[]>;
   plainToInstanceAsync(
-    cls: AnyClass & ConversionTarget,
+    cls: (AnyClass | BigIntConstructor) & ConversionTarget,
     plain: unknown,
     options?: AsyncTransformOptions,
   ): Promise<unknown>;
@@ -95,7 +100,11 @@ export class ClassTransformer {
     plain: V,
     options?: AsyncTransformOptions,
   ): Promise<T | Extract<V, null | undefined>>;
-  plainToInstanceAsync(cls: AnyClass, plain: unknown, options?: AsyncTransformOptions): Promise<unknown> {
+  plainToInstanceAsync(
+    cls: AnyClass | BigIntConstructor,
+    plain: unknown,
+    options?: AsyncTransformOptions,
+  ): Promise<unknown> {
     return runTransformationAsync(TransformationType.PLAIN_TO_CLASS, plain, cls, options);
   }
 

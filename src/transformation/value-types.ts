@@ -6,20 +6,23 @@ import { isBuiltInValue, isCollection, isCollectionClass, isDateOrURL } from './
 import type { Walk } from './object-writes.js';
 import { TypeHelp } from './type-help.js';
 
+/** A class that a place names for its values, or `BigInt`, which is no constructor, for the `bigint` values. */
+type NamedClass = AnyClass | BigIntConstructor;
+
 /**
  * What the place of a value says of it: a property, or the elements of its collection, which all have one description.
  */
 export interface ValueType {
   /** The class that the place names for every value; undefined when it names none. */
-  readonly type: AnyClass | undefined;
+  readonly type: NamedClass | undefined;
   /** Asks the type function for the class of one value: set only when its first answer read the value. */
-  readonly typeOf: ((value: unknown) => AnyClass | undefined) | undefined;
+  readonly typeOf: ((value: unknown) => NamedClass | undefined) | undefined;
   /** The discriminator of the `@Type` of the property, which comes before the one of a class. */
   readonly discriminator: DiscriminatorDescriptor | undefined;
   /** The option of the `@Type` of the property, when given, which comes before the one of a class. */
   readonly keepDiscriminatorProperty: boolean | undefined;
   /** The class of the collection that an array or a `Set` becomes, if any. */
-  readonly collection: AnyClass | undefined;
+  readonly collection: NamedClass | undefined;
   /** Whether a plain object holds the entries of a `Map`. */
   readonly isMap: boolean;
   /** Whether a plain object is a record, whose values all have the type. */
@@ -27,7 +30,7 @@ export interface ValueType {
 }
 
 /** What a place says that names one class for every value, or none, and no discriminator. */
-function typeOnly(type: AnyClass | undefined, collection?: AnyClass, isMap = false): ValueType {
+function typeOnly(type: NamedClass | undefined, collection?: AnyClass, isMap = false): ValueType {
   return {
     type,
     typeOf: undefined,
@@ -43,16 +46,15 @@ function typeOnly(type: AnyClass | undefined, collection?: AnyClass, isMap = fal
 export const NO_TYPE: ValueType = typeOnly(undefined);
 
 /**
- * The class that a place names. `Object`, the class of data without a class, names none, and neither do `BigInt` and
- * `Symbol`, which are no constructors: TypeScript records them as the declared types of a `bigint` and of a `symbol`.
+ * The class that a place names. `Object`, the class of data without a class, names none, and neither does `Symbol`,
+ * which no value converts to: TypeScript records it as the declared type of a `symbol`.
  */
-function namedClass(type: unknown): AnyClass | undefined {
-  const isClass = typeof type === 'function' && type !== Object && type !== BigInt && type !== Symbol;
-  return isClass ? (type as AnyClass) : undefined;
+function namedClass(type: unknown): NamedClass | undefined {
+  return typeof type === 'function' && type !== Object && type !== Symbol ? (type as NamedClass) : undefined;
 }
 
 /** What the place of a value given to the transformation says of it: the class given with it, if any. */
-export function getGivenType(cls: AnyClass | undefined): ValueType {
+export function getGivenType(cls: NamedClass | undefined): ValueType {
   const type = namedClass(cls);
   return type === undefined ? NO_TYPE : typeOnly(type);
 }
@@ -85,7 +87,7 @@ function getUndecoratedType(
   propertyName: string,
 ): ValueType {
   if (options.targetMaps) {
-    let target: AnyClass | undefined;
+    let target: NamedClass | undefined;
     for (const map of options.targetMaps) {
       // Only the own keys of a map name a property: constructor or toString would read the members of Object.prototype.
       const named = map.target === cls && Object.hasOwn(map.properties, propertyName);
@@ -106,8 +108,8 @@ function getUndecoratedType(
 function askForEach(
   typeFunction: TypeMetadata['typeFunction'],
   { value: shown, newObject, object, property, context }: TypeHelp,
-  type: AnyClass | undefined,
-): (value: unknown) => AnyClass | undefined {
+  type: NamedClass | undefined,
+): (value: unknown) => NamedClass | undefined {
   return value =>
     Object.is(value, shown)
       ? type
@@ -132,7 +134,7 @@ function askType(
   context: unknown,
 ): Pick<ValueType, 'type' | 'typeOf'> {
   const help = new TypeHelp(value, levels, newValue, object, propertyName, context);
-  let type: AnyClass | undefined;
+  let type: NamedClass | undefined;
   try {
     type = namedClass(typeFunction(help));
   } catch (error) {

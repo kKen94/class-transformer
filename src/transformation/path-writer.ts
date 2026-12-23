@@ -3,27 +3,22 @@ import type { PlainPath } from '../metadata/class-view.js';
 import { type AnyObject, defineValue, isObject, isPlainObject } from '../utils/index.js';
 import { samePlaceError } from './plain-names.js';
 
-/** What a path gives in a plain object: whether a value sits there, and the value. */
-export type PathValue = { readonly found: false } | { readonly found: true; readonly value: unknown };
-
-const MISSING: PathValue = { found: false };
-
 /**
  * Reads the value at a path of a plain object, through own properties, and plain objects only past the first key. A
- * missing key, or an object on the way that is not a plain object, gives no value: the property is then missing, as
- * a missing key is.
+ * missing key, or an object on the way that is not a plain object, gives `undefined`, as a missing key of the object
+ * itself does.
  *
  * @param object - The object being transformed.
  * @param path - The keys of the place.
  */
-export function readPath(object: AnyObject, path: readonly string[]): PathValue {
+export function readPath(object: AnyObject, path: readonly string[]): unknown {
   let value: unknown = object;
   for (const [index, key] of path.entries()) {
     const holder = index === 0 || isPlainObject(value) ? value : undefined;
-    if (!isObject(holder) || !Object.hasOwn(holder, key)) return MISSING;
+    if (!isObject(holder) || !Object.hasOwn(holder, key)) return undefined;
     value = holder[key];
   }
-  return { found: true, value };
+  return value;
 }
 
 /** The key of a place in the map of its owners: the JSON of its keys, which may contain dots. */

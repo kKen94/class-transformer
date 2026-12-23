@@ -13,11 +13,11 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
-This version applies each decorator where its options say, counts every `@Expose` of a property, and leaves the values
-of other libraries alone. It adds `@Discriminator`, conditions for `@Exclude`, and a `context` for the functions of the
-decorators.
+This version applies each decorator where its options say, counts every `@Expose` of a property, keeps the defaults of
+the classes, and leaves the values of other libraries alone. It adds `@Discriminator`, conditions for `@Exclude`, a
+`context` for the functions of the decorators, and the conversion of `bigint` values.
 
-The [migration guide][migration-guide] has the steps, from 1.x and from class-transformer 0.5. Three changes give no
+The [migration guide][migration-guide] has the steps, from 1.x and from class-transformer 0.5. Five changes give no
 error, and can send or accept more than before: [look at them before the upgrade][before-the-upgrade].
 
 ### Breaking Changes
@@ -33,6 +33,12 @@ error, and can send or accept more than before: [look at them before the upgrade
   [typestack/class-transformer#1164](https://github.com/typestack/class-transformer/issues/1164),
   [typestack/class-transformer#638](https://github.com/typestack/class-transformer/issues/638),
   [typestack/class-transformer#1730](https://github.com/typestack/class-transformer/issues/1730)).
+- `plainToInstance` keeps the default of a property that the plain object lacks, or holds as `undefined`, and gives it
+  to the `@Transform` functions of the property. In 1.x one with `@Expose`, or held as `undefined`, became `undefined`,
+  unless `exposeDefaultValues` was true. That option is gone, from `instanceToInstance` too, which copies `undefined` as
+  it is ([typestack/class-transformer#1429](https://github.com/typestack/class-transformer/issues/1429)).
+- The `@Transform` functions and the conditions of a property with `@Expose({ path })` run when its path is missing, as
+  those of a property whose name is missing. In 1.x they did not.
 - `instanceToPlain` writes what the `toJSON()` of a value returns when its class has no decorators, such as the text of
   an `ObjectId`. In 1.x it wrote the properties of the value, or threw an error
   ([typestack/class-transformer#744](https://github.com/typestack/class-transformer/issues/744),
@@ -54,6 +60,8 @@ error, and can send or accept more than before: [look at them before the upgrade
   the function and wrote what it returned, and it threw an error for a class
   ([typestack/class-transformer#697](https://github.com/typestack/class-transformer/issues/697),
   [typestack/class-transformer#1221](https://github.com/typestack/class-transformer/issues/1221)).
+- `instanceToPlain` writes a `bigint` as its decimal text, wherever it is, since JSON has none. In 1.x it kept the
+  `bigint`, for which `JSON.stringify` throws a `TypeError`.
 - `plainToInstance` throws a `DiscriminatorError` for an object whose discriminator property has an unknown name, or
   none. In 1.x it made an instance of the class that `@Type` names, which the validation could accept
   ([typestack/class-transformer#1762](https://github.com/typestack/class-transformer/issues/1762),
@@ -73,8 +81,14 @@ error, and can send or accept more than before: [look at them before the upgrade
 - `plainToInstance` drops a key that is the name of an `@Expose` that it does not use, unless a property of the class
   has that name. In 1.x it copied some of them to the instance.
 - `@Expose({ name })` on a class throws a `TypeError`. In 1.x the name had no effect.
+- `ignoreDecorators` ignores `@Transform` too, in the three directions. In 1.x the functions still ran, so
+  `instanceToPlain` now writes the whole of a value that one of them masks
+  ([typestack/class-transformer#1471](https://github.com/typestack/class-transformer/issues/1471),
+  [typestack/class-transformer#152](https://github.com/typestack/class-transformer/issues/152)).
 - `TransformFnParams` and `TypeHelpOptions` have a `context`, and the second one a `value`: code that builds these
   objects, such as a test, gives them too.
+- A `TypeFunction` returns `AnyClass | BigIntConstructor`, and the `properties` of a `TargetMap` hold the same: code
+  that calls such a function, or reads such a map, may find `BigInt`, which is no constructor.
 - `defaultMetadataStorage` tells what the decorators mean in a transformation, no longer how they were written. The
   [migration guide][the-other-changes] says what takes the place of each method.
 - The metadata that the copies of the library share has new keys, which end in `.v2`, and a new form, a list of
@@ -111,6 +125,9 @@ error, and can send or accept more than before: [look at them before the upgrade
   [typestack/class-transformer#1520](https://github.com/typestack/class-transformer/issues/1520),
   [typestack/class-transformer#1749](https://github.com/typestack/class-transformer/issues/1749),
   [typestack/class-transformer#1831](https://github.com/typestack/class-transformer/issues/1831)).
+- `BigInt`, as the class that `@Type` or `targetMaps` names, or that `plainToInstance` is given, and as the declared
+  type that `enableImplicitConversion` reads: a string of decimal digits, or a safe integer, becomes a `bigint`. So an
+  id of 19 digits, which a number would round, keeps each of them.
 - `fallback`, an option of the discriminators: the class of the objects whose name is unknown or missing.
 - `subTypes` as a function, for classes that are defined later or in modules that import each other
   ([typestack/class-transformer#770](https://github.com/typestack/class-transformer/issues/770),
@@ -176,8 +193,8 @@ error, and can send or accept more than before: [look at them before the upgrade
   without `ignoreDecorators`. In 1.x some, such as `lastIP` from `last_ip`, stayed empty.
 - `enableCircularCheck` also leaves out of a plain object one that a `@Transform` function returns and that is being
   transformed. In 1.x it was transformed once more.
-- `@Type(() => BigInt)`, and a property declared as a `bigint` or a `symbol` under `enableImplicitConversion`, take an
-  object as data. In 1.x `plainToInstance` threw a `TypeError`.
+- With `enableImplicitConversion`, an object given to a property declared as a `bigint` or a `symbol` is data. In 1.x
+  `plainToInstance` threw a `TypeError`.
 - `instanceof MaxDepthExceededError` holds for the errors of the other build of the package, such as the CommonJS one
   seen from an ES module.
 

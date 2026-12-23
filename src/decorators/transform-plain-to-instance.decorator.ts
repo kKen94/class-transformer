@@ -9,7 +9,10 @@ import { decorateResult } from '../utils/decorator.util.js';
  *
  * Can be applied to methods and getters.
  */
-export function TransformPlainToInstance(cls: AnyClass, options?: ClassTransformOptions): MethodOrGetterDecorator {
+export function TransformPlainToInstance(
+  cls: AnyClass | BigIntConstructor,
+  options?: ClassTransformOptions,
+): MethodOrGetterDecorator {
   return decorateResult('TransformPlainToInstance', result =>
     runTransformation(TransformationType.PLAIN_TO_CLASS, result, cls, options),
   );

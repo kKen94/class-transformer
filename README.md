@@ -247,8 +247,8 @@ const body: unknown = JSON.parse('{ "firstName": "Umed" }');
 const fromBody = typeof body === 'object' ? plainToInstance(User, body) : undefined;
 ```
 
-The built-in classes `String`, `Number`, `Boolean`, `Date`, `URL` and `Buffer`, and the subclasses of `Date` and `URL`,
-take values of any type instead, and convert them as `@Type` does (see
+The built-in classes `String`, `Number`, `Boolean`, `BigInt`, `Date`, `URL` and `Buffer`, and the subclasses of `Date`
+and `URL`, take values of any type instead, and convert them as `@Type` does (see
 [Converting date strings into Date objects](#converting-date-strings-into-date-objects)): a value they cannot convert
 comes back as it is, so their result has the type `unknown`:
 
@@ -259,24 +259,27 @@ const homepage = plainToInstance(URL, 'https://example.com/'); // a URL
 const holiday = plainToInstance(Date, '2026-12-25'); // '2026-12-25': a date without a time stays a string
 ```
 
-A field that the plain object lacks keeps its initializer, unless the transformation sets it: an exposed property
-missing from the plain object, or one whose plain value is `undefined`, becomes `undefined`. The `exposeDefaultValues`
-option keeps the initializer in those cases too:
+A property that the plain object lacks, or holds as `undefined`, keeps its default: the value that the new instance has
+from an initializer, from its constructor or from the
+[`createInstance` option](#classes-whose-constructors-need-arguments).
 
 ```typescript
 import { Expose, plainToInstance } from '@kken94/class-transformer';
 
-class User {
-  @Expose()
-  role = 'user';
+class PageRequest {
+  @Expose({ name: 'page_size' })
+  size = 10;
+
+  sort = 'name';
 }
 
-plainToInstance(User, {}).role; // undefined
-plainToInstance(User, {}, { exposeDefaultValues: true }).role; // 'user'
+const firstPage = plainToInstance(PageRequest, {}); // PageRequest { size: 10, sort: 'name' }
 ```
 
-The `@Transform` functions of such a property receive the initializer as its value, as they would receive a value of the
-plain object.
+The `@Transform` functions of a property with `@Expose` run on the default too, as on a value of the plain object;
+without `@Expose`, they run only when the plain object has the key. A property without a default becomes `undefined`.
+`null` is a value: it takes the place of the default, unless [`exposeNullFields`](#leaving-out-undefined-and-null) is
+false.
 
 ### instanceToPlain
 
@@ -292,7 +295,8 @@ const json = JSON.stringify(instanceToPlain(photo));
 
 A date and a value of another library give what they would in a property, although the result type is a record: a
 `Date`, and for an `ObjectId` the string that its `toJSON()` returns (see
-[Values of other libraries](#values-of-other-libraries)).
+[Values of other libraries](#values-of-other-libraries)). A `bigint` gives its decimal text, wherever it is: JSON has
+none, and `JSON.stringify` throws an error for one.
 
 ### instanceToInstance
 
@@ -344,8 +348,10 @@ of other objects. `@Type(() => Date)` or `@Type(() => URL)` on the property give
 A function that a property holds, such as a comparator, is copied as it is, and never called. Where the constructor
 gives the property a function, such as an arrow function bound to the instance, the copy keeps its own.
 
-Use the `ignoreDecorators` option to copy every property, whatever `@Expose` and `@Exclude` say, on the properties and
-on the classes.
+Use the `ignoreDecorators` option to copy every property, whatever `@Expose`, `@Exclude` and `@Transform` say, on the
+properties and on the classes. The functions of `@Transform` do not run then, while `@Type` and `@Discriminator` still
+give the class of each value. The option does the same in `plainToInstance` and `instanceToPlain`, which then writes a
+value that a function would hide.
 
 ### ClassTransformer
 
@@ -907,8 +913,9 @@ export class Contact {
 }
 ```
 
-The instance gets the older key too, as any key that the class does not know: `excludeExtraneousValues` leaves those
-out.
+Where the property has an initializer, `value` is that default, never `undefined`: ask the plain object first, with
+`obj.email ?? obj.mail ?? value`. The instance gets the older key too, as any key that the class does not know:
+`excludeExtraneousValues` leaves those out.
 
 Several properties may have one name. `plainToInstance` gives the value to each of them, through its own `@Type` and
 `@Transform`, and never to a property without `@Expose` that has that name in the class. `instanceToPlain` writes the
@@ -952,7 +959,7 @@ const plainOrder = instanceToPlain(order); // { customer: { id: 7, fullName: 'Ad
 ```
 
 The path is a list of keys, so that a key may contain a dot. Transforming to a class, a key missing on the way, or an
-object on the way that is not a plain object, leaves the property out, as a missing key does; the first key, here
+object on the way that is not a plain object, counts as a missing property, which keeps its default; the first key, here
 `customer`, is not copied as a property of its own, unless a property of the class has that name. Transforming to a
 plain object, the properties whose paths start alike share the nested object, and two properties that would take one
 place throw a `TypeError` that names both. `instanceToInstance` keeps the names of the class. A path has two keys or
@@ -1302,8 +1309,8 @@ export class User {
 }
 ```
 
-The conversions are strict: a value becomes a `Date`, a number, a boolean, a string or a `URL` only when it holds one
-without doubt, and any other value stays as it is, for the validation to reject.
+The conversions are strict: a value becomes a `Date`, a number, a `bigint`, a boolean, a string or a `URL` only when it
+holds one without doubt, and any other value stays as it is, for the validation to reject.
 
 - `Date` converts a date-time of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6) with an offset, such as
   `2026-12-16T10:00:00Z` or `2026-12-16T11:00:00.5+01:00`, whose fields make a real date and time; a finite number of
@@ -1315,10 +1322,13 @@ without doubt, and any other value stays as it is, for the validation to reject.
 - `Number` converts a finite number and a string that holds a finite decimal number, with an optional sign, fraction and
   exponent, such as `'42'`, `'-1.5'` and `'1e3'`. Blanks, hexadecimal, binary and octal numbers, `'Infinity'`, `'NaN'`
   and the empty string stay as they are.
+- `BigInt` keeps a `bigint`, and converts a string of decimal digits with an optional sign, such as
+  `'9007199254740993123'`, and a safe integer. The empty string, blanks, `'0x1f'`, `'1.0'`, `'1e3'`, a boolean and an
+  integer past `Number.MAX_SAFE_INTEGER`, which may have lost digits before it came, stay as they are.
 - `Boolean` converts `true`, `false`, `1`, `0`, `'true'`, `'false'`, `'1'` and `'0'`. Values such as `'yes'` and
   `'TRUE'` stay as they are.
-- `String` keeps a string, and converts a finite number, a bigint and a boolean with `String()`: `42` becomes `'42'` and
-  `true` becomes `'true'`. `NaN`, the infinities, symbols and functions stay as they are.
+- `String` keeps a string, and converts a finite number, a `bigint` and a boolean with `String()`: `42` becomes `'42'`
+  and `true` becomes `'true'`. `NaN`, the infinities, symbols and functions stay as they are.
 - `URL` converts a string that `URL.canParse` accepts without a base, such as `'https://example.com/a'` or
   `'mailto:ada@example.com'`, and a URL, an instance of `URL` or of a subclass of it, which it copies into a `URL`. A
   relative address, such as `'/a/b'`, and any other string stay as they are. Where the platform lacks `URL.canParse`,
@@ -1336,7 +1346,24 @@ Any other object given to these classes is transformed as it would be without `@
 string of it, for the validation to reject: a plain object is copied as an object without a class, a date and a URL are
 copied with their class, and an instance of a class follows that class, or the rules of
 [Values of other libraries](#values-of-other-libraries). Implicit conversion follows the same rules, and leaves the
-values of a property declared as a `bigint` or a `symbol` as they are.
+values of a property declared as a `symbol` as they are.
+
+A long id, such as one of a `bigint` column of a database, travels as a string: `JSON.parse` rounds a number past 2^53,
+and `JSON.stringify` throws an error for a `bigint`. `@Type(() => BigInt)` reads the string, and `instanceToPlain`
+writes it, for every `bigint` that it meets, with `@Type` or without. The `@Transform` functions receive the `bigint`
+itself.
+
+```typescript
+import { instanceToPlain, plainToInstance, Type } from '@kken94/class-transformer';
+
+export class Payment {
+  @Type(() => BigInt)
+  id!: bigint;
+}
+
+const payment = plainToInstance(Payment, { id: '9007199254740993123' }); // Payment { id: 9007199254740993123n }
+const plainPayment = instanceToPlain(payment); // { id: '9007199254740993123' }
+```
 
 To accept the dates without a time, such as `2026-12-25`, convert them yourself, for example to the start of the day in
 UTC:
@@ -1365,12 +1392,13 @@ from its `href`, by the constructor of their class: an instance of a subclass of
 `plainToInstance` and `instanceToInstance`, and its copy gets the own properties of the instance, transformed with the
 decorators of the subclass, while `instanceToPlain` makes a `Date` or a `URL` of it, without them. A `RegExp` is copied
 from its source and flags. An object that wraps a primitive, such as `new Number(5)`, is copied with the primitive it
-holds. Streams, of Node.js or of the web, are kept as they are, since they can be neither copied nor walked, and so are
-the values of Temporal, such as `Temporal.Instant` and `Temporal.PlainDate`, which never change.
+holds, but for a `bigint`, whose text `instanceToPlain` writes. Streams, of Node.js or of the web, are kept as they are,
+since they can be neither copied nor walked, and so are the values of Temporal, such as `Temporal.Instant` and
+`Temporal.PlainDate`, which never change.
 
-Only `String`, `Number`, `Boolean`, `Date`, `URL` and `Buffer`, and the subclasses of `Date` and `URL`, convert values
-with `@Type`. Any other class makes instances of objects only, with its constructor called without arguments, which
-throws when the constructor needs them (see
+Only `String`, `Number`, `Boolean`, `BigInt`, `Date`, `URL` and `Buffer`, and the subclasses of `Date` and `URL`,
+convert values with `@Type`. Any other class makes instances of objects only, with its constructor called without
+arguments, which throws when the constructor needs them (see
 [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)), and leaves any other value as
 it is. A date or a URL given to such a class is transformed as it would be without `@Type`: no instance of the class is
 made of it.
@@ -1497,7 +1525,8 @@ The function receives one object:
 
 `value` has the type `unknown`, and so have the values of `obj`, a `Record<string, unknown>`: they come from the data,
 which may hold anything, so check a value before using it, as the example above does. In the async transformations, a
-property that holds a promise gives the value it resolves to, and so does a function above that returns one.
+property that holds a promise gives the value it resolves to, and so does a function above that returns one. In
+`plainToInstance`, a property with `@Expose` that the plain object lacks gives [its default](#plaintoinstance).
 
 With several `@Transform` decorators on a property, they run from the top one to the bottom one, each receiving what the
 one above returned. `@Transform` also takes the `groups`, `since`, `until`, `toClassOnly` and `toPlainOnly` options.
@@ -1687,7 +1716,7 @@ included: the constructor of a subclass of `Date` or `URL` makes its instances, 
 string, since a conversion from a string or a number has no object to give the function. It must return an object,
 though not necessarily an instance of the class, and for a subclass of `Array`, `Set` or `Map` a new, empty collection
 of that kind, which neither an object made with `Object.create` nor the collection it receives is: anything else makes
-the transformation throw a `TypeError`. With `exposeDefaultValues`, the properties keep the values that it gave them.
+the transformation throw a `TypeError`. The properties that the plain object lacks keep the values that it gave them.
 `instanceToPlain` calls it only to learn the declared properties of a class (see
 [Enforcing type-safe instances](#enforcing-type-safe-instances)), with an empty object as the source: never the instance
 being transformed, whose extra properties would count as declared if the function copied them.
@@ -1696,10 +1725,10 @@ being transformed, whose extra properties would count as declared if the functio
 
 > **Note:** if you use class-validator together with class-transformer, you probably do not want this option.
 
-The `enableImplicitConversion` option converts values to the types TypeScript declares for the decorated properties, as
-`@Type` converts them (see [Converting date strings into Date objects](#converting-date-strings-into-date-objects)). It
-needs `experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, and has no effect with standard
-decorators.
+The `enableImplicitConversion` option converts values to the types TypeScript declares for the decorated properties,
+such as `number`, `bigint` or `Date`, as `@Type` converts them (see
+[Converting date strings into Date objects](#converting-date-strings-into-date-objects)). It needs
+`experimentalDecorators`, `emitDecoratorMetadata` and reflect-metadata, and has no effect with standard decorators.
 
 ```typescript
 import { Expose, plainToInstance } from '@kken94/class-transformer';
@@ -1791,9 +1820,9 @@ instances have, since a field of a class leaves no trace. When a naming policy g
 the `TypeError` of the transformation.
 
 `findDeclaredType` gives what the `@Type` of a property says before any value is there: the `type`, the class that its
-function names whatever it receives, and the `collection` option. Ask it rather than the function itself, which may
-choose the class from the value or from the context, and would answer with one of them: `type` is then undefined.
-`findDiscriminator` tells how a value names its class: ask it for the property first, then for the class that
+function names whatever it receives, which may be `BigInt`, and the `collection` option. Ask it rather than the function
+itself, which may choose the class from the value or from the context, and would answer with one of them: `type` is then
+undefined. `findDiscriminator` tells how a value names its class: ask it for the property first, then for the class that
 `findDeclaredType` gives. It lists what `plainToInstance` accepts there, with the `fallback`.
 
 ```typescript
@@ -1878,12 +1907,11 @@ The transformation functions take these options:
 | `groups`                   | none        | The groups of the transformation, matched against the `groups` of the decorators.                                                                                                                                                                                      |
 | `version`                  | none        | The version of the transformation, matched against the `since` and `until` of the decorators.                                                                                                                                                                          |
 | `excludePrefixes`          | none        | Leaves out the properties whose name starts with one of these prefixes.                                                                                                                                                                                                |
-| `ignoreDecorators`         | `false`     | Ignores `@Expose` and `@Exclude`, on the properties and on the classes.                                                                                                                                                                                                |
+| `ignoreDecorators`         | `false`     | Ignores `@Expose` and `@Exclude`, on the properties and on the classes, and `@Transform`. `@Type` and `@Discriminator` still apply.                                                                                                                                    |
 | `targetMaps`               | none        | Gives the class of nested properties without `@Type`, for classes you cannot decorate; the last map that names a property, as a key of its own, wins.                                                                                                                  |
 | `keepInstancesOf`          | none        | The classes whose instances every transformation leaves as they are; see [Values of other libraries](#values-of-other-libraries).                                                                                                                                      |
 | `enableCircularCheck`      | `false`     | Leaves out the properties that refer to an object being transformed.                                                                                                                                                                                                   |
 | `enableImplicitConversion` | `false`     | Converts values to the declared types; see [Implicit type conversion](#implicit-type-conversion).                                                                                                                                                                      |
-| `exposeDefaultValues`      | `false`     | When transforming to a class, keeps the initializer of a property instead of setting it to `undefined`.                                                                                                                                                                |
 | `exposeUnsetFields`        | `true`      | Keeps the properties whose value is `undefined`; see [Leaving out undefined and null](#leaving-out-undefined-and-null).                                                                                                                                                |
 | `exposeNullFields`         | `true`      | Keeps the properties whose value is `null`; see [Leaving out undefined and null](#leaving-out-undefined-and-null).                                                                                                                                                     |
 | `maxDepth`                 | `64`        | The deepest nesting of the value; see [Limiting the nesting depth](#limiting-the-nesting-depth).                                                                                                                                                                       |

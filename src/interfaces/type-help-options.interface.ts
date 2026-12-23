@@ -43,9 +43,10 @@ export interface TypeHelpOptions<V = unknown, C = unknown> {
 }
 
 /**
- * Returns the class to transform a value into: the function given to the `@Type` decorator.
+ * Returns the class to transform a value into: the function given to the `@Type` decorator. `BigInt`, which is no
+ * constructor, stands for the `bigint` values.
  *
  * @typeParam V - The type of the value.
  * @typeParam C - The type of the `context` option.
  */
-export type TypeFunction<V = unknown, C = unknown> = (options: TypeHelpOptions<V, C>) => AnyClass;
+export type TypeFunction<V = unknown, C = unknown> = (options: TypeHelpOptions<V, C>) => AnyClass | BigIntConstructor;

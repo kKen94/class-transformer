@@ -227,11 +227,11 @@ describe('async transformation', () => {
       expect([...post.editors.keys()]).toEqual(['kept']);
     });
 
-    it('keeps the initial value of a property whose promise resolves to undefined, with exposeDefaultValues', async () => {
+    it('keeps the initial value of a property whose promise resolves to undefined', async () => {
       class Draft {
         status = 'new';
       }
-      const draft = await plainToInstanceAsync(Draft, { status: after(5, undefined) }, { exposeDefaultValues: true });
+      const draft = await plainToInstanceAsync(Draft, { status: after(5, undefined) });
 
       expect(draft.status).toBe('new');
     });

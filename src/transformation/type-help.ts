@@ -1,4 +1,4 @@
-import type { AnyClass, TypeHelpOptions, TypeMetadata } from '../interfaces/index.js';
+import type { DeclaredType, TypeHelpOptions, TypeMetadata } from '../interfaces/index.js';
 import { type AnyObject, isPromise } from '../utils/index.js';
 import { forEachElement, isCollection } from './built-in-values.js';
 
@@ -81,7 +81,7 @@ export class TypeHelp implements TypeHelpOptions {
  * object that holds it, the object being built or the context, when it throws, and when it gives no class: what it
  * gives then says nothing of another value.
  */
-export function getDeclaredClass({ typeFunction, propertyName }: TypeMetadata): AnyClass | undefined {
+export function getDeclaredClass({ typeFunction, propertyName }: TypeMetadata): DeclaredType['type'] {
   const help = new TypeHelp(undefined, 0, undefined, {}, propertyName, undefined);
   let reads = 0;
   const get = (): undefined => {
@@ -95,5 +95,6 @@ export function getDeclaredClass({ typeFunction, propertyName }: TypeMetadata): 
   } catch {
     return undefined;
   }
-  return reads > 0 || TypeHelp.isValueRead(help) || typeof type !== 'function' ? undefined : (type as AnyClass);
+  const isDeclared = reads === 0 && !TypeHelp.isValueRead(help) && typeof type === 'function';
+  return isDeclared ? (type as DeclaredType['type']) : undefined;
 }

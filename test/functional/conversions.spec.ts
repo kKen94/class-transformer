@@ -7,6 +7,9 @@ class Values {
   @Type(() => Number)
   count: unknown;
 
+  @Type(() => BigInt)
+  id: unknown;
+
   @Type(() => Date)
   at: unknown;
 
@@ -26,8 +29,8 @@ function utc(...fields: [number, number, number, number?, number?, number?, numb
   return Date.UTC(...fields);
 }
 
-// Strings, booleans, numbers, dates and URLs come only from values that hold one without doubt: any other value is left
-// as it is, for the validation to reject.
+// Strings, booleans, numbers, bigints, dates and URLs come only from values that hold one without doubt: any other
+// value is left as it is, for the validation to reject.
 describe('strict conversions', () => {
   describe('to Boolean', () => {
     it.each([
@@ -102,6 +105,56 @@ describe('strict conversions', () => {
       [NaN],
     ])('leaves %p as it is', value => {
       expect(convert('count', value)).toBe(value);
+    });
+  });
+
+  describe('to BigInt', () => {
+    it.each([
+      [12n, 12n],
+      ['12', 12n],
+      ['+12', 12n],
+      ['-12', -12n],
+      ['007', 7n],
+      ['0', 0n],
+      ['-0', 0n],
+      ['9007199254740993123', 9007199254740993123n],
+      [12, 12n],
+      [-12, -12n],
+      [-0, 0n],
+      [Number.MAX_SAFE_INTEGER, 9007199254740991n],
+      [Number.MIN_SAFE_INTEGER, -9007199254740991n],
+    ])('converts %p to %p', (value, expected) => {
+      expect(convert('id', value)).toBe(expected);
+    });
+
+    // BigInt() makes 0n of the empty string, 31n of '0x1f' and 1n of true, and cuts the blanks.
+    it.each([
+      [''],
+      [' '],
+      [' 5 '],
+      ['5\n'],
+      ['0x1f'],
+      ['0b1'],
+      ['0o7'],
+      ['1.0'],
+      ['1.'],
+      ['1e3'],
+      ['5n'],
+      ['1_000'],
+      ['1,000'],
+      ['+'],
+      ['--5'],
+      ['٣'],
+      ['Infinity'],
+      [Number.MAX_SAFE_INTEGER + 1],
+      [Number.MIN_SAFE_INTEGER - 1],
+      [1.5],
+      [NaN],
+      [Infinity],
+      [true],
+      [false],
+    ])('leaves %p as it is', value => {
+      expect(convert('id', value)).toBe(value);
     });
   });
 
@@ -289,6 +342,7 @@ describe('strict conversions', () => {
   it.each([
     ['flag', { value: true }],
     ['count', { value: 1 }],
+    ['id', { value: 1 }],
     ['at', { time: 0 }],
     ['name', { first: 'Ada' }],
     ['link', { href: 'https://example.com/' }],
@@ -303,6 +357,7 @@ describe('strict conversions', () => {
   it.each([
     ['flag', new Boolean(true)],
     ['count', new Number(5)],
+    ['id', Object(5n) as object],
     ['at', new Number(7)],
     ['name', new String('Ada')],
     ['link', new String('https://example.com/')],
@@ -317,18 +372,19 @@ describe('strict conversions', () => {
     },
   );
 
-  it('copies a Date given to Number, Boolean, String or URL, which holds no number, boolean, text or URL', () => {
+  it('copies a Date given to Number, BigInt, Boolean, String or URL, which is none of these', () => {
     const date = new Date(utc(2026, 11, 16));
 
-    for (const property of ['count', 'flag', 'name', 'link'] as const) {
+    for (const property of ['count', 'id', 'flag', 'name', 'link'] as const) {
       const copy = convert(property, date);
       expect(copy).toEqual(date);
       expect(copy).not.toBe(date);
     }
   });
 
-  it('converts the value of a promise given to Number, Boolean, Date, String or URL once it resolves', async () => {
+  it('converts the value of a promise once it resolves, to each of these classes', async () => {
     const count = convert('count', Promise.resolve('42'));
+    const id = convert('id', Promise.resolve('42'));
     const flag = convert('flag', Promise.resolve('true'));
     const at = convert('at', Promise.resolve('2026-12-16T10:00:00Z'));
     const name = convert('name', Promise.resolve(7));
@@ -336,13 +392,14 @@ describe('strict conversions', () => {
 
     expect(count).toBeInstanceOf(Promise);
     await expect(count).resolves.toBe(42);
+    await expect(id).resolves.toBe(42n);
     await expect(flag).resolves.toBe(true);
     await expect(at).resolves.toEqual(new Date(utc(2026, 11, 16, 10)));
     await expect(name).resolves.toBe('7');
     await expect(link).resolves.toEqual(new URL('https://example.com/'));
   });
 
-  it.each([['flag'], ['count'], ['at'], ['name'], ['link']] as const)(
+  it.each([['flag'], ['count'], ['id'], ['at'], ['name'], ['link']] as const)(
     'keeps null and undefined given to %s',
     property => {
       expect(convert(property, null)).toBeNull();
@@ -352,15 +409,25 @@ describe('strict conversions', () => {
 
   it('converts each element of an array, and leaves the ones it cannot convert', () => {
     expect(convert('count', ['1', 'x', 2])).toEqual([1, 'x', 2]);
+    expect(convert('id', ['1', 'x', 2])).toEqual([1n, 'x', 2n]);
     expect(convert('flag', ['true', 'yes'])).toEqual([true, 'yes']);
     expect(convert('name', ['a', 1, NaN, ['b', 2]])).toEqual(['a', '1', NaN, ['b', '2']]);
     expect(convert('link', ['https://example.com/', '/a'])).toEqual([new URL('https://example.com/'), '/a']);
   });
 
   it('converts the values of an instance to a plain object the same way', () => {
-    const values = Object.assign(new Values(), { flag: '0', count: '12.5', at: '2026-12-16', name: 5, link: 'x' });
+    const values = Object.assign(new Values(), {
+      flag: '0',
+      count: '12.5',
+      id: 7,
+      at: '2026-12-16',
+      name: 5,
+      link: 'x',
+    });
+    const plain = { flag: false, count: 12.5, id: '7', at: '2026-12-16', name: '5', link: 'x' };
 
-    expect(instanceToPlain(values)).toEqual({ flag: false, count: 12.5, at: '2026-12-16', name: '5', link: 'x' });
+    expect(instanceToPlain(values)).toEqual(plain);
+    expect(instanceToPlain(Object.assign(new Values(), { id: ['+7', '7.0'] }))).toEqual({ id: ['7', '7.0'] });
   });
 
   it('converts the values given to plainToInstance with a built-in class the same way', () => {

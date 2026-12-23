@@ -68,7 +68,7 @@ export interface ClassView {
   readonly names: TransformationType;
   /** `@Type` by property. */
   readonly types: ReadonlyMap<string, TypeMetadata>;
-  /** The `@Transform` that apply to each property, in the order the functions run. */
+  /** The `@Transform` that apply to each property, in the order the functions run: none with `ignoreDecorators`. */
   readonly transforms: ReadonlyMap<string, readonly TransformMetadata[]>;
   /** The properties that any decorator names, whether it applies or not. */
   readonly properties: ReadonlySet<string>;
@@ -251,7 +251,7 @@ export function createClassView(
 ): ClassView {
   const { target, types, properties } = decorators;
   const transforms = new Map<string, TransformMetadata[]>();
-  for (const transform of decorators.transforms) {
+  for (const transform of options.ignoreDecorators ? [] : decorators.transforms) {
     if (!appliesTo(transform.options, type) || !isInScope(transform.options, options)) continue;
     getOrCreate(transforms, transform.propertyName, () => []).push(transform);
   }

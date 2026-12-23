@@ -17,7 +17,7 @@ import { TransformOperationExecutor } from './transform-operation-executor.js';
 export function runTransformation(
   transformationType: TransformationType,
   value: unknown,
-  cls: AnyClass | undefined,
+  cls: AnyClass | BigIntConstructor | undefined,
   options: ClassTransformOptions | undefined,
 ): unknown {
   const allOptions = { ...defaultOptions, ...options };
@@ -37,7 +37,7 @@ export function runTransformation(
 export async function runTransformationAsync(
   transformationType: TransformationType,
   value: unknown,
-  cls: AnyClass | undefined,
+  cls: AnyClass | BigIntConstructor | undefined,
   options: AsyncTransformOptions | undefined,
 ): Promise<unknown> {
   const signal = options?.signal;

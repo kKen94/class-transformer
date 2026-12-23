@@ -76,7 +76,7 @@ export class ForeignValues {
   /** The value given to the transformation. */
   readonly #given: unknown;
   /** The class given to `plainToInstance`. */
-  readonly #givenClass: AnyClass | undefined;
+  readonly #givenClass: AnyClass | BigIntConstructor | undefined;
   /** The classes of the values given to `instanceToInstance`, found when the first value of another library is met. */
   #givenClasses: Set<AnyClass> | undefined;
   /** The objects that a search for something to transform has read, each with whether it holds any. */
@@ -87,7 +87,7 @@ export class ForeignValues {
     { keepInstancesOf = [] }: ClassTransformOptions,
     classes: ClassFinder,
     given: unknown,
-    givenClass: AnyClass | undefined,
+    givenClass: AnyClass | BigIntConstructor | undefined,
   ) {
     this.#type = type;
     this.#classes = classes;

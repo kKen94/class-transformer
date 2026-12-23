@@ -1,4 +1,4 @@
-import type { AnyClass } from '../interfaces/index.js';
+import type { AnyClass, ConversionTarget } from '../interfaces/index.js';
 import { classOf } from '../utils/index.js';
 import {
   type DateClass,
@@ -15,6 +15,9 @@ import {
  */
 const DECIMAL = /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
+/** An integer in decimal digits, however many: `BigInt` also takes blanks, prefixes and the empty string. */
+const INTEGER = /^[+-]?\d+$/;
+
 /**
  * A date-time of RFC 3339 (section 5.6): a full date, `T`, a full time and an offset, `Z` or `+hh:mm` or `-hh:mm`. The
  * `T` and the `Z` may be lowercase, as the RFC allows.
@@ -22,10 +25,11 @@ const DECIMAL = /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:[Zz]|([+-])(\d{2}):(\d{2}))$/;
 
 /**
- * The classes whose conversions are strict: `String`, `Number`, `Boolean`, `Date` and its subclasses, and `URL` and its
- * subclasses.
+ * The classes whose conversions are strict: `String`, `Number`, `Boolean`, `BigInt`, `Date` and its subclasses, and
+ * `URL` and its subclasses.
  */
-export type StrictTarget = StringConstructor | NumberConstructor | BooleanConstructor | DateClass | URLConstructor;
+export type StrictTarget =
+  StringConstructor | NumberConstructor | BooleanConstructor | BigIntConstructor | DateClass | URLConstructor;
 
 /**
  * Tells the classes whose conversions are strict.
@@ -35,7 +39,8 @@ export type StrictTarget = StringConstructor | NumberConstructor | BooleanConstr
  */
 export function isStrictTarget(type: unknown, toPlain = false): type is StrictTarget {
   if (typeof type !== 'function') return false;
-  if (type === String || type === Number || type === Boolean || type === Date || type === URLClass) return true;
+  if (type === String || type === Number || type === Boolean || type === BigInt) return true;
+  if (type === Date || type === URLClass) return true;
   if (toPlain) return false;
   // One read of the prototype for both kinds of subclasses: the transformations ask about every class they meet.
   const prototype: unknown = type.prototype;
@@ -46,7 +51,7 @@ export function isStrictTarget(type: unknown, toPlain = false): type is StrictTa
  * Tells whether `plainToInstance` converts primitive values into instances of a class: the strict targets and `Buffer`
  * do. The instances of the other classes are objects, made from objects only.
  */
-export function isConversionTarget(cls: unknown): boolean {
+export function isConversionTarget(cls: unknown): cls is ConversionTarget {
   return isStrictTarget(cls) || (cls !== undefined && cls === NodeBuffer);
 }
 
@@ -188,12 +193,27 @@ function toURL(url: URLConstructor, value: unknown): unknown {
 }
 
 /**
- * Converts a value that is not an object to a `String`, a `Number`, a `Boolean`, a `Date` or a `URL`, or an instance of
- * a subclass of `Date` or `URL`, for `@Type`, implicit conversion and the classes given to `plainToInstance`. The
- * conversions are strict:
+ * The bigint that a string of decimal digits with an optional sign, or a safe integer, holds; any other value as it is.
+ * So stays a string of more digits than a bigint of the engine can have, for which `BigInt` throws.
+ */
+function toBigInt(value: unknown): unknown {
+  const isInteger = typeof value === 'string' ? INTEGER.test(value) : Number.isSafeInteger(value);
+  if (!isInteger) return value;
+  try {
+    return BigInt(value as string | number);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Converts a value that is not an object to a `String`, a `Number`, a `Boolean`, a `BigInt`, a `Date` or a `URL`, or an
+ * instance of a subclass of `Date` or `URL`, for `@Type`, implicit conversion and the classes given to
+ * `plainToInstance`. The conversions are strict:
  *
  * - a string comes from a string, a finite number, a bigint or a boolean, with `String()`;
  * - a number comes from a finite number, or from a string holding a finite decimal number;
+ * - a bigint comes from a bigint, from a string of decimal digits with an optional sign, or from a safe integer;
  * - a boolean comes from `true`, `false`, `1`, `0`, `'true'`, `'false'`, `'1'` and `'0'`;
  * - a date, or an instance of a subclass of `Date`, comes from a date-time of RFC 3339 with an offset whose fields are
  *   a real date and time, such as `2026-12-16T10:00:00Z`, or from a finite number of milliseconds since 1970 within the
@@ -218,5 +238,6 @@ export function convertValue(type: StrictTarget, value: unknown): unknown {
     const number = typeof value === 'string' && DECIMAL.test(value) ? Number(value) : NaN;
     return Number.isFinite(number) ? number : value;
   }
+  if (type === BigInt) return toBigInt(value);
   return isDateClass(type) ? toDate(type, value) : toURL(type as URLConstructor, value);
 }

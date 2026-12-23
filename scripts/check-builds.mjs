@@ -27,20 +27,21 @@ const BUDGET = {
   // bytes (22 December 2026); several @Expose on a property, the groups and versions of @Exclude, the direction option,
   // findPlainPlace and the refusal of the classes that 1.x decorated, to 11602 bytes, the values of other libraries,
   // @Discriminator and its error, the types chosen by the value and the two lookups that tell the class of a value, to
-  // 15212 bytes, and the conditions of @Exclude, the context, the null and unset fields that instances go without and
-  // the functions that plain objects go without, to 15636 bytes (23 December 2026).
-  bundles: { '.': 15_650 },
+  // 15212 bytes, the conditions of @Exclude, the context, the null and unset fields that instances go without and the
+  // functions that plain objects go without, to 15636 bytes, and the defaults that instances keep and the conversions
+  // of bigints, to 15703 bytes (23 December 2026).
+  bundles: { '.': 15_720 },
   // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
   // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, the subclasses of
   // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), the
   // copies of the subclasses of the built-in classes and the conversions of the subclasses of Date, with theirs, to
   // 93595 bytes (22 December 2026), several @Expose on a property, the direction option and findPlainPlace, with
   // theirs, to 97700 bytes, the values of other libraries, @Discriminator and the types chosen by the value, with
-  // theirs, to 124960 bytes, and the conditions of @Exclude, the context and the null, unset and function values left
-  // out, with theirs, to 131042 bytes (23 December 2026). The two builds of the executor sit side by side in the
-  // tarball: it grows by 2 KB more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the
-  // other.
-  tarball: 131_200,
+  // theirs, to 124960 bytes, the conditions of @Exclude, the context and the null, unset and function values left out,
+  // with theirs, to 131042 bytes, and the defaults that instances keep and the conversions of bigints, with theirs, to
+  // 132387 bytes (23 December 2026). The two builds of the executor sit side by side in the tarball: it grows by 2 KB
+  // more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
+  tarball: 132_550,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

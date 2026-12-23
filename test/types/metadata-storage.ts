@@ -2,12 +2,15 @@
 // decorators that the copies of the library share.
 import { defaultMetadataStorage, TransformationType } from '../../src/index.js';
 import type {
+  AnyClass,
   ClassTransformerSharedData,
+  DeclaredType,
   DecoratorEntry,
   ExposeMetadata,
   PlainPlace,
   PropertyMetadata,
   ScopeOptions,
+  TargetMap,
 } from '../../src/index.js';
 import type { Equal } from './equal.js';
 
@@ -22,6 +25,14 @@ export const place = defaultMetadataStorage.findPlainPlace(Person, 'name', Trans
 });
 export const placeMayBeMissing: Equal<typeof place, PlainPlace | undefined> = true;
 export const pathIsReadonly: Equal<PlainPlace['path'], readonly string[]> = true;
+
+// The class of the values of a property is any class, or BigInt, which is no constructor: a library asks for the
+// discriminator of either.
+export const declared = defaultMetadataStorage.findDeclaredType(Person, 'name');
+export const declaredMayBeMissing: Equal<typeof declared, DeclaredType | undefined> = true;
+export const typeMayBeBigInt: Equal<DeclaredType['type'], AnyClass | BigIntConstructor | undefined> = true;
+export const nested = declared?.type && defaultMetadataStorage.findDiscriminator(declared.type);
+export const maps: TargetMap[] = [{ target: Person, properties: { name: String, id: BigInt } }];
 
 export const exposed = defaultMetadataStorage.getExposedMetadatas(Person);
 export const exposedAreOnProperties: Equal<typeof exposed, PropertyMetadata<ExposeMetadata>[]> = true;

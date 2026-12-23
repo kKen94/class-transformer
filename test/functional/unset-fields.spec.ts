@@ -177,7 +177,7 @@ describe.each(all)('the class fields that hold undefined, in %s', (name, run) =>
   });
 });
 
-describe('the class fields that hold undefined, with exposeDefaultValues', () => {
+describe('the class fields of the exposed properties that the plain object lacks', () => {
   it('go, and those with a default keep it', async () => {
     class Search {
       @Expose()
@@ -186,9 +186,8 @@ describe('the class fields that hold undefined, with exposeDefaultValues', () =>
       @Expose()
       text: string;
     }
-    const options = { ...unset, exposeDefaultValues: true };
 
-    for (const search of [plainToInstance(Search, {}, options), await plainToInstanceAsync(Search, {}, options)]) {
+    for (const search of [plainToInstance(Search, {}, unset), await plainToInstanceAsync(Search, {}, unset)]) {
       expect(search.size).toBe(10);
       expect(Object.keys(search)).toEqual(['size']);
     }

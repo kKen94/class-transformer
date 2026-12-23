@@ -15,7 +15,6 @@ export const defaultOptions: ClassTransformOptions = {
   enableImplicitConversion: false,
   excludeExtraneousValues: false,
   excludePrefixes: undefined,
-  exposeDefaultValues: false,
   exposeNullFields: true,
   exposeUnsetFields: true,
   groups: undefined,

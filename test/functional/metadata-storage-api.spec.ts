@@ -10,7 +10,14 @@ import {
   TransformationType,
   Type,
 } from '../../src/index';
-import type { AnyClass, ClassConstructor, DiscriminatorSubType, TypeFunction, TypeHelpOptions } from '../../src/index';
+import type {
+  AnyClass,
+  ClassConstructor,
+  DeclaredType,
+  DiscriminatorSubType,
+  TypeFunction,
+  TypeHelpOptions,
+} from '../../src/index';
 import { filledInstance, plainPlaceCases, UNSET, valueOf } from './plain-place-cases';
 
 const { PLAIN_TO_CLASS, CLASS_TO_PLAIN, CLASS_TO_CLASS } = TransformationType;
@@ -200,8 +207,10 @@ describe('findDeclaredType', () => {
   class Image {}
   const isImage = (value: unknown): boolean => typeof value === 'object' && value !== null && 'url' in value;
 
-  it.each<[string, TypeFunction, AnyClass | undefined]>([
+  it.each<[string, TypeFunction, DeclaredType['type']]>([
     ['() => Photo', () => Photo, Photo],
+    ['() => Number', () => Number, Number],
+    ['() => BigInt', () => BigInt, BigInt],
     ['type => Photo', type => (type.property === '' ? Text : Photo), Photo],
     ['type => Buffer', () => Buffer, Buffer],
     ['({ property }) => Photo', ({ property }) => (property === 'item' ? Photo : Text), Photo],
@@ -296,6 +305,7 @@ describe('findDiscriminator', () => {
     expect(defaultMetadataStorage.findDiscriminator(Wolf)).toEqual({ ...common, subTypes: [], fallback: undefined });
     expect(() => plainToInstance(Wolf, {})).toThrow(TypeError);
     expect(defaultMetadataStorage.findDiscriminator(class Plant {})).toBeUndefined();
+    expect(defaultMetadataStorage.findDiscriminator(BigInt)).toBeUndefined();
     expect(defaultMetadataStorage.findDiscriminator(undefined as unknown as AnyClass)).toBeUndefined();
   });
 

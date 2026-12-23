@@ -89,6 +89,22 @@ describe('conversions of generated values', () => {
     );
   });
 
+  it('reads back every bigint from its text, and every safe integer, and makes a bigint of digits only', () => {
+    fc.assert(
+      fc.property(fc.bigInt(), fc.maxSafeInteger(), (bigint, integer) => {
+        expect(plainToInstance(BigInt, instanceToPlain(bigint))).toBe(bigint);
+        expect(plainToInstance(BigInt, integer)).toBe(BigInt(integer));
+      }),
+    );
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.string({ unit: fc.constantFrom(...'+-0123456789') })), text => {
+        const result = plainToInstance(BigInt, text);
+        const isInteger = /^[+-]?[0-9]+$/.test(text);
+        expect(result).toBe(isInteger ? BigInt(text) : text);
+      }),
+    );
+  });
+
   it('converts to a boolean only the eight values that hold one, and leaves any other value as it is', () => {
     const accepted = new Map<unknown, boolean>([
       [true, true],
@@ -184,6 +200,9 @@ describe('round trips of generated values', () => {
     active!: boolean;
     tags!: string[];
 
+    @Type(() => BigInt)
+    followers!: bigint;
+
     @Type(() => Date)
     birthDate!: Date;
 
@@ -208,6 +227,7 @@ describe('round trips of generated values', () => {
       name: fc.string(),
       active: fc.boolean(),
       tags: fc.array(fc.string(), { maxLength: 3 }),
+      followers: fc.bigInt(),
       birthDate: rfc3339Date,
       address: fc
         .record({ street: fc.string(), city: fc.string() })

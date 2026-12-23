@@ -14,5 +14,5 @@ export interface TargetMap {
    * The class of each property, by property name: only the keys of the object itself name properties, never the
    * members that it inherits, such as `constructor` and `toString`.
    */
-  properties: Record<string, AnyClass>;
+  properties: Record<string, AnyClass | BigIntConstructor>;
 }

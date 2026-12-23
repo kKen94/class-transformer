@@ -20,7 +20,7 @@ export interface TypeMetadata {
    * The class that holds the values of the property: the `collection` option, or else the type that TypeScript
    * emits with `emitDecoratorMetadata`, read through reflect-metadata. Undefined when neither is available.
    */
-  reflectedType: AnyClass | undefined;
+  reflectedType: AnyClass | BigIntConstructor | undefined;
 
   /**
    * Returns the class of the values of the property.

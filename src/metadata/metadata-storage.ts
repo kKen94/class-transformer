@@ -80,13 +80,13 @@ export class MetadataStorage {
    * `plainToInstance` accepts there: for a class, only the subtypes that are the class or extend it. The first call may
    * be the one that calls the functions of the discriminator.
    *
-   * @param target - The class.
+   * @param target - The class: any that `findDeclaredType` names, `BigInt` too, which has none.
    * @param propertyName - The name of the property in the class; leave it out to ask for the class itself.
    * @throws TypeError when the declaration is wrong, as in a subtype without a class or two `@Discriminator` in one
    * hierarchy.
    */
-  findDiscriminator(target: AnyClass, propertyName?: string): ResolvedDiscriminator | undefined {
-    const metadata = getClassMetadata(target);
+  findDiscriminator(target: AnyClass | BigIntConstructor, propertyName?: string): ResolvedDiscriminator | undefined {
+    const metadata = getClassMetadata(target as AnyClass);
     if (propertyName === undefined) {
       const { discriminator } = metadata;
       return discriminator && toResolved(discriminator.accepted, discriminator.keepsProperty);

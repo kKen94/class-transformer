@@ -102,7 +102,7 @@ export class TransformOperationExecutor {
     type: TransformationType,
     options: AsyncTransformOptions,
     value: unknown,
-    cls: AnyClass | undefined,
+    cls: AnyClass | BigIntConstructor | undefined,
     isAsync: boolean,
   ) {
     this.#type = type;
@@ -161,7 +161,9 @@ export class TransformOperationExecutor {
     const instanceClass = this.#position.isGiven ? this.#instanceClass : undefined;
     if (!isObject(value)) {
       if (instanceClass !== undefined) checkInstanceSource(value, instanceClass);
-      return this.#convert(value, place);
+      const converted = this.#convert(value, place);
+      // JSON has no bigint: a plain object holds its decimal text, which plainToInstance reads back.
+      return this.#toPlain && typeof converted === 'bigint' ? String(converted) : converted;
     }
     if (this.#foreign.isKept(value)) return value;
     if (instanceClass !== undefined && isCollectionOf(value, instanceClass)) {
@@ -216,7 +218,7 @@ export class TransformOperationExecutor {
       if (NodeBuffer !== undefined && type === NodeBuffer) return toBuffer(value, NodeBuffer);
       const dateOrURL = isPlain ? undefined : copyDateOrURL(value, type, this.#toPlain);
       if (dateOrURL !== undefined) return this.#copyOwnState(value, dateOrURL, place);
-      if (!isPlain && isBuiltInValue(value)) return copyBuiltInValue(value);
+      if (!isPlain && isBuiltInValue(value)) return copyBuiltInValue(value, this.#toPlain);
     }
     const own = isPlain ? undefined : ownClassOf(value);
     const named = namedClassOf(type, this.#toClass);
@@ -307,7 +309,7 @@ export class TransformOperationExecutor {
    * @param place - What the place says of each element.
    * @param isInstance - Whether the collection is the instance that `plainToInstance` makes, whose elements are data.
    */
-  #transformArray(value: AnyList, place: ValueType, collection: AnyClass | undefined, isInstance = false): unknown {
+  #transformArray(value: AnyList, place: ValueType, collection: ValueType['collection'], isInstance = false): unknown {
     this.#position.enter(value, isInstance);
     // Only Array, Set and their subclasses make collections.
     const copyClass = this.#isCopy ? copyClassOf(value) : undefined;
@@ -457,9 +459,7 @@ export class TransformOperationExecutor {
       if (typeof path === 'string') continue;
       this.#position.moveTo(path);
       if (writer === undefined) {
-        const found = readPath(value, path);
-        const isTaken = found.found && takesKey(walk, property, false);
-        if (isTaken) this.#transformProperty(walk, property, property, found.value);
+        if (takesKey(walk, property, false)) this.#transformProperty(walk, property, property, readPath(value, path));
         continue;
       }
       writeAtPath(walk, writer, property, path, this.#propertyValue(walk, property, value[property]));
@@ -517,15 +517,25 @@ export class TransformOperationExecutor {
       return this.#later(value, data => this.#toClassValue(walk, property, data));
     }
     if (isExcluded(this.#call, value, walk.view, property, walk.value)) return SKIPPED;
-    // Without a value, exposeDefaultValues keeps the initializer of the new instance, which the custom
-    // transformations then receive as they would receive a value.
-    const isDefault =
-      value === undefined && this.#options.exposeDefaultValues && walk.view !== undefined && !walk.entries;
-    const typed = isDefault ? (walk.newValue as AnyObject)[property] : this.#typedValue(walk, property, value, false);
+    if (value === undefined && this.#toClass && walk.view !== undefined && !walk.entries) {
+      return this.#defaultValue(walk, property);
+    }
+    const typed = this.#typedValue(walk, property, value, false);
     if (typed === SKIPPED) return SKIPPED;
     return typed instanceof Pending
       ? this.#later(typed, data => applyCustomTransforms(this.#call, data, walk.view, property, walk.value))
       : applyCustomTransforms(this.#call, typed, walk.view, property, walk.value);
+  }
+
+  /**
+   * The value of a property of a new instance that the plain object does not hold: what the custom transformations make
+   * of the one that the instance has, its default. `SKIPPED` when they leave it as it is: the instance keeps it, and no
+   * setter receives it.
+   */
+  #defaultValue({ newValue, view, value: object }: Walk, property: string): unknown {
+    const value = (newValue as AnyObject)[property];
+    const transformed = applyCustomTransforms(this.#call, value, view, property, object);
+    return transformed === value && property in newValue ? SKIPPED : transformed;
   }
 
   /**

@@ -152,8 +152,11 @@ export function isBuiltInValue(value: object): boolean {
 /**
  * The copy of a value that `isBuiltInValue` tells, or the value itself when every transformation keeps it. Binary data
  * keeps its class.
+ *
+ * @param toPlain - Whether the copy is a plain value: that of an object that wraps a bigint is then the text of the
+ * bigint, as that of a bigint is.
  */
-export function copyBuiltInValue(value: object): object {
+export function copyBuiltInValue(value: object, toPlain: boolean): unknown {
   if (value instanceof DataView) {
     return new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
   }
@@ -161,6 +164,7 @@ export function copyBuiltInValue(value: object): object {
   if (value instanceof ArrayBuffer) return value.slice(0);
   // A copy starts its matching from the start, as structuredClone does: lastIndex is not copied.
   if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+  if (toPlain && value instanceof BigInt) return String(value);
   return copyWrapper(value) ?? value;
 }
 

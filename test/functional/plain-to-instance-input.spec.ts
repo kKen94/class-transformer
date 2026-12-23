@@ -92,9 +92,10 @@ describe('the value given to plainToInstance', () => {
     expect(name).not.toHaveBeenCalled();
   });
 
-  it('is converted into String, Number, Boolean, Date, URL and Buffer', () => {
+  it('is converted into String, Number, Boolean, BigInt, Date, URL and Buffer', () => {
     expect(plainToInstance(String, 5)).toBe('5');
     expect(plainToInstance(Number, '5')).toBe(5);
+    expect(plainToInstance(BigInt, '5')).toBe(5n);
     expect(plainToInstance(Boolean, 1)).toBe(true);
     expect(plainToInstance(Date, 0)).toEqual(new Date(0));
     expect(plainToInstance(URL, 'https://example.com/a')).toEqual(new URL('https://example.com/a'));

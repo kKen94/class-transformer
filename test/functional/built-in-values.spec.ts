@@ -44,7 +44,9 @@ describe('built-in values', () => {
 
   it.each(transforms)('%s copies an object that wraps a primitive, with the primitive it holds', (_name, transform) => {
     const wrappers: object[] = [new Boolean(true), new Boolean(false), new Number(5), new String('ab')];
-    wrappers.push(Object(5n) as object, Object(Symbol.for('key')) as object);
+    wrappers.push(Object(Symbol.for('key')) as object);
+    // instanceToPlain writes the text of a bigint (bigint-values.spec.ts).
+    if (transform !== transforms[0][1]) wrappers.push(Object(5n) as object);
 
     for (const at of wrappers) {
       const result = transform(Object.assign(new Bookmark(), { at })).at as object;

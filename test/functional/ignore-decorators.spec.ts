@@ -1,7 +1,22 @@
 import 'reflect-metadata';
-import { instanceToInstance, instanceToPlain, plainToInstance } from '../../src/index';
-import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
-import { Exclude, Expose } from '../../src/decorators';
+import {
+  type ClassTransformOptions,
+  defaultMetadataStorage,
+  Discriminator,
+  Exclude,
+  Expose,
+  instanceToInstance,
+  instanceToInstanceAsync,
+  instanceToPlain,
+  instanceToPlainAsync,
+  plainToInstance,
+  plainToInstanceAsync,
+  Transform,
+  TransformInstanceToInstance,
+  TransformInstanceToPlain,
+  TransformPlainToInstance,
+  Type,
+} from '../../src/index';
 
 describe('ignoring specific decorators', () => {
   it('when ignoreDecorators is set to true it should ignore all decorators', () => {
@@ -76,4 +91,124 @@ describe('ignoreDecorators with @Exclude() on a class', () => {
       expect(plainToInstance(cls, plain, options)).toStrictEqual(expected);
     },
   );
+});
+
+/** Transforms an object with the properties given: into an instance, or out of one, or both. */
+type Run = (cls: new () => object, properties: object, options?: ClassTransformOptions) => unknown;
+
+const make = (cls: new () => object, properties: object): object => Object.assign(new cls(), properties);
+const toInstance: [string, Run][] = [
+  ['plainToInstance', (cls, value, options) => plainToInstance(cls, value, options)],
+  ['plainToInstanceAsync', (cls, value, options) => plainToInstanceAsync(cls, value, options)],
+  ['instanceToInstance', (cls, value, options) => instanceToInstance(make(cls, value), options)],
+  ['instanceToInstanceAsync', (cls, value, options) => instanceToInstanceAsync(make(cls, value), options)],
+];
+const toPlain: [string, Run][] = [
+  ['instanceToPlain', (cls, value, options) => instanceToPlain(make(cls, value), options)],
+  ['instanceToPlainAsync', (cls, value, options) => instanceToPlainAsync(make(cls, value), options)],
+];
+const ignore = { ignoreDecorators: true };
+
+// typestack/class-transformer#152, #1471
+describe.each([...toInstance, ...toPlain])('ignoreDecorators and @Transform, in %s', (_name, run) => {
+  it('calls no function, of an ancestor and of the nested classes that @Type names either', async () => {
+    const mask = jest.fn(() => '***');
+    class Card {
+      @Transform(mask)
+      number: string;
+    }
+    class Person {
+      @Transform(mask)
+      phone: string;
+    }
+    class User extends Person {
+      @Transform(mask)
+      @Transform(mask)
+      email: string;
+
+      @Type(() => Card)
+      cards: Card[];
+    }
+    const value = { phone: '1', email: '2', cards: [{ number: '3' }] };
+    const masked = { phone: '***', email: '***', cards: [{ number: '***' }] };
+
+    expect(await run(User, value, ignore)).toEqual(value);
+    expect(mask).not.toHaveBeenCalled();
+    // Each transformation follows its own options, whatever the one before it said of the same classes.
+    expect(await run(User, value)).toEqual(masked);
+    expect(await run(User, value, ignore)).toEqual(value);
+  });
+});
+
+describe('ignoreDecorators and the classes of the values', () => {
+  function shapes() {
+    @Discriminator({ property: 'kind', subTypes: () => [{ name: 'circle', value: Circle }] })
+    abstract class Shape {
+      @Transform(() => 'unused')
+      label: string;
+    }
+
+    class Circle extends Shape {}
+
+    class Drawing {
+      @Type(() => Date)
+      @Transform(() => 'unused')
+      date: Date;
+
+      @Type(() => Shape)
+      main: Shape;
+    }
+
+    return { Circle, Drawing };
+  }
+
+  const date = '2026-12-16T10:00:00.000Z';
+
+  it.each(toInstance)('makes the instances that @Type and @Discriminator name, in %s', async (name, run) => {
+    const { Circle, Drawing } = shapes();
+    const main = name.startsWith('plain') ? { kind: 'circle', label: 'a' } : make(Circle, { label: 'a' });
+    const drawing = (await run(Drawing, { date, main }, ignore)) as InstanceType<typeof Drawing>;
+
+    expect(drawing.date).toEqual(new Date(date));
+    expect(drawing.main).toBeInstanceOf(Circle);
+    expect(drawing.main.label).toBe('a');
+  });
+
+  it.each(toPlain)('writes the name that @Discriminator gives, in %s', async (_name, run) => {
+    const { Circle, Drawing } = shapes();
+
+    expect(await run(Drawing, { main: make(Circle, { label: 'a' }) }, ignore)).toEqual({
+      main: { kind: 'circle', label: 'a' },
+    });
+  });
+});
+
+describe('ignoreDecorators given to the decorators of methods', () => {
+  it('calls no function of @Transform', () => {
+    class User {
+      @Transform(() => '***')
+      phone: string;
+    }
+    const user = Object.assign(new User(), { phone: '1' });
+
+    class Users {
+      @TransformPlainToInstance(User, ignore)
+      read(): unknown {
+        return { phone: '1' };
+      }
+
+      @TransformInstanceToPlain(ignore)
+      write(): unknown {
+        return user;
+      }
+
+      @TransformInstanceToInstance(ignore)
+      copy(): unknown {
+        return user;
+      }
+    }
+    const users = new Users();
+
+    expect([users.read(), users.write(), users.copy()]).toStrictEqual([user, { phone: '1' }, user]);
+  });
 });

@@ -61,8 +61,9 @@ export interface ClassTransformOptions<C = unknown> {
   excludePrefixes?: string[];
 
   /**
-   * Ignores `@Expose` and `@Exclude`, on the properties and on the classes, to copy every property of the value
-   * whatever they say. `excludeExtraneousValues` still keeps only the properties that they decorate.
+   * Ignores `@Expose` and `@Exclude`, on the properties and on the classes, and `@Transform`, to copy every property of
+   * the value whatever they say. `@Type` and `@Discriminator` still give the class of each value, and
+   * `excludeExtraneousValues` still keeps only the properties with an `@Expose` or an `@Exclude`.
    */
   ignoreDecorators?: boolean;
 
@@ -96,15 +97,6 @@ export interface ClassTransformOptions<C = unknown> {
    * DEFAULT: `false`
    */
   enableImplicitConversion?: boolean;
-
-  /**
-   * When transforming to a class, keeps the initial value that a new instance gives a property which the plain object
-   * lacks, or holds as `undefined`, instead of setting it to `undefined`.
-   *
-   * The `@Transform` functions of the property receive the initial value as they would receive a value of the plain
-   * object.
-   */
-  exposeDefaultValues?: boolean;
 
   /**
    * Keeps the properties whose value is `undefined` in the result. When false, such properties are left out of the
@@ -148,17 +140,17 @@ export interface ClassTransformOptions<C = unknown> {
   /**
    * Builds the instances of the classes instead of `new cls()`, for classes whose constructors need arguments. It
    * receives the class and the object being transformed: the plain object, or the instance being copied. Every property
-   * is then set as usual. It is called for every class the transformation makes an instance of, nested and
-   * discriminated classes included, and for the subclasses of `Array`, `Set` and `Map` whose instances the
-   * transformation fills, with the value that fills them as the source: the transformed elements or entries are then
-   * added, and `instanceToInstance` then sets the other own properties of the collection it copies, while
-   * `plainToInstance` leaves the other properties of the new collection with what this function gave them. It is never
-   * called for arrays, Sets and Maps themselves, records, plain objects and the built-in classes, `Date`, `URL` and
-   * their subclasses included: the constructor of such a subclass is called with a time value or a URL string instead,
-   * since a conversion from a string or a number has no object to give this function. What it returns must be an
-   * object, and for a subclass of `Array`, `Set` or `Map` a new, empty collection of that kind, never the one it
-   * receives, or the transformation throws a `TypeError`. Without it, `new cls()` makes such a collection, emptied of
-   * what the constructor added.
+   * is then set as usual; those that the plain object lacks keep what this function gave them. It is called for every
+   * class the transformation makes an instance of, nested and discriminated classes included, and for the subclasses of
+   * `Array`, `Set` and `Map` whose instances the transformation fills, with the value that fills them as the source:
+   * the transformed elements or entries are then added, and `instanceToInstance` then sets the other own properties of
+   * the collection it copies, while `plainToInstance` leaves the other properties of the new collection with what this
+   * function gave them. It is never called for arrays, Sets and Maps themselves, records, plain objects and the
+   * built-in classes, `Date`, `URL` and their subclasses included: the constructor of such a subclass is called with a
+   * time value or a URL string instead, since a conversion from a string or a number has no object to give this
+   * function. What it returns must be an object, and for a subclass of `Array`, `Set` or `Map` a new, empty collection
+   * of that kind, never the one it receives, or the transformation throws a `TypeError`. Without it, `new cls()` makes
+   * such a collection, emptied of what the constructor added.
    *
    * `instanceToPlain` calls it only to learn the properties that the instances of a class declare, for
    * `excludeExtraneousValues`, and gives it an empty object as the source: never the instance being transformed, whose

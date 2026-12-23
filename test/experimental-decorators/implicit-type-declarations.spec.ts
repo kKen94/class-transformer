@@ -192,18 +192,39 @@ describe('implicit conversion follows the rules of @Type', () => {
     expect(plainToInstance(Comment, { text: 12n }, options).text).toBe('12');
   });
 
-  it('leaves every value of a property declared as a bigint or a symbol as it is', () => {
+  it('converts an integer to a property declared as a bigint, and leaves the other values', () => {
     class Transfer {
       @Expose()
       readonly amount: bigint;
 
+      @Type()
+      readonly fee: bigint;
+    }
+    const options = { enableImplicitConversion: true };
+
+    for (const [value, expected] of [
+      ['9007199254740993123', 9007199254740993123n],
+      [-12, -12n],
+      [12n, 12n],
+    ]) {
+      const transfer = plainToInstance(Transfer, { amount: value, fee: value }, options);
+      expect(transfer).toEqual({ amount: expected, fee: expected });
+      expect(plainToInstance(Transfer, { fee: value }).fee).toBe(expected);
+    }
+    for (const value of ['', '1.5', '0x1f', true, {}, [{}], { id: 1 }]) {
+      const plain = { amount: value, fee: value };
+      expect(plainToInstance(Transfer, plain, options)).toEqual(plain);
+    }
+  });
+
+  it('leaves every value of a property declared as a symbol as it is', () => {
+    class Tag {
       @Expose()
       readonly kind: symbol;
     }
 
-    for (const value of ['12', 12, {}, [{}], { id: 1 }]) {
-      const plain = { amount: value, kind: value };
-      expect(plainToInstance(Transfer, plain, { enableImplicitConversion: true })).toEqual(plain);
+    for (const kind of ['12', 12, 12n, {}, [{}], { id: 1 }]) {
+      expect(plainToInstance(Tag, { kind }, { enableImplicitConversion: true })).toEqual({ kind });
     }
   });
 

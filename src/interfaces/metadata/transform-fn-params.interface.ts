@@ -15,12 +15,13 @@ import type { ClassTransformOptions } from '../class-transformer-options.interfa
  */
 export interface TransformFnParams<V = unknown, O = Record<string, unknown>, C = unknown> {
   /**
-   * The value of the property. Plain-to-class and class-to-class transformations call the function after converting
-   * the value to the class given by `@Type`; class-to-plain transformations call it before converting the value to a
-   * plain one. With several `@Transform` decorators, each one receives what the one above it returned. In the async
-   * transformations, a property that holds a promise gives the value it resolves to, and so does a function before
-   * that returns one; the sync transformations give the promise. The condition of `@Exclude` receives the value that
-   * the source object holds, before the `@Transform` functions and the conversion.
+   * The value of the property. Plain-to-class and class-to-class transformations call the function after converting the
+   * value to the class given by `@Type`; class-to-plain transformations call it before converting the value to a plain
+   * one. With several `@Transform` decorators, each one receives what the one above it returned. In the async
+   * transformations, a property that holds a promise gives the value it resolves to, and so does a function before that
+   * returns one; the sync transformations give the promise. Transforming to a class, an exposed property that the plain
+   * object lacks, or holds as `undefined`, gives its default: the value that the new instance has. The condition of
+   * `@Exclude` receives the value that the source object holds, before the `@Transform` functions and the conversion.
    */
   value: V;
 

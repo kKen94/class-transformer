@@ -72,6 +72,16 @@ describe('the path option of @Expose', () => {
     expect(plainToInstance(WithDefault, {}).customerName).toBe('unknown');
   });
 
+  it('reads the own keys of the objects on the way only', () => {
+    class Labels {
+      @Expose({ path: ['labels', 'toString'] })
+      label: unknown = 'none';
+    }
+
+    expect(plainToInstance(Labels, { labels: {} }).label).toBe('none');
+    expect(plainToInstance(Labels, { labels: { toString: 'own' } }).label).toBe('own');
+  });
+
   it('transforms a value found at the path, undefined included', () => {
     const withUndefined = plainToInstance(Order, { customer: { fullName: undefined } });
 

@@ -4,7 +4,7 @@ import { runTransformation, runTransformationAsync } from './run-transformation.
 
 /**
  * Converts a class instance to a plain object, or an array of instances, mutable or read-only, to an array of plain
- * objects.
+ * objects. A `bigint` becomes its decimal text, since JSON has none.
  *
  * An instance of a class without decorators that has a `toJSON` method gives what `toJSON()` returns, transformed in
  * turn, as `JSON.stringify` writes it: given such a value, as the `ObjectId` of a database driver, the function returns
@@ -39,12 +39,12 @@ export function instanceToPlain(object: unknown, options?: ClassTransformOptions
  * of its own throws a `TypeError`: {@link plainToInstanceAsync} waits for them.
  */
 export function plainToInstance(
-  cls: AnyClass & ConversionTarget,
+  cls: (AnyClass | BigIntConstructor) & ConversionTarget,
   plain: readonly unknown[],
   options?: ClassTransformOptions,
 ): unknown[];
 export function plainToInstance(
-  cls: AnyClass & ConversionTarget,
+  cls: (AnyClass | BigIntConstructor) & ConversionTarget,
   plain: unknown,
   options?: ClassTransformOptions,
 ): unknown;
@@ -54,7 +54,11 @@ export function plainToInstance<T, V extends object | null | undefined>(
   plain: V,
   options?: ClassTransformOptions,
 ): T | Extract<V, null | undefined>;
-export function plainToInstance(cls: AnyClass, plain: unknown, options?: ClassTransformOptions): unknown {
+export function plainToInstance(
+  cls: AnyClass | BigIntConstructor,
+  plain: unknown,
+  options?: ClassTransformOptions,
+): unknown {
   return runTransformation(TransformationType.PLAIN_TO_CLASS, plain, cls, options);
 }
 
@@ -104,12 +108,12 @@ export function instanceToPlainAsync(object: unknown, options?: AsyncTransformOp
  * `@Transform` function returns, gives the value it resolves to. The `signal` option aborts the work.
  */
 export function plainToInstanceAsync(
-  cls: AnyClass & ConversionTarget,
+  cls: (AnyClass | BigIntConstructor) & ConversionTarget,
   plain: readonly unknown[],
   options?: AsyncTransformOptions,
 ): Promise<unknown[]>;
 export function plainToInstanceAsync(
-  cls: AnyClass & ConversionTarget,
+  cls: (AnyClass | BigIntConstructor) & ConversionTarget,
   plain: unknown,
   options?: AsyncTransformOptions,
 ): Promise<unknown>;
@@ -123,7 +127,11 @@ export function plainToInstanceAsync<T, V extends object | null | undefined>(
   plain: V,
   options?: AsyncTransformOptions,
 ): Promise<T | Extract<V, null | undefined>>;
-export function plainToInstanceAsync(cls: AnyClass, plain: unknown, options?: AsyncTransformOptions): Promise<unknown> {
+export function plainToInstanceAsync(
+  cls: AnyClass | BigIntConstructor,
+  plain: unknown,
+  options?: AsyncTransformOptions,
+): Promise<unknown> {
   return runTransformationAsync(TransformationType.PLAIN_TO_CLASS, plain, cls, options);
 }
 

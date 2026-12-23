@@ -127,6 +127,27 @@ export class Order {
   later = '';
 }
 
+// BigInt, which is no constructor, is the class of the bigint values, wherever a class is named.
+export class Transfer {
+  @Type(() => BigInt)
+  id = 0n;
+
+  @Type(() => BigInt, { collection: Map })
+  balances = new Map<string, bigint>();
+
+  @Type(({ value }) => (typeof value === 'string' ? BigInt : Photo))
+  target: bigint | Photo = 0n;
+
+  // @ts-expect-error: Symbol is no constructor either, and no value converts to a symbol.
+  @Type(() => Symbol)
+  kind = Symbol('kind');
+
+  @TransformPlainToInstance(BigInt)
+  static lastId(): unknown {
+    return '9007199254740993123';
+  }
+}
+
 export class Drawing {
   @Type(() => Shape, { discriminator: { property: 'kind', subTypes: [{ name: 'circle', value: Circle }] } })
   main?: Shape;

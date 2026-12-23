@@ -31,6 +31,13 @@ export class Album {
   )
   back: unknown = new Photo();
 
+  // BigInt, which is no constructor, is the class of the bigint values.
+  @Type(() => BigInt)
+  accessor id = 0n;
+
+  @Type(() => BigInt, { collection: Object })
+  sizes: Record<string, bigint> = {};
+
   @Transform<number, Album, Session>(({ value, obj, context }) => (context.isAdmin ? value : obj.size))
   @Exclude({ if: ({ obj, context }: TransformFnParams<number, Album, Session>) => obj.size > 9 || !context.isAdmin })
   accessor margin = 0;

@@ -373,12 +373,10 @@ describe.each(toInstance)('a property that the condition of @Exclude leaves out,
       @Transform(transform)
       role = 'user';
     }
-    const options = { exposeDefaultValues: true };
 
-    for (const user of [
-      await run(User, { isPrivate: true, role: 'admin' }),
-      await run(User, { isPrivate: true, role: undefined }, options),
-    ]) {
+    for (const role of ['admin', undefined]) {
+      const user = await run(User, { isPrivate: true, role });
+
       expect(user).toBeInstanceOf(User);
       expect(user).toEqual({ isPrivate: true, role: 'user' });
     }

@@ -77,6 +77,16 @@ export const numbersAreUnknown: Equal<typeof numbers, unknown[]> = true;
 // @ts-expect-error: the result of a built-in class may not be an instance of it.
 export const notADate: Date = plainToInstance(Date, 'not a date');
 
+// BigInt is one of them, though no constructor.
+export const bigint = plainToInstance(BigInt, '9007199254740993123');
+export const bigints = transformer.plainToInstance(BigInt, ['1', 2] as const);
+export const asyncBigint = transformer.plainToInstanceAsync(BigInt, '1');
+export const asyncBigints = plainToInstanceAsync(BigInt, ['1', 2] as const);
+export const bigintIsUnknown: Equal<typeof bigint, unknown> = true;
+export const bigintsAreUnknown: Equal<typeof bigints, unknown[]> = true;
+export const asyncBigintIsUnknown: Equal<typeof asyncBigint, Promise<unknown>> = true;
+export const asyncBigintsAreUnknown: Equal<typeof asyncBigints, Promise<unknown[]>> = true;
+
 // Date and its subclasses are known by the static methods of Date: parse, UTC and now.
 class Moment extends Date {}
 export const moment = plainToInstance(Moment, '2026-12-16T10:00:00Z');
