@@ -52,6 +52,19 @@ export function isArrayIndex(key: string): boolean {
   return Number.isInteger(index) && index >= 0 && index < 2 ** 32 - 1 && String(index) === key;
 }
 
+/**
+ * The own enumerable keys of an object. The indices of an array are its elements, which are none of its properties:
+ * only its other keys are, such as the fields of an instance of a subclass of `Array`. Its length is not enumerable.
+ */
+export function ownKeysOf(object: object): string[] {
+  const keys = Object.keys(object);
+  if (!Array.isArray(object)) return keys;
+  // Object.keys lists the indices first, in ascending order: when the key of the last element is in its place, the
+  // array has no holes, and its other keys follow its indices. A sparse array has its keys sorted out one by one.
+  const { length } = object;
+  return keys[length - 1] === String(length - 1) ? keys.slice(length) : keys.filter(key => !isArrayIndex(key));
+}
+
 /** The key a value names on an object, as the `[]` operator reads it. */
 export function toPropertyKey(key: unknown): PropertyKey {
   return typeof key === 'string' || typeof key === 'number' || typeof key === 'symbol' ? key : String(key);

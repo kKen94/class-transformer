@@ -1,10 +1,16 @@
 import type { TransformationType } from '../constants/transformation-type.constant.js';
-import type { ClassTransformOptions, PlatformAbortSignal, TransformMetadata } from '../interfaces/index.js';
+import type {
+  ClassTransformOptions,
+  PlatformAbortSignal,
+  TransformFnParams,
+  TransformMetadata,
+} from '../interfaces/index.js';
 import type { ClassView } from '../metadata/class-view.js';
-import type { AnyObject } from '../utils/index.js';
+import { type AnyObject, isPromise } from '../utils/index.js';
 import type { ForeignValues } from './foreign-values.js';
+import type { Walk } from './object-writes.js';
 
-/** What the `@Transform` functions of a property need from the transformation that calls them. */
+/** What the functions that the decorators give a property need from the transformation that calls them. */
 export interface TransformCall {
   /** The direction of the transformation. */
   readonly type: TransformationType;
@@ -19,6 +25,64 @@ export interface TransformCall {
    * promises that the functions return; undefined in a sync one, which cannot.
    */
   readonly later: ((value: PromiseLike<unknown>, then: (data: unknown) => unknown) => unknown) | undefined;
+}
+
+/** What a function receives of a property: its value, its name in the class and the object that holds it. */
+function paramsOf(
+  { type, options, signal }: TransformCall,
+  value: unknown,
+  key: string,
+  obj: AnyObject,
+): TransformFnParams {
+  return { value, key, obj, type, options, context: options.context, signal };
+}
+
+/**
+ * Tells whether the condition of an `@Exclude` leaves a property out of the object that holds it. A condition that
+ * returns a promise throws a `TypeError`: taken for true, it would leave the property out of every object.
+ *
+ * @param call - The transformation.
+ * @param value - The value of the property, as the object holds it.
+ * @param view - What the decorators of the class of the object say, if it has a class.
+ * @param key - The name of the property in the class.
+ * @param obj - The object that holds the property, which the condition receives.
+ */
+export function isExcluded(
+  call: TransformCall,
+  value: unknown,
+  view: ClassView | undefined,
+  key: string,
+  obj: AnyObject,
+): boolean {
+  // plainToInstance does not ask the conditions of instanceToPlain about what it wrote: what is there went out.
+  const conditions = view?.names === call.type ? view.conditions?.get(key) : undefined;
+  if (conditions === undefined) return false;
+  return conditions.some(condition => {
+    const answer: unknown = condition.isExcluded(paramsOf(call, value, key, obj));
+    if (!isPromise(answer)) return Boolean(answer);
+    throw new TypeError(
+      `The condition of @Exclude() on ${condition.target.name}.${key} returned a promise: it must return a boolean.`,
+    );
+  });
+}
+
+/** Tells a class, which only `new` calls, from the other functions: its prototype cannot be replaced. */
+function isClass(value: object): boolean {
+  return Object.getOwnPropertyDescriptor(value, 'prototype')?.writable === false;
+}
+
+/**
+ * The value that a property gives to a plain object once its `@Transform` functions have run. An `@Expose` on a method,
+ * or on a property that holds another function, calls it for what it returns; any other function stays one, and plain
+ * objects go without it.
+ *
+ * @param walk - The object that holds the property.
+ * @param property - The name of the property in the class.
+ * @param value - The value of the property.
+ */
+export function callExposed({ value: object, view }: Walk, property: string, value: unknown): unknown {
+  if (typeof value !== 'function' || view?.exposed.has(property) !== true || isClass(value)) return value;
+  return value.call(object) as unknown;
 }
 
 /**
@@ -41,7 +105,7 @@ function runTransforms(
       return later(value, data => runTransforms(call, transforms, index, data, key, obj));
     }
     const received = value;
-    value = transformFn({ value, key, obj, type: call.type, options: call.options, signal: call.signal });
+    value = transformFn(paramsOf(call, value, key, obj));
     if (later === undefined && value !== received && foreign.isAwaited(value)) {
       throw new TypeError(
         `@Transform() of ${target.name}.${key} returned a promise: use plainToInstanceAsync, instanceToPlainAsync ` +

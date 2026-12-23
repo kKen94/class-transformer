@@ -105,6 +105,26 @@ class Excluded {
   pinCode = UNSET;
 }
 
+/** Conditions that leave nothing out: the properties have the places that their other decorators give them. */
+class WithConditions {
+  id = UNSET;
+
+  @Exclude({ if: () => false })
+  phone = UNSET;
+
+  @Expose({ name: 'mail' })
+  @Exclude({ if: () => false, toPlainOnly: true })
+  emailAddress = UNSET;
+
+  @Expose({ path: ['address', 'city'], groups: ['admin'] })
+  @Exclude({ if: () => false, since: 2 })
+  city = UNSET;
+
+  @Exclude({ if: () => false })
+  @Exclude({ groups: ['guest'] })
+  notes = UNSET;
+}
+
 @Exclude()
 class ExcludedClass {
   @Expose()
@@ -187,6 +207,7 @@ const classes: ClassConstructor<object>[] = [
   ByDirection,
   InScopes,
   Excluded,
+  WithConditions,
   ExcludedClass,
   ExposedClass,
   ExcludedFromOutput,

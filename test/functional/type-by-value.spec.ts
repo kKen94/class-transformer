@@ -213,25 +213,27 @@ describe('what a type function is asked', () => {
     expect(valuesRead()).toEqual([image, text]);
   });
 
-  it('gives the object, the new object and the property that have the @Type, whatever the element', () => {
+  it('gives the object, the new object and the property that have the @Type, and the context, whatever the element', () => {
     const calls: Omit<TypeHelpOptions, 'value'>[] = [];
     class Page {
       @Expose({ name: 'the_blocks' })
-      @Type(({ value, object, newObject, property }) => {
-        calls.push({ object, newObject, property });
+      @Type(({ value, object, newObject, property, context }) => {
+        calls.push({ object, newObject, property, context });
         return isImage(value) ? Image : Text;
       })
       blocks: unknown[][];
     }
     const plain = { the_blocks: [[text], [image, { ...text }]] };
+    const given = { language: 'it' };
 
-    const page = plainToInstance(Page, plain);
+    const page = plainToInstance(Page, plain, { context: given });
 
     expect(calls).toHaveLength(3);
-    for (const { object, newObject, property } of calls) {
+    for (const { object, newObject, property, context } of calls) {
       expect(object).toBe(plain);
       expect(newObject).toBe(page);
       expect(property).toBe('blocks');
+      expect(context).toBe(given);
     }
   });
 

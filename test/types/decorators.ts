@@ -8,7 +8,7 @@ import {
   TransformPlainToInstance,
   Type,
 } from '../../src/index.js';
-import type { TransformFnParams, TypeHelpOptions } from '../../src/index.js';
+import type { ClassTransformOptions, TransformFnParams, TypeHelpOptions } from '../../src/index.js';
 import type { Equal } from './equal.js';
 
 class Photo {
@@ -80,6 +80,53 @@ class Square extends Shape {
   side = 0;
 }
 
+/** What the application gives as the context option. */
+interface Session {
+  isAdmin: boolean;
+}
+
+// The types that the functions state for their values, for the object that holds them and for the context: as the type
+// of their argument, or as the type arguments of the decorator.
+export class Order {
+  @Transform(({ value }: TransformFnParams<string>) => value.trim())
+  code = '';
+
+  @Transform<number, Order, Session>(({ value, obj, context }) => (context.isAdmin ? value : obj.code.length))
+  margin = 0;
+
+  @Exclude({
+    if: ({ value, obj, context }: TransformFnParams<string, Order, Session>) => value === obj.code || !context.isAdmin,
+  })
+  supplier = '';
+
+  @Exclude<string, Order, Session>({ if: ({ value, obj, context }) => value === obj.code || !context.isAdmin })
+  buyer = '';
+
+  @Type(({ value, context }: TypeHelpOptions<{ kind?: string }, Session>) =>
+    value.kind === 'video' && context.isAdmin ? Video : Photo,
+  )
+  cover: Photo | Video = new Photo();
+
+  @Type<{ kind?: string }, Session>(({ value, context }) => (value.kind === 'video' && context.isAdmin ? Video : Photo))
+  back: Photo | Video = new Photo();
+
+  // @ts-expect-error: a number has no method trim.
+  @Transform(({ value }: TransformFnParams<number>) => value.trim())
+  total = 0;
+
+  // @ts-expect-error: the session has no user.
+  @Exclude<unknown, Order, Session>({ if: ({ context }) => context.user === undefined })
+  note = '';
+
+  // @ts-expect-error: the context is unknown until it is checked.
+  @Exclude({ if: ({ context }) => context.isAdmin })
+  internal = '';
+
+  // @ts-expect-error: a condition returns a boolean, never a promise of one.
+  @Exclude({ if: () => Promise.resolve(false) })
+  later = '';
+}
+
 export class Drawing {
   @Type(() => Shape, { discriminator: { property: 'kind', subTypes: [{ name: 'circle', value: Circle }] } })
   main?: Shape;
@@ -97,3 +144,9 @@ export const valueIsUnknown: Equal<TransformFnParams['value'], unknown> = true;
 export const objIsRecord: Equal<TransformFnParams['obj'], Record<string, unknown>> = true;
 export const typedValueIsUnknown: Equal<TypeHelpOptions['value'], unknown> = true;
 export const propertyIsString: Equal<TypeHelpOptions['property'], string> = true;
+export const contextIsUnknown: Equal<TransformFnParams['context'], unknown> = true;
+export const typedContextIsUnknown: Equal<TypeHelpOptions['context'], unknown> = true;
+export const optionsHoldTheContext: Equal<
+  TransformFnParams<unknown, Order, Session>['options'],
+  ClassTransformOptions<Session>
+> = true;

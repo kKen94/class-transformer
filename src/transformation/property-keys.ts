@@ -2,7 +2,7 @@ import { TransformationType } from '../constants/transformation-type.constant.js
 import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
 import { getClassMetadata } from '../metadata/class-metadata.js';
 import type { ClassView, PlainPath } from '../metadata/class-view.js';
-import { isArrayIndex } from '../utils/index.js';
+import { isArrayIndex, ownKeysOf } from '../utils/index.js';
 import type { KeyExtrasFinder } from './key-extras-finder.js';
 import type { Walk } from './object-writes.js';
 import {
@@ -20,19 +20,6 @@ export interface KeyExtras {
   readonly declared: ReadonlySet<string> | undefined;
   /** What the keys of a plain object fill, transforming to the class, when its decorators alone do not tell. */
   readonly plainNames: PlainNames | undefined;
-}
-
-/**
- * The own enumerable keys of an object. The indices of an array are its elements, which are none of its properties:
- * only its other keys are, such as the fields of an instance of a subclass of `Array`. Its length is not enumerable.
- */
-function ownKeysOf(object: object): string[] {
-  const keys = Object.keys(object);
-  if (!Array.isArray(object)) return keys;
-  // Object.keys lists the indices first, in ascending order: when the key of the last element is in its place, the
-  // array has no holes, and its other keys follow its indices. A sparse array has its keys sorted out one by one.
-  const { length } = object;
-  return keys[length - 1] === String(length - 1) ? keys.slice(length) : keys.filter(key => !isArrayIndex(key));
 }
 
 /** The own keys of an object without a class: its data, which keeps its names, and which no strategy leaves out. */

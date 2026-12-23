@@ -9,7 +9,13 @@ import {
   plainToInstance,
   plainToInstanceAsync,
 } from '../../src/index.js';
-import type { AnyClass, ClassConstructor, PlatformAbortSignal } from '../../src/index.js';
+import type {
+  AnyClass,
+  AsyncTransformOptions,
+  ClassConstructor,
+  ClassTransformOptions,
+  PlatformAbortSignal,
+} from '../../src/index.js';
 import type { Equal } from './equal.js';
 
 class User {
@@ -245,6 +251,22 @@ declare const signal: PlatformAbortSignal;
 export const aborted = plainToInstanceAsync(User, plain, { signal });
 // @ts-expect-error: the sync functions take no signal.
 plainToInstance(User, plain, { signal });
+
+// The context may be of any type. An application that gives it a type states it on the options.
+interface Session {
+  isAdmin: boolean;
+}
+declare const session: Session;
+export const options: ClassTransformOptions<Session> = { context: session };
+export const asyncOptions: AsyncTransformOptions<Session> = { context: session, signal };
+export const withContext = [
+  plainToInstance(User, plain, options),
+  instanceToPlain(user, options),
+  instanceToInstance(user, { context: 'a session' }),
+  plainToInstanceAsync(User, plain, asyncOptions),
+];
+// @ts-expect-error: the context stated is a session.
+export const wrongOptions: ClassTransformOptions<Session> = { context: 'a session' };
 
 // The direction tells which plain objects plainToInstance reads.
 export const received = plainToInstance(User, plain, { direction: 'output' });

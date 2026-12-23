@@ -1,8 +1,14 @@
 // The decorators with the standard decorators of TypeScript 5.2 and later, which also apply to accessor fields.
 import { Exclude, Expose, Transform, TransformInstanceToPlain, Type } from '../../../src/index.js';
+import type { TransformFnParams, TypeHelpOptions } from '../../../src/index.js';
 
 class Photo {
   url = '';
+}
+
+/** What the application gives as the context option. */
+interface Session {
+  isAdmin: boolean;
 }
 
 @Exclude({ toPlainOnly: true, groups: ['guest'] })
@@ -18,6 +24,24 @@ export class Album {
   @Expose()
   @Type(() => Photo)
   cover: Photo = new Photo();
+
+  // The types that the functions state for their values.
+  @Type(({ value, context }: TypeHelpOptions<{ url?: string }, Session>) =>
+    value.url === undefined || context.isAdmin ? Photo : Object,
+  )
+  back: unknown = new Photo();
+
+  @Transform<number, Album, Session>(({ value, obj, context }) => (context.isAdmin ? value : obj.size))
+  @Exclude({ if: ({ obj, context }: TransformFnParams<number, Album, Session>) => obj.size > 9 || !context.isAdmin })
+  accessor margin = 0;
+
+  // @ts-expect-error: a number has no method trim.
+  @Transform(({ value }: TransformFnParams<number>) => value.trim())
+  total = 0;
+
+  // @ts-expect-error: a condition returns a boolean, never a promise of one.
+  @Exclude({ if: () => Promise.resolve(false) })
+  later = '';
 
   // A property takes several decorators of a kind, each with the groups, the versions and the direction it is for.
   @Expose({ name: 'secret_code', groups: ['admin'] })

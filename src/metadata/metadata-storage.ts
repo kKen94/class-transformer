@@ -38,7 +38,8 @@ export class MetadataStorage {
    * @param transformationType - The direction of the transformation.
    * @param options - The options of the transformation. With `direction: 'output'`, `plainToInstance` has the places of
    * `instanceToPlain`.
-   * @returns The place, or undefined when the transformation leaves the property out.
+   * @returns The place, and whether a condition of `@Exclude` may leave the property out of some objects; or undefined
+   * when the transformation leaves it out of all of them.
    * @throws TypeError when the transformation throws one, since a name that the naming policy makes is taken twice.
    */
   findPlainPlace(
@@ -52,7 +53,10 @@ export class MetadataStorage {
     if (options.namingPolicy !== undefined) getPlainNames(view, [propertyName], options);
     const path = plainPathOf(view, propertyName, options);
     if (path === undefined) return undefined;
-    return { path: typeof path === 'string' ? [path] : [...path] };
+    return {
+      path: typeof path === 'string' ? [path] : [...path],
+      conditional: view.conditions?.has(propertyName) === true,
+    };
   }
 
   /**

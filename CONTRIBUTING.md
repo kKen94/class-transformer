@@ -71,9 +71,9 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
   after a change to the transformation or to the metadata storage.
 - **Release notes.** CD writes the notes of the GitHub release from the section of the version in CHANGELOG.md and the
   link definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs`
-  fails when a section would be longer: a long text goes to a file of its own, which the section links. The migration
-  guide, [Migrating from 0.5](CHANGELOG.md#migrating-from-05), is part of the section of 1.0.0, so it counts toward the
-  limit.
+  fails when a section would be longer: a long text, such as the migration guide in [MIGRATION.md](MIGRATION.md), goes
+  to a file of its own, which the section links with an absolute URL, since the notes are read outside the repository.
+  An entry says what changes, and the guide what to do.
 
 Besides `npm run verify`, CI runs:
 

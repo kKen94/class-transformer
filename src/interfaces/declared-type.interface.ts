@@ -6,8 +6,8 @@ import type { AnyClass } from './class-constructor.type.js';
 export interface DeclaredType {
   /**
    * The class of the value, or of the items of its collection. Undefined when only the value can tell it: when the type
-   * function reads the value, the object that holds it or the object being built, when it throws, and when it gives no
-   * class.
+   * function reads the value, the object that holds it, the object being built or the `context` option, when it throws,
+   * and when it gives no class.
    */
   readonly type: AnyClass | undefined;
 

@@ -8,10 +8,11 @@ Transform plain objects into instances of your classes and back, with decorators
 converted or left out.
 
 > This is a maintained fork of [typestack/class-transformer](https://github.com/typestack/class-transformer), whose last
-> release is 0.5.1 (2021). Version 1.0.0 brings it to current TypeScript and Node.js: standard decorators, ESM and
-> CommonJS builds, and the removal of the APIs deprecated in 0.5. See the
-> [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md) for the changes and how to migrate
-> from 0.5.
+> release is 0.5.1 (2021). It runs on current TypeScript and Node.js, with standard decorators and with
+> `experimentalDecorators`, from an ESM and a CommonJS build. The
+> [migration guide](https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md) has the steps from 0.5 and from
+> 1.x, and the [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md) the changes of each
+> version.
 >
 > It is published on npm as [`@kken94/class-transformer`](https://www.npmjs.com/package/@kken94/class-transformer). The
 > original work is by the [TypeStack contributors](https://github.com/typestack/class-transformer/graphs/contributors).
@@ -40,6 +41,7 @@ converted or left out.
 - [Exposing properties with different names](#exposing-properties-with-different-names)
 - [Naming policies](#naming-policies)
 - [Skipping specific properties](#skipping-specific-properties)
+  - [Skipping a property of some objects](#skipping-a-property-of-some-objects)
 - [Skipping properties in one direction](#skipping-properties-in-one-direction)
 - [Skipping all properties of the class](#skipping-all-properties-of-the-class)
 - [Skipping private properties, or some prefixed properties](#skipping-private-properties-or-some-prefixed-properties)
@@ -48,6 +50,7 @@ converted or left out.
 - [Converting date strings into Date objects](#converting-date-strings-into-date-objects)
 - [Working with arrays, Sets, Maps and records](#working-with-arrays-sets-maps-and-records)
 - [Additional data transformation](#additional-data-transformation)
+  - [Giving the functions a context](#giving-the-functions-a-context)
 - [Transforming what methods return](#transforming-what-methods-return)
 - [Working with generics](#working-with-generics)
 - [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments)
@@ -57,6 +60,7 @@ converted or left out.
 - [The metadata storage](#the-metadata-storage)
   - [Data shared with other libraries](#data-shared-with-other-libraries)
 - [Options](#options)
+  - [Leaving out undefined and null](#leaving-out-undefined-and-null)
   - [Reading what instanceToPlain wrote](#reading-what-instancetoplain-wrote)
 - [Development](#development)
 - [Release notes](#release-notes)
@@ -116,8 +120,8 @@ npm install @kken94/class-transformer
 ```
 
 Coming from class-transformer 0.5, change your imports from `class-transformer` to `@kken94/class-transformer`: the
-[migration guide](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md#migrating-from-05) lists the other
-changes.
+[migration guide](https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#from-05) has the other steps, and
+[those from 1.x](https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#from-1x).
 
 Libraries built on the original package, such as routing-controllers 0.11 and class-validator-jsonschema 5, depend on it
 by name: npm installs it next to this one, and the two packages keep their metadata apart. Do not use those libraries
@@ -176,7 +180,21 @@ with a symbol throws an error when the class is defined.
 From target ES2022, TypeScript compiles class fields with `useDefineForClassFields`: every field of a new instance is an
 own property, `undefined` until it gets a value. `plainToInstance` creates instances with `new`, so a field that the
 plain object lacks is still an own property, holding `undefined` or its initializer. `JSON.stringify` leaves out
-`undefined` values.
+`undefined` values, while `Object.assign` copies them. With `exposeUnsetFields: false`, the instances that
+`plainToInstance` and `instanceToInstance` make go without the fields that hold `undefined`:
+
+```typescript
+import { plainToInstance } from '@kken94/class-transformer';
+
+class UserChanges {
+  firstName!: string;
+  lastName!: string;
+}
+
+// UserChanges { firstName: 'Umed' }: lastName is no key of it, so the user keeps its own
+const changes = plainToInstance(UserChanges, { firstName: 'Umed' }, { exposeUnsetFields: false });
+Object.assign(user, changes);
+```
 
 The examples declare their fields with `!`, such as `id!: number`: with `strictPropertyInitialization`, which `strict`
 turns on, it tells TypeScript that something other than the constructor sets the field, here the transformation.
@@ -390,8 +408,8 @@ console.log(plainToInstance(User, fromPlainUser));
 // }
 ```
 
-`id` is there, holding `undefined`, since every field is a property of new instances (see
-[Class fields](#class-fields)).
+`id` is there, holding `undefined`, since every field is a property of new instances: [Class fields](#class-fields) says
+how to leave such fields out.
 
 To keep only the properties you declare, expose them all and use the `excludeExtraneousValues` option:
 
@@ -641,7 +659,8 @@ takes one `@Discriminator`: with two, the first use of the class throws a `TypeE
 ### Choosing the class from the value
 
 When the data has no name for its classes, the type function can tell them apart. It receives the `value`, the `object`
-that holds the property, the `newObject` being built and the name of the `property`:
+that holds the property, the `newObject` being built, the name of the `property` and the
+[`context`](#giving-the-functions-a-context) of the transformation:
 
 ```typescript
 import { plainToInstance, Type } from '@kken94/class-transformer';
@@ -794,6 +813,31 @@ export class User {
 ```
 
 An `accessor` field is a getter and a setter on the prototype, so it also needs `@Expose()` to be in plain objects.
+
+A plain object has no functions, as JSON has none. A property that holds one, such as an arrow function bound to the
+instance, is left out, unless `@Expose()` asks for what the function returns:
+
+```typescript
+import { Expose, instanceToPlain } from '@kken94/class-transformer';
+
+class Task {
+  id = 1;
+
+  save = () => 'saved';
+
+  @Expose()
+  label = () => `Task ${this.id}`;
+}
+
+const plainTask = instanceToPlain(new Task()); // { id: 1, label: 'Task 1' }
+```
+
+`instanceToPlain` calls the function with the object as `this`, and transforms what it returns as the value of the
+property, with its `@Type`; `instanceToPlainAsync` waits for the promise of an async method. The `@Transform` functions
+of the property run before, and receive the function itself. A class that a property holds is left out with `@Expose()`
+too, since only `new` calls it, and with `ignoreDecorators` no function is called. The functions in the data go the same
+way: a nested plain object, a `Map` and a record are written without them, while in an array or a `Set` a function keeps
+its place, where `JSON.stringify` writes `null`. `plainToInstance` and `instanceToInstance` keep functions as they are.
 
 ## Exposing properties with different names
 
@@ -971,9 +1015,59 @@ export class User {
 ```
 
 One `@Exclude` that applies is enough, whatever `@Expose` says, and on a property of an ancestor it holds in the
-subclasses too. Its options tell when it applies: in one direction, as in the next section, for some
-[groups](#using-groups-to-control-exposed-properties) or in some
-[versions](#using-versioning-to-control-exposed-and-excluded-properties).
+subclasses too. Its options tell when it applies: for some objects, as below, in
+[one direction](#skipping-properties-in-one-direction), for some [groups](#using-groups-to-control-exposed-properties)
+or in some [versions](#using-versioning-to-control-exposed-and-excluded-properties).
+
+### Skipping a property of some objects
+
+The `if` option is a condition: the property is left out of the objects for which it returns true.
+
+```typescript
+import { Exclude, instanceToPlain } from '@kken94/class-transformer';
+
+class Member {
+  name = 'Ada';
+  isPhonePublic = false;
+
+  @Exclude({ if: ({ obj }) => obj.isPhonePublic !== true, toPlainOnly: true })
+  phone = '555 0100';
+}
+
+const plainMember = instanceToPlain(new Member()); // { name: 'Ada', isPhonePublic: false }
+```
+
+The condition receives what a [`@Transform` function](#additional-data-transformation) receives. It is asked before
+these functions and before the conversion of `@Type`, with the `value` that the object holds: in the async functions,
+what a promise resolves to. It must return a boolean: one that returns a promise makes the transformation throw a
+`TypeError`. It is for properties: `@Exclude({ if })` on a class throws one when the class is defined.
+
+In `plainToInstance` the object is what a client sent, so do not let it decide what the client may set. Let the
+[`context`](#giving-the-functions-a-context) decide, which your code gives:
+
+```typescript
+import { Exclude, plainToInstance, type TransformFnParams } from '@kken94/class-transformer';
+
+interface Session {
+  isAdmin: boolean;
+}
+
+// True without a context too, so that a transformation that forgets it lets nothing through.
+const unlessAdmin = ({ context }: TransformFnParams<unknown, object, Session | undefined>) => !context?.isAdmin;
+
+class Registration {
+  name!: string;
+
+  @Exclude({ if: unlessAdmin, toClassOnly: true })
+  role = 'member';
+}
+
+const body = { name: 'Ada', role: 'admin' };
+const byGuest = plainToInstance(Registration, body, { context: { isAdmin: false } }); // role is 'member'
+const byAdmin = plainToInstance(Registration, body, { context: { isAdmin: true } }); // role is 'admin'
+```
+
+A property left out of a new instance keeps the value that its class gives it, here `'member'`.
 
 ## Skipping properties in one direction
 
@@ -1136,6 +1230,28 @@ class Member {
 
 const forPublic = instanceToPlain(new Member(), { groups: ['public'] }); // { name: 'Ada' }
 const forAll = instanceToPlain(new Member()); // { name: 'Ada', phone: '555 0100' }
+```
+
+One of the groups of a decorator is enough for it to apply. To ask for several of them together, read the groups of the
+transformation in a [condition](#skipping-a-property-of-some-objects):
+
+```typescript
+import { Exclude, type ExcludeOptions, instanceToPlain } from '@kken94/class-transformer';
+
+/** Leaves a property out unless the transformation has all of these groups. */
+function unlessAll(...groups: string[]): ExcludeOptions {
+  return { if: ({ options }) => !groups.every(group => options.groups?.includes(group)) };
+}
+
+class Employee {
+  name = 'Ada';
+
+  @Exclude(unlessAll('admin', 'payroll'))
+  salary = 5000;
+}
+
+const forAdmin = instanceToPlain(new Employee(), { groups: ['admin'] }); // { name: 'Ada' }
+const forPayroll = instanceToPlain(new Employee(), { groups: ['admin', 'payroll'] }); // { name: 'Ada', salary: 5000 }
 ```
 
 ## Using versioning to control exposed and excluded properties
@@ -1338,7 +1454,7 @@ export class Gallery {
 Without the option, such a property holds a plain object like any other: TypeScript records the declared type `Object`
 for interfaces and unions too, so it cannot tell a record. A value that is no record, such as an array, a `Map` or a
 string, is transformed as a value without a type, for the validation to reject. A record keeps the keys whose value is
-`undefined`, with `exposeUnsetFields: false` too.
+`undefined` or `null`, whatever `exposeUnsetFields` and `exposeNullFields` say.
 
 Only an array or a `Set` fills a collection, so that an object such as `{ "4294967294": "x" }` cannot become an array of
 four billion elements. A property that holds a collection transforms any other object as one element: into the class of
@@ -1376,6 +1492,7 @@ The function receives one object:
 | `obj`     | The source object that holds the property.                                                                                                                |
 | `type`    | The direction of the transformation, a value of `TransformationType`.                                                                                     |
 | `options` | The options given to the transformation.                                                                                                                  |
+| `context` | The `context` option of the transformation; undefined without it.                                                                                         |
 | `signal`  | The `signal` option of an async transformation; undefined in the sync ones.                                                                               |
 
 `value` has the type `unknown`, and so have the values of `obj`, a `Record<string, unknown>`: they come from the data,
@@ -1384,6 +1501,55 @@ property that holds a promise gives the value it resolves to, and so does a func
 
 With several `@Transform` decorators on a property, they run from the top one to the bottom one, each receiving what the
 one above returned. `@Transform` also takes the `groups`, `since`, `until`, `toClassOnly` and `toPlainOnly` options.
+
+Where you know the types, state them: that of the value, that of the object that holds it and that of the context, in
+this order. They are the type arguments of `@Transform`, and those of `TransformFnParams`, the type of what the function
+receives; `TypeHelpOptions`, for the function of `@Type`, takes that of the value and that of the context.
+
+```typescript
+import { Transform, type TransformFnParams } from '@kken94/class-transformer';
+
+export class Parcel {
+  // Transforming to a plain object, the value is what the class says.
+  @Transform(({ value }: TransformFnParams<number>) => value.toFixed(2), { toPlainOnly: true })
+  weight!: number;
+
+  @Transform<string, Parcel>(({ value, obj }) => value || `parcel of ${obj.weight} kg`, { toPlainOnly: true })
+  label!: string;
+}
+```
+
+Nothing checks these types when the code runs. Transforming to a class, the value and its object are what a client sent,
+which may be of any type: check them there.
+
+### Giving the functions a context
+
+What the functions need from outside the value, such as the user of a request, goes in the `context` option. The
+functions of `@Transform` and `@Type` and the [conditions of `@Exclude`](#skipping-a-property-of-some-objects) receive
+it, at any depth and in every transformation:
+
+```typescript
+import { instanceToPlain, Transform } from '@kken94/class-transformer';
+
+interface Session {
+  isAdmin: boolean;
+}
+
+class Product {
+  name = 'Desk';
+
+  @Transform<number, Product, Session>(({ value, context }) => (context.isAdmin ? value : 0))
+  margin = 30;
+}
+
+const session: Session = { isAdmin: false };
+const plainProduct = instanceToPlain(new Product(), { context: session }); // { name: 'Desk', margin: 0 }
+```
+
+They receive it as you gave it: the library never reads, copies or changes it. Without the option it is `undefined`:
+state its type as `Session | undefined` where a transformation may go without one. The `options` that a `@Transform`
+function receives hold it too, so a function that runs a transformation of its own hands it on with the other options,
+as `plainToInstance(Label, value, options)` does.
 
 ## Transforming what methods return
 
@@ -1618,15 +1784,17 @@ describeBody(Order, ['customerName', 'internalNote', 'createdAt']);
 ```
 
 It takes the class, the name of the property in the class, the direction and the options of the transformation, and
-gives `undefined` for a property that the transformation leaves out. A property that no decorator names is answered as
-one that the instances have, since a field of a class leaves no trace. When a naming policy gives two properties one
-name, it throws the `TypeError` of the transformation.
+gives `undefined` for a property that the transformation leaves out. When a
+[condition](#skipping-a-property-of-some-objects) may leave the property out of some objects, the `conditional` of the
+place is true: a schema then does not require it. A property that no decorator names is answered as one that the
+instances have, since a field of a class leaves no trace. When a naming policy gives two properties one name, it throws
+the `TypeError` of the transformation.
 
 `findDeclaredType` gives what the `@Type` of a property says before any value is there: the `type`, the class that its
 function names whatever it receives, and the `collection` option. Ask it rather than the function itself, which may
-choose the class from the value and would answer with one of them: `type` is then undefined. `findDiscriminator` tells
-how a value names its class: ask it for the property first, then for the class that `findDeclaredType` gives. It lists
-what `plainToInstance` accepts there, with the `fallback`.
+choose the class from the value or from the context, and would answer with one of them: `type` is then undefined.
+`findDiscriminator` tells how a value names its class: ask it for the property first, then for the class that
+`findDeclaredType` gives. It lists what `plainToInstance` accepts there, with the `fallback`.
 
 ```typescript
 import { type AnyClass, defaultMetadataStorage } from '@kken94/class-transformer';
@@ -1691,12 +1859,13 @@ shared.revision++;
 The transformations read the hierarchy of a class this way. A property takes its `@Type` from the class, or else from
 its nearest ancestor that has one. In each direction it takes the `@Expose` that the class gives it for that direction,
 or else those of its nearest ancestor that gives it any, and uses the top one that applies. Every `@Exclude` of the
-class and of its ancestors that applies leaves it out, whatever `@Expose` says. The `@Transform` decorators of every
-class apply, the ancestors' first. The `@Exclude()` or `@Expose()` of the class itself that applies, or else of its
-nearest ancestor that has one that applies, sets its strategy. The one `@Discriminator` of a hierarchy holds for all its
-classes. The mapped types of `@kken94/class-validator` read and write this data. The `v2` of both keys is the version of
-the data, not of the package: the data only gains optional fields, and data that its readers could not read would get
-new keys, in a major version.
+class and of its ancestors that applies leaves it out, whatever `@Expose` says, and one with a condition leaves it out
+of the objects for which the condition is true. The `@Transform` decorators of every class apply, the ancestors' first.
+The `@Exclude()` or `@Expose()` of the class itself that applies, or else of its nearest ancestor that has one that
+applies, sets its strategy. The one `@Discriminator` of a hierarchy holds for all its classes. The mapped types of
+`@kken94/class-validator` read and write this data. The `v2` of both keys is the version of the data, not of the
+package: the data only gains optional fields, and data that its readers could not read would get new keys, in a major
+version.
 
 ## Options
 
@@ -1715,13 +1884,44 @@ The transformation functions take these options:
 | `enableCircularCheck`      | `false`     | Leaves out the properties that refer to an object being transformed.                                                                                                                                                                                                   |
 | `enableImplicitConversion` | `false`     | Converts values to the declared types; see [Implicit type conversion](#implicit-type-conversion).                                                                                                                                                                      |
 | `exposeDefaultValues`      | `false`     | When transforming to a class, keeps the initializer of a property instead of setting it to `undefined`.                                                                                                                                                                |
-| `exposeUnsetFields`        | `true`      | Keeps the properties whose value is `undefined` in the result.                                                                                                                                                                                                         |
+| `exposeUnsetFields`        | `true`      | Keeps the properties whose value is `undefined`; see [Leaving out undefined and null](#leaving-out-undefined-and-null).                                                                                                                                                |
+| `exposeNullFields`         | `true`      | Keeps the properties whose value is `null`; see [Leaving out undefined and null](#leaving-out-undefined-and-null).                                                                                                                                                     |
 | `maxDepth`                 | `64`        | The deepest nesting of the value; see [Limiting the nesting depth](#limiting-the-nesting-depth).                                                                                                                                                                       |
 | `direction`                | `'input'`   | Which plain objects `plainToInstance` reads: those that a client sends, or with `'output'` those that `instanceToPlain` wrote; see [Reading what instanceToPlain wrote](#reading-what-instancetoplain-wrote).                                                          |
+| `context`                  | none        | What the functions of `@Transform` and `@Type` and the conditions of `@Exclude` receive from your code; see [Giving the functions a context](#giving-the-functions-a-context).                                                                                         |
 | `namingPolicy`             | none        | Names the properties of classes in plain objects; see [Naming policies](#naming-policies).                                                                                                                                                                             |
 | `createInstance`           | `new cls()` | Makes the instances of classes; see [Classes whose constructors need arguments](#classes-whose-constructors-need-arguments).                                                                                                                                           |
 
 The async functions also take a `signal`; see [Async transformation](#async-transformation).
+
+### Leaving out undefined and null
+
+By default a transformation keeps the properties that hold `undefined` or `null`. `exposeUnsetFields: false` leaves out
+those that hold `undefined`, and `exposeNullFields: false` those that hold `null`:
+
+```typescript
+import { instanceToPlain, plainToInstance } from '@kken94/class-transformer';
+
+class Settings {
+  theme = 'light';
+  language!: string | null;
+}
+
+const settings = plainToInstance(Settings, { theme: null, language: null }, { exposeNullFields: false });
+// Settings { theme: 'light', language: undefined }: a property left out keeps the value that the class gives it
+
+settings.language = null;
+const plainSettings = instanceToPlain(settings, { exposeNullFields: false }); // { theme: 'light' }
+```
+
+The value that counts is the one that the `@Transform` functions made and, in the async functions, the one that a
+promise resolved to. Both options apply at any depth, to nested objects and to the entries of Maps too. They leave alone
+the elements of arrays and Sets, which keep their place, and the values of records, which are data. A property at a
+`path` of `@Expose` is left out with the nested objects that would hold nothing else.
+
+`exposeUnsetFields: false` also leaves out the fields of a new instance that hold `undefined`, whatever the plain object
+has: see [Class fields](#class-fields). To leave out the `null` of one property only, give it a
+[condition](#skipping-a-property-of-some-objects): `@Exclude({ if: ({ value }) => value === null })`.
 
 ### Reading what instanceToPlain wrote
 
@@ -1748,7 +1948,8 @@ const invoice = plainToInstance(Invoice, (await response.json()) as object, { di
 
 The names, the paths, the exclusions, the strategies, the groups, the versions and the naming policy are then those of
 `instanceToPlain`; the functions of `@Type` and `@Transform` stay those of `plainToInstance`. Properties that write one
-name all read it. The other transformations ignore the option.
+name all read it. The conditions of `@Exclude` are not asked: what is in the plain object went out. The other
+transformations ignore the option.
 
 ## Development
 
@@ -1797,4 +1998,6 @@ of values, such as the conversions and the round trips, on values it generates.
 
 ## Release notes
 
-See the [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md).
+The [changelog](https://github.com/kKen94/class-transformer/blob/main/CHANGELOG.md) lists the changes of each version,
+and the [migration guide](https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md) says what to do about
+them.

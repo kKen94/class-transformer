@@ -9,12 +9,14 @@ export const DEFAULT_MAX_DEPTH = 64;
  * The options every transformation starts from.
  */
 export const defaultOptions: ClassTransformOptions = {
+  context: undefined,
   direction: 'input',
   enableCircularCheck: false,
   enableImplicitConversion: false,
   excludeExtraneousValues: false,
   excludePrefixes: undefined,
   exposeDefaultValues: false,
+  exposeNullFields: true,
   exposeUnsetFields: true,
   groups: undefined,
   ignoreDecorators: false,

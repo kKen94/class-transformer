@@ -5,8 +5,7 @@
 // npm, so notes that are too long would fail the release halfway. The check measures every section, as CD would write
 // its notes: on develop, the one of [Unreleased] becomes the section of the next version, and on a release commit the
 // section of the version sits under a new, empty [Unreleased]. A longer text belongs in a file of its own, as the
-// migration guide of routing-controllers is in its MIGRATION.md. The migration guides of this repository, such as
-// Migrating from 0.5, are shorter and stay in the sections of their versions, which the check measures with them.
+// migration guide does in MIGRATION.md.
 import { readFileSync } from 'node:fs';
 
 const LIMIT = 125_000;

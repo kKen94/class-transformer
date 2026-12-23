@@ -436,7 +436,7 @@ describe('two copies of the library', () => {
     copy.Type(() => Photo)(Album.prototype, 'photo');
     copy.Expose({ name: 'cover' })(Album.prototype, 'photo');
 
-    const place = { path: ['cover'] };
+    const place = { path: ['cover'], conditional: false };
     expect(sharedData().entries.get(Album)).toHaveLength(2);
     expect(defaultMetadataStorage.findPlainPlace(Album, 'photo', TransformationType.PLAIN_TO_CLASS)).toEqual(place);
     expect(copy.defaultMetadataStorage.findPlainPlace(Album, 'photo', TransformationType.PLAIN_TO_CLASS)).toEqual(

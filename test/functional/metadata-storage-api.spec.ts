@@ -90,7 +90,7 @@ describe('findPlainPlace', () => {
 
       for (const property of Object.keys(instance)) {
         const place = defaultMetadataStorage.findPlainPlace(cls, property, CLASS_TO_CLASS, options);
-        expect(place).toEqual(place && { path: [property] });
+        expect(place?.path).toEqual(place && [property]);
         expect([property, copy[property]]).toEqual([property, place === undefined ? UNSET : valueOf(property)]);
       }
     });
@@ -104,13 +104,21 @@ describe('findPlainPlace', () => {
     @Exclude()
     class Account {}
 
-    expect(defaultMetadataStorage.findPlainPlace(User, 'nickName', PLAIN_TO_CLASS)).toEqual({ path: ['nickName'] });
+    const conditional = false;
+
+    expect(defaultMetadataStorage.findPlainPlace(User, 'nickName', PLAIN_TO_CLASS)).toEqual({
+      path: ['nickName'],
+      conditional,
+    });
     expect(
       defaultMetadataStorage.findPlainPlace(User, 'nickName', PLAIN_TO_CLASS, { namingPolicy: snakeCaseNaming }),
-    ).toEqual({ path: ['nick_name'] });
+    ).toEqual({ path: ['nick_name'], conditional });
     // plainToInstance gives that key to the property that @Expose names so, and to no property of that name.
     expect(defaultMetadataStorage.findPlainPlace(User, 'full_name', PLAIN_TO_CLASS)).toBeUndefined();
-    expect(defaultMetadataStorage.findPlainPlace(User, 'full_name', CLASS_TO_PLAIN)).toEqual({ path: ['full_name'] });
+    expect(defaultMetadataStorage.findPlainPlace(User, 'full_name', CLASS_TO_PLAIN)).toEqual({
+      path: ['full_name'],
+      conditional,
+    });
     expect(defaultMetadataStorage.findPlainPlace(Account, 'login', PLAIN_TO_CLASS)).toBeUndefined();
   });
 
@@ -165,7 +173,10 @@ describe('findPlainPlace', () => {
   it('accepts targets that are not classes', () => {
     const schema = 'UserSchema' as unknown as AnyClass;
 
-    expect(defaultMetadataStorage.findPlainPlace(schema, 'albums', PLAIN_TO_CLASS)).toEqual({ path: ['albums'] });
+    expect(defaultMetadataStorage.findPlainPlace(schema, 'albums', PLAIN_TO_CLASS)).toEqual({
+      path: ['albums'],
+      conditional: false,
+    });
     expect(defaultMetadataStorage.getExposedMetadatas(schema)).toEqual([]);
   });
 
@@ -204,6 +215,8 @@ describe('findDeclaredType', () => {
     ['({ ...rest }) => rest.object', ({ ...rest }) => (rest.object.x ? Image : Text), undefined],
     ['(...all) => all[0].object.x', (...all) => (all[0].object.x ? Image : Text), undefined],
     ['({ newObject }) => ...', ({ newObject }) => (newObject === undefined ? Image : Text), undefined],
+    ['({ context }) => ...', ({ context }) => (context === undefined ? Image : Text), undefined],
+    ['({ ...rest }) => rest.context', ({ ...rest }) => (rest.context === undefined ? Image : Text), undefined],
     [
       'a function that throws',
       () => {

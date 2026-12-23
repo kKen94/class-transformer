@@ -105,11 +105,13 @@ function getUndecoratedType(
 /** Asks a type function that read the value that it was shown for the class of any other value. */
 function askForEach(
   typeFunction: TypeMetadata['typeFunction'],
-  { value: shown, newObject, object, property }: TypeHelp,
+  { value: shown, newObject, object, property, context }: TypeHelp,
   type: AnyClass | undefined,
 ): (value: unknown) => AnyClass | undefined {
   return value =>
-    Object.is(value, shown) ? type : namedClass(typeFunction(new TypeHelp(value, 0, newObject, object, property)));
+    Object.is(value, shown)
+      ? type
+      : namedClass(typeFunction(new TypeHelp(value, 0, newObject, object, property, context)));
 }
 
 /**
@@ -120,14 +122,16 @@ function askForEach(
  *
  * @param value - The value of the property.
  * @param levels - How many levels of collections to look into for the element to show; 0 to show the value itself.
+ * @param context - The `context` option.
  */
 function askType(
   { typeFunction, propertyName }: TypeMetadata,
   { value: object, newValue }: Walk,
   value: unknown,
   levels: number,
+  context: unknown,
 ): Pick<ValueType, 'type' | 'typeOf'> {
-  const help = new TypeHelp(value, levels, newValue, object, propertyName);
+  const help = new TypeHelp(value, levels, newValue, object, propertyName, context);
   let type: AnyClass | undefined;
   try {
     type = namedClass(typeFunction(help));
@@ -169,6 +173,7 @@ export function getValueType(
   // A discriminator names the classes: the type function is not asked.
   const holdsElements = isCollection(value) || ((isMap || isRecord) && isObject(value));
   const levels = holdsElements ? (options.maxDepth ?? DEFAULT_MAX_DEPTH) : 0;
-  const { type: named, typeOf } = discriminator === undefined ? askType(metadata, walk, value, levels) : NO_TYPE;
+  const { type: named, typeOf } =
+    discriminator === undefined ? askType(metadata, walk, value, levels, options.context) : NO_TYPE;
   return { type: named, typeOf, discriminator, keepDiscriminatorProperty, collection, isMap, isRecord };
 }

@@ -3,6 +3,7 @@ import type {
   AnyClass,
   ClassTransformOptions,
   ExcludeMetadata,
+  ExcludeOptions,
   ExposeMetadata,
   PropertyMetadata,
   ScopeOptions,
@@ -26,6 +27,14 @@ interface Scoped {
 export interface ClassStrategy extends Scoped {
   readonly target: AnyClass;
   readonly strategy: 'excludeAll' | 'exposeAll';
+}
+
+/** The condition of an `@Exclude({ if })` on a property. */
+interface ExcludeCondition {
+  /** The class that has the decorator. */
+  readonly target: AnyClass;
+  /** Tells whether it leaves the property out of an object. */
+  readonly isExcluded: NonNullable<ExcludeOptions['if']>;
 }
 
 /** What the decorators of a class and of its ancestors say, whatever the transformation. */
@@ -76,8 +85,13 @@ export interface ClassView {
   readonly propertiesByName: ReadonlyMap<string, readonly string[]>;
   /** Whether an `@Expose` gives a path. */
   readonly hasPaths: boolean;
-  /** The properties left out: excluded, or out of the groups and versions of their `@Expose`. */
+  /** The properties left out of every object: excluded, or out of the groups and versions of their `@Expose`. */
   readonly hidden: ReadonlySet<string>;
+  /**
+   * By property, the conditions that leave it out of the objects for which one of them is true; undefined when no
+   * property has one, as in most classes.
+   */
+  readonly conditions: ReadonlyMap<string, readonly ExcludeCondition[]> | undefined;
   /**
    * The keys of plain objects that `@Expose` speaks of and that fill no property by themselves: the first keys of the
    * paths and, in those that a client writes, the names of the `@Expose` that are not used.
@@ -161,6 +175,7 @@ const NO_EXPOSURE: Exposure = {
   propertiesByName: new Map(),
   hasPaths: false,
   hidden: new Set(),
+  conditions: undefined,
   reserved: new Set(),
   unnamed: new Set(),
 };
@@ -173,16 +188,23 @@ function resolveExposure(
 ): Exposure {
   const applies = ({ options: scope }: Scoped): boolean => appliesTo(scope, names);
   const isUsable = ({ options: scope }: Scoped): boolean => isInScope(scope, options);
+  const isInUse = (decorator: Scoped): boolean => applies(decorator) && isUsable(decorator);
 
   const applying = exposes.filter(applies);
   const nearest = nearestExposes(applying, target);
   // An @Expose limited to the other direction never opens the property to everyone in this one.
   const inOther = exposes.filter(({ propertyName }) => !nearest.has(propertyName));
   const candidates = [...nearest, ...nearestExposes(inOther, target)];
-  const hidden = new Set([
-    ...excludes.filter(exclude => applies(exclude) && isUsable(exclude)).map(({ propertyName }) => propertyName),
-    ...candidates.filter(([, list]) => !list.some(isUsable)).map(([property]) => property),
-  ]);
+  const hidden = new Set(candidates.filter(([, list]) => !list.some(isUsable)).map(([property]) => property));
+  let conditions: Map<string, ExcludeCondition[]> | undefined;
+  for (const { target: holder, propertyName, options: own } of excludes.filter(isInUse)) {
+    if (own.if === undefined) {
+      hidden.add(propertyName);
+      continue;
+    }
+    conditions ??= new Map<string, ExcludeCondition[]>();
+    getOrCreate(conditions, propertyName, () => []).push({ target: holder, isExcluded: own.if });
+  }
 
   const used = new Set<ExposeMetadata>();
   const exposed = new Map<string, PlainPath | null>();
@@ -209,8 +231,8 @@ function resolveExposure(
     if (place === null) unnamed.add(expose.propertyName);
     else if (typeof place === 'string') reserved.add(place);
   }
-  const strategy = nearestStrategy(strategies.filter(own => applies(own) && isUsable(own)));
-  return { strategy, exposed, propertiesByName, hasPaths: roots.length > 0, hidden, reserved, unnamed };
+  const strategy = nearestStrategy(strategies.filter(isInUse));
+  return { strategy, exposed, propertiesByName, hasPaths: roots.length > 0, hidden, conditions, reserved, unnamed };
 }
 
 /**

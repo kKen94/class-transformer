@@ -216,15 +216,14 @@ describe('async transformation', () => {
       expect(Object.keys(left)).toEqual(['set']);
     });
 
-    it('keeps a field of the new instance and drops a Map entry that resolve to undefined, with exposeUnsetFields false', async () => {
+    it('drops a field of the new instance and a Map entry that resolve to undefined, with exposeUnsetFields false', async () => {
       const post = await plainToInstanceAsync(
         Post,
         { title: after(5, undefined), editors: { gone: after(5, undefined), kept: { name: 'Ada' } } },
         { exposeUnsetFields: false },
       );
 
-      expect(Object.hasOwn(post, 'title')).toBe(true);
-      expect(post.title).toBeUndefined();
+      expect(Object.hasOwn(post, 'title')).toBe(false);
       expect([...post.editors.keys()]).toEqual(['kept']);
     });
 

@@ -32,6 +32,7 @@ export class TypeHelp implements TypeHelpOptions {
   newObject: unknown;
   object: AnyObject;
   property: string;
+  context: unknown;
   /** The value to show, or until it is read, the collection that holds it. */
   #value: unknown;
   readonly #levels: number;
@@ -43,11 +44,20 @@ export class TypeHelp implements TypeHelpOptions {
    * @param newObject - The object being built.
    * @param object - The object that holds the property.
    * @param property - The name of the property in the class.
+   * @param context - The `context` option.
    */
-  constructor(value: unknown, levels: number, newObject: unknown, object: AnyObject, property: string) {
+  constructor(
+    value: unknown,
+    levels: number,
+    newObject: unknown,
+    object: AnyObject,
+    property: string,
+    context: unknown,
+  ) {
     this.newObject = newObject;
     this.object = object;
     this.property = property;
+    this.context = context;
     this.#value = value;
     this.#levels = levels;
   }
@@ -68,17 +78,17 @@ export class TypeHelp implements TypeHelpOptions {
 
 /**
  * The class that the type function of a property names whatever it receives. Undefined when it reads the value, the
- * object that holds it or the object being built, when it throws, and when it gives no class: what it gives then says
- * nothing of another value.
+ * object that holds it, the object being built or the context, when it throws, and when it gives no class: what it
+ * gives then says nothing of another value.
  */
 export function getDeclaredClass({ typeFunction, propertyName }: TypeMetadata): AnyClass | undefined {
-  const help = new TypeHelp(undefined, 0, undefined, {}, propertyName);
+  const help = new TypeHelp(undefined, 0, undefined, {}, propertyName, undefined);
   let reads = 0;
   const get = (): undefined => {
     reads++;
     return undefined;
   };
-  Object.defineProperties(help, { newObject: { get }, object: { get } });
+  Object.defineProperties(help, { newObject: { get }, object: { get }, context: { get } });
   let type: unknown;
   try {
     type = typeFunction(help);

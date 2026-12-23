@@ -1,5 +1,5 @@
 import type { ClassView, PathKeys } from '../metadata/class-view.js';
-import { type AnyObject, defineValue, isPlainObject, toPropertyKey } from '../utils/index.js';
+import { type AnyObject, isObject, isPlainObject, ownKeysOf, toPropertyKey } from '../utils/index.js';
 import type { PathWriter } from './path-writer.js';
 import { Pending, quiet, settled } from './pending.js';
 
@@ -32,10 +32,21 @@ export interface ObjectClass {
 /** What an object without a class has: no decorators. */
 export const NO_CLASS: ObjectClass = { view: undefined, bound: undefined, omittedKey: undefined, subtype: undefined };
 
+/** The values that a new object goes without, whatever their key. */
+export interface WriteRules {
+  /** Whether it goes without functions, as a plain object does. */
+  readonly skipsFunctions: boolean;
+  /** Whether it goes without `null`: with `exposeNullFields: false`. */
+  readonly skipsNull: boolean;
+  /** Whether it goes without `undefined`: with `exposeUnsetFields: false`. */
+  readonly skipsUndefined: boolean;
+}
+
 /** The object, record or `Map` being transformed, and the new object being built. */
 export interface Walk extends ObjectClass {
   readonly value: AnyObject;
   readonly newValue: AnyObject | Map<unknown, unknown>;
+  readonly rules: WriteRules;
   /**
    * Whether the keys go to the entries of the new object, a `Map`; else to its properties, as those of the copy of an
    * instance of a subclass of `Map` do.
@@ -56,6 +67,7 @@ export interface Walk extends ObjectClass {
  * @param value - The object being transformed.
  * @param newValue - The new object.
  * @param cls - What the class that applies to the object decides.
+ * @param rules - The values that the new object goes without.
  * @param entries - Whether the keys go to the entries of the new object, a `Map`, instead of its properties.
  * @param after - What every write waits for.
  */
@@ -63,23 +75,32 @@ export function newWalk(
   value: object,
   newValue: object,
   { view, bound, omittedKey, subtype }: ObjectClass,
+  rules: WriteRules,
   entries = false,
   after?: Promise<unknown>,
 ): Walk {
   const writes = after === undefined ? undefined : [after];
   const [source, target] = [value as AnyObject, newValue as AnyObject];
-  return { value: source, newValue: target, view, bound, omittedKey, subtype, entries, after, writes };
+  return { value: source, newValue: target, view, bound, omittedKey, subtype, rules, entries, after, writes };
 }
 
 /**
- * The new value of a property or an element that the transformation leaves out: a circular reference, which the
- * circular check leaves out, also once a promise resolves to it in an async transformation.
+ * The new value of a property or an element that the transformation leaves out: a property for which a condition of
+ * `@Exclude` is true, or a circular reference, which the circular check leaves out. In an async transformation a
+ * promise may resolve to it.
  */
 export const SKIPPED: unique symbol = Symbol('skipped');
 
 /** A new value for a place that nothing can be left out of, such as a promise: undefined instead of `SKIPPED`. */
 export function unlessSkipped(value: unknown): unknown {
   return value === SKIPPED ? undefined : value;
+}
+
+/** Tells a value that a new object goes without. */
+export function isLeftOut(value: unknown, { skipsFunctions, skipsNull, skipsUndefined }: WriteRules): boolean {
+  if (value === undefined) return skipsUndefined;
+  if (value === null) return skipsNull;
+  return value === SKIPPED || (skipsFunctions && typeof value === 'function');
 }
 
 /** Sets a property of the new object of a walk, or an entry of its new `Map`. */
@@ -111,77 +132,47 @@ function writeLater(walk: Walk, value: Pending, write: (data: unknown) => void):
 }
 
 /**
- * Writes the new value of a property, or of a `Map` entry: an undefined value only with `exposeUnsetFields`. A value
- * that an async transformation waits for is written once it comes, and its key at once, so that the keys keep their
- * order, and so is any value of a walk whose writes wait.
+ * Writes the new value of a property, or of an entry of a `Map` or a record, in an async transformation. A value that
+ * it waits for is written once it comes, unless the new object goes without it, and its key at once, so that the keys
+ * keep their order; and so is any value of a walk whose writes wait.
  *
  * @param walk - The object being transformed.
  * @param newKey - The key of the value in the new object.
  * @param value - The new value.
- * @param exposeUnsetFields - The option of the same name.
  */
-export function writeProperty(walk: Walk, newKey: unknown, value: unknown, exposeUnsetFields: boolean): void {
-  const { after } = walk;
+export function writeProperty(walk: Walk, newKey: unknown, value: unknown): void {
+  const { after, rules } = walk;
   const written =
     after === undefined ? value : new Pending(Promise.all([settled(value), after]).then(([data]) => data));
-  if (written instanceof Pending) {
-    const added = lacks(walk, newKey);
-    if (added) put(walk, newKey, undefined);
-    writeLater(walk, written, data => {
-      if (data !== SKIPPED && (data !== undefined || exposeUnsetFields)) put(walk, newKey, data);
-      else if (added) removeKey(walk, newKey);
-    });
-  } else if (written !== undefined || exposeUnsetFields) {
+  if (!(written instanceof Pending)) {
     put(walk, newKey, written);
+    return;
   }
+  const added = lacks(walk, newKey);
+  if (added) put(walk, newKey, undefined);
+  writeLater(walk, written, data => {
+    if (!isLeftOut(data, rules)) put(walk, newKey, data);
+    else if (added) removeKey(walk, newKey);
+  });
 }
 
 /**
- * Writes the new value of a property at its path: an undefined value only with `exposeUnsetFields`, and a value that
- * an async transformation waits for once it comes.
+ * Writes the new value of a property at its path, unless the new object goes without it: a value that an async
+ * transformation waits for once it comes.
  *
  * @param walk - The object being transformed.
  * @param writer - The writer of the paths of the new object.
  * @param property - The name of the property in the class.
  * @param path - The keys of its place in the new object.
  * @param value - The new value.
- * @param exposeUnsetFields - The option of the same name.
  */
-export function writeAtPath(
-  walk: Walk,
-  writer: PathWriter,
-  property: string,
-  path: PathKeys,
-  value: unknown,
-  exposeUnsetFields: boolean,
-): void {
+export function writeAtPath(walk: Walk, writer: PathWriter, property: string, path: PathKeys, value: unknown): void {
   if (value instanceof Pending) {
     writeLater(walk, value, data => {
-      writeAtPath(walk, writer, property, path, data, exposeUnsetFields);
+      writeAtPath(walk, writer, property, path, data);
     });
-  } else if (value !== SKIPPED && (value !== undefined || exposeUnsetFields)) {
+  } else if (!isLeftOut(value, walk.rules)) {
     writer.write(property, path, value);
-  }
-}
-
-/**
- * Defines a value of a new record, which keeps undefined values, as data, unless the transformation leaves it out: a
- * value that an async transformation waits for once it comes, and its key at once.
- *
- * @param walk - The record being transformed.
- * @param record - The new record.
- * @param key - The key of the value.
- * @param value - The new value.
- */
-export function defineRecordValue(walk: Walk, record: AnyObject, key: string, value: unknown): void {
-  if (value instanceof Pending) {
-    defineValue(record, key, undefined);
-    writeLater(walk, value, data => {
-      if (data === SKIPPED) Reflect.deleteProperty(record, key);
-      else defineValue(record, key, data);
-    });
-  } else if (value !== SKIPPED) {
-    defineValue(record, key, value);
   }
 }
 
@@ -198,6 +189,24 @@ function writeSubtype({ value, newValue }: Walk, { property, names }: SubtypeNam
   const isHeld = names.length > 0 ? isName(held) : typeof held === 'string' || typeof held === 'number';
   const name = isHeld ? held : names[0];
   if (name !== undefined) plain[property] = name;
+}
+
+/**
+ * Tells whether an own property of an object holds `undefined`. An accessor that a library defines on the instance, as
+ * those that keep a state do for the fields that they observe, holds nothing, whatever it returns.
+ */
+function holdsUndefined(object: AnyObject, key: string): boolean {
+  return object[key] === undefined && Object.getOwnPropertyDescriptor(object, key)?.writable !== undefined;
+}
+
+/**
+ * Removes the own properties of a new instance that hold `undefined`, such as the class fields without a value, which
+ * every instance has. The elements of an array are none of them, and a property that cannot be deleted stays.
+ */
+export function withoutUnsetFields(instance: unknown): unknown {
+  if (!isObject(instance)) return instance;
+  for (const key of ownKeysOf(instance)) if (holdsUndefined(instance, key)) Reflect.deleteProperty(instance, key);
+  return instance;
 }
 
 /**

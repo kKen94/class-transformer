@@ -4,8 +4,10 @@ import type { TargetMap } from './target-map.interface.js';
 
 /**
  * The options of the transformations.
+ *
+ * @typeParam C - The type of the `context` option.
  */
-export interface ClassTransformOptions {
+export interface ClassTransformOptions<C = unknown> {
   /**
    * Which properties of the instances of classes are transformed by default: `'exposeAll'` transforms every property of
    * the value, as when the option is left out; `'excludeAll'` transforms only the properties with `@Expose`.
@@ -44,6 +46,13 @@ export interface ClassTransformOptions {
    * `plainToInstance()`. The other transformations ignore it.
    */
   direction?: 'input' | 'output';
+
+  /**
+   * What the functions of the decorators need from outside the value, such as the user of a request: the functions of
+   * `@Transform` and `@Type` and the conditions of `@Exclude` receive it as it is, at any depth. The transformations
+   * never read, copy or change it.
+   */
+  context?: C;
 
   /**
    * Leaves out the properties whose name starts with one of these prefixes: with `['_']`, the properties named like
@@ -99,11 +108,21 @@ export interface ClassTransformOptions {
 
   /**
    * Keeps the properties whose value is `undefined` in the result. When false, such properties are left out of the
-   * result, but for the values of records, which are data.
+   * result, and the instances that the transformation makes lose the class fields that hold `undefined`. The values of
+   * records, which are data, stay.
    *
    * DEFAULT: `true`
    */
   exposeUnsetFields?: boolean;
+
+  /**
+   * Keeps the properties whose value is `null` in the result. When false, such properties are left out of the result,
+   * so that a new instance keeps the initial value that its class gives them. The elements of arrays and Sets stay, and
+   * so do the values of records, which are data.
+   *
+   * DEFAULT: `true`
+   */
+  exposeNullFields?: boolean;
 
   /**
    * The deepest nesting the value may have. Each object, array, `Set` and `Map` that the transformation walks is a

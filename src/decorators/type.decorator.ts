@@ -11,8 +11,14 @@ import { getDesignType } from '../utils/index.js';
  * reflect-metadata: this works with `experimentalDecorators` only.
  *
  * Can be applied to properties, accessors, getters and setters.
+ *
+ * @typeParam V - The type of the value that the type function receives.
+ * @typeParam C - The type of the `context` option.
  */
-export function Type(typeFunction?: TypeFunction, options: TypeOptions = {}): MemberDecorator {
+export function Type<V = unknown, C = unknown>(
+  typeFunction?: TypeFunction<V, C>,
+  options: TypeOptions = {},
+): MemberDecorator {
   return (target: unknown, key: unknown): void => {
     addDecoratorEntry('Type', 'member', target, key, propertyName => {
       const { discriminator, collection } = options;
@@ -21,7 +27,8 @@ export function Type(typeFunction?: TypeFunction, options: TypeOptions = {}): Me
       }
       const isStandard = isDecoratorContext(key);
       const designType = isStandard ? undefined : getDesignType(target as object, propertyName);
-      const resolvedTypeFunction = typeFunction ?? (designType && ((): typeof designType => designType));
+      const declared = designType && ((): typeof designType => designType);
+      const resolvedTypeFunction = (typeFunction as TypeFunction | undefined) ?? declared;
       if (!resolvedTypeFunction) {
         const needed = 'needs a type function, such as @Type(() => Photo)';
         throw new TypeError(

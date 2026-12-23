@@ -181,12 +181,12 @@ describe('the entries of a Map', () => {
       expect((await instanceToInstanceAsync(album())).pictures.get('title')).toEqual(picture('a'));
     });
 
-    it('keep a function that they hold, which is data, never calling it', () => {
+    it('hold functions as data, never called: a copy has them, and a plain object goes without them', () => {
       const title = jest.fn(() => 'called');
       // A plain object given for a Map holds its entries.
       const holder = Object.assign(new Album(), { pictures: { title } as unknown as Map<string, Picture> });
 
-      expect(instanceToPlain(holder)).toEqual({ pictures: { title } });
+      expect(instanceToPlain(holder)).toEqual({ pictures: {} });
       expect(instanceToInstance(holder).pictures.get('title')).toBe(title);
       expect(title).not.toHaveBeenCalled();
     });

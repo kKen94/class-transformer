@@ -95,6 +95,31 @@ describe('the createInstance option', () => {
     expect(money).toEqual(Object.assign(Object.create(Money.prototype) as object, { currency: 'EUR', amount: 5 }));
   });
 
+  it('may give an instance that exists, which plainToInstance then fills', () => {
+    class Owner {
+      name: string;
+      note = 'kept';
+
+      @Type(() => Money)
+      balance: Money;
+    }
+    const existing = Object.assign(new Owner(), { name: 'Ada', balance: new Money('EUR') });
+    const { balance } = existing;
+    const plain = { name: 'Grace', balance: { currency: 'USD', amount: 3 } };
+    const filled = plainToInstance(Owner, plain, {
+      createInstance: (cls, source) => (source === plain ? existing : build(cls, source)),
+    });
+
+    expect(filled).toBe(existing);
+    expect({ ...filled }).toEqual({
+      name: 'Grace',
+      note: 'kept',
+      balance: Object.assign(new Money('USD'), { amount: 3 }),
+    });
+    // Only the object given goes to the existing instance: what it held is not changed.
+    expect(balance).toEqual(new Money('EUR'));
+  });
+
   it('builds the instances that instanceToInstance makes, from the instances it copies', () => {
     const sources: object[] = [];
     const total = Object.assign(new Money('EUR'), { amount: 10 });
