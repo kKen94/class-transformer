@@ -488,6 +488,7 @@ describe('PlainPlace.conditional', () => {
     expect(defaultMetadataStorage.findPlainPlace(Admin, 'phone', CLASS_TO_PLAIN)).toEqual({
       path: ['phone'],
       conditional: true,
+      transformed: false,
     });
   });
 

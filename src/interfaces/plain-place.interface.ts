@@ -13,4 +13,10 @@ export interface PlainPlace {
    * the plain objects then does not require it.
    */
   readonly conditional: boolean;
+
+  /**
+   * Whether a function of `@Transform` that applies makes the value: what the plain objects have there need not be of
+   * the type of the property then, as the text of a value of another library is not.
+   */
+  readonly transformed: boolean;
 }

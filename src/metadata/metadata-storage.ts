@@ -56,6 +56,7 @@ export class MetadataStorage {
     return {
       path: typeof path === 'string' ? [path] : [...path],
       conditional: view.conditions?.has(propertyName) === true,
+      transformed: view.transforms.has(propertyName),
     };
   }
 

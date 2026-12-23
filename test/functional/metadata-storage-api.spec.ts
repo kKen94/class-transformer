@@ -7,12 +7,14 @@ import {
   instanceToPlain,
   plainToInstance,
   snakeCaseNaming,
+  Transform,
   TransformationType,
   Type,
 } from '../../src/index';
 import type {
   AnyClass,
   ClassConstructor,
+  ClassTransformOptions,
   DeclaredType,
   DiscriminatorSubType,
   TypeFunction,
@@ -111,22 +113,47 @@ describe('findPlainPlace', () => {
     @Exclude()
     class Account {}
 
-    const conditional = false;
+    const asItIs = { conditional: false, transformed: false };
 
     expect(defaultMetadataStorage.findPlainPlace(User, 'nickName', PLAIN_TO_CLASS)).toEqual({
       path: ['nickName'],
-      conditional,
+      ...asItIs,
     });
     expect(
       defaultMetadataStorage.findPlainPlace(User, 'nickName', PLAIN_TO_CLASS, { namingPolicy: snakeCaseNaming }),
-    ).toEqual({ path: ['nick_name'], conditional });
+    ).toEqual({ path: ['nick_name'], ...asItIs });
     // plainToInstance gives that key to the property that @Expose names so, and to no property of that name.
     expect(defaultMetadataStorage.findPlainPlace(User, 'full_name', PLAIN_TO_CLASS)).toBeUndefined();
     expect(defaultMetadataStorage.findPlainPlace(User, 'full_name', CLASS_TO_PLAIN)).toEqual({
       path: ['full_name'],
-      conditional,
+      ...asItIs,
     });
     expect(defaultMetadataStorage.findPlainPlace(Account, 'login', PLAIN_TO_CLASS)).toBeUndefined();
+  });
+
+  it('tells the properties whose value a function of @Transform makes, where it applies', () => {
+    class Post {
+      title: string;
+
+      @Expose({ name: 'written_by' })
+      @Transform(({ value }) => String(value), { toClassOnly: true })
+      author: string;
+
+      @Transform(({ value }) => String(value), { groups: ['admin'], since: 2 })
+      id: string;
+    }
+    class Page extends Post {}
+    const isTransformed = (property: string, type: TransformationType, options?: ClassTransformOptions) =>
+      defaultMetadataStorage.findPlainPlace(Page, property, type, options)?.transformed;
+
+    expect(isTransformed('title', PLAIN_TO_CLASS)).toBe(false);
+    expect(isTransformed('author', PLAIN_TO_CLASS)).toBe(true);
+    expect(isTransformed('author', PLAIN_TO_CLASS, { direction: 'output' })).toBe(true);
+    expect(isTransformed('author', CLASS_TO_PLAIN)).toBe(false);
+    expect(isTransformed('author', PLAIN_TO_CLASS, { ignoreDecorators: true })).toBe(false);
+    expect(isTransformed('id', CLASS_TO_PLAIN, { groups: ['admin'], version: 2 })).toBe(true);
+    expect(isTransformed('id', CLASS_TO_PLAIN, { groups: ['admin'], version: 1 })).toBe(false);
+    expect(isTransformed('id', CLASS_TO_PLAIN)).toBe(false);
   });
 
   it('gives the places of instanceToPlain to plainToInstance with direction output', () => {
@@ -183,6 +210,7 @@ describe('findPlainPlace', () => {
     expect(defaultMetadataStorage.findPlainPlace(schema, 'albums', PLAIN_TO_CLASS)).toEqual({
       path: ['albums'],
       conditional: false,
+      transformed: false,
     });
     expect(defaultMetadataStorage.getExposedMetadatas(schema)).toEqual([]);
   });

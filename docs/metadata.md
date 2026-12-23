@@ -37,9 +37,10 @@ describeBody(Order, ['customerName', 'internalNote', 'createdAt']);
 `findPlainPlace` takes the class, the name of the property in the class, the direction and the options of the
 transformation, and gives `undefined` for a property that the transformation leaves out. When a
 [condition](names-and-visibility.md#excluding-a-property-of-some-objects) may leave the property out of some objects,
-the `conditional` of the place is true: a schema then does not require it. A property that no decorator names is
-answered as one that the instances have, since a field of a class leaves no trace. When a naming policy gives two
-properties one name, it throws the `TypeError` of the transformation.
+the `conditional` of the place is true: a schema then does not require it. When a function of `@Transform` makes the
+value, its `transformed` is true: the plain objects then need not have a value of the type of the property. A property
+that no decorator names is answered as one that the instances have, since a field of a class leaves no trace. When a
+naming policy gives two properties one name, it throws the `TypeError` of the transformation.
 
 ### The class of a property
 
