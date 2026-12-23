@@ -170,6 +170,20 @@ it('a server answers 400 to every TransformationError, with its message', () => 
   expect(() => createUser({ settings: 1 })).toThrow(SyntaxError);
 });
 
+it('a @Transform function refuses a value with a TransformationError, which gets the keys that lead to the value', () => {
+  class Trip {
+    @Transform(({ value }) => {
+      if (typeof value === 'string' && Intl.supportedValuesOf('timeZone').includes(value)) return value;
+      throw new TransformationError([], 'must be a time zone');
+    })
+    timeZone: string;
+  }
+
+  expect(plainToInstance(Trip, { timeZone: 'Europe/Rome' })).toEqual({ timeZone: 'Europe/Rome' });
+  expect(() => plainToInstance(Trip, [{ timeZone: 'Rome' }])).toThrow('[0].timeZone must be a time zone');
+  expect(() => plainToInstance(Trip, { timeZone: 1 })).toThrow('timeZone must be a time zone');
+});
+
 it('an error sends what its toJSON or a @Transform function chooses', () => {
   class NotFoundError extends Error {
     override name = 'NotFoundError';

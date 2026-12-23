@@ -21,7 +21,7 @@ const BUDGET = {
   bundles: { '.': 16_750 },
   // The tarball that npm publish uploads. The two builds of the executor sit side by side in it: it grows by 2 KB more
   // when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
-  tarball: 88_500,
+  tarball: 89_500,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

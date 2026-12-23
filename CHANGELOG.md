@@ -100,10 +100,10 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 
 #### Exports
 
-- `TransformationError`: a server catches it, and [answers 400][wrong-body] with its message, which says where the value
-  is wrong and nothing of what it holds.
-- `DiscriminatorError`, which extends it, with the `path` of the name in the plain object and the `names` that are
-  accepted there.
+- `TransformationError`: a server catches it, and [answers 400][wrong-body] with its message, which says nothing of what
+  the value holds. Its `path` leads to the value, and its `reason` says what is wrong. A `@Transform` function throws
+  one for a value that it cannot convert.
+- `DiscriminatorError`, which extends it, with the `names` that are accepted there.
 - `findPlainPlace`, `findDeclaredType` and `findDiscriminator` of `defaultMetadataStorage`, for the libraries that
   describe the plain objects of a class.
 - The types `ClassOnlyDecorator`, `DeclaredType`, `DiscriminatorMetadata`, `DiscriminatorOptions`,

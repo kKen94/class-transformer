@@ -300,7 +300,8 @@ it called the function and sent what it returned. Give the property `@Expose()` 
 
 ### Errors of a running program
 
-Three of them come from what a client sends, and have one class, `TransformationError`. Answer 400 Bad Request to it, as
+Three of them come from what a client sends, and have one class, `TransformationError`, with the `path` of the wrong
+value and the `reason`. Answer 400 Bad Request to it, as
 [this recipe](docs/recipes.md#how-do-i-answer-400-to-a-wrong-body) shows, and for NestJS
 [the pipe](https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md#the-pipe) of `@kken94/class-validator`:
 

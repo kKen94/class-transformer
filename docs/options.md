@@ -316,8 +316,8 @@ it on only for data that can have cycles, such as
 
 A request body of a few kilobytes can nest objects thousands of levels deep, enough to overflow the stack. So every
 transformation stops at 64 levels, the default of the `maxDepth` option. A deeper value throws a
-`MaxDepthExceededError`. Its `maxDepth` property has the limit, and its message never shows the value: a server
-[answers 400](recipes.md#how-do-i-answer-400-to-a-wrong-body) with it.
+`MaxDepthExceededError`. Its `maxDepth` property has the limit, its `path` leads to the first object past it, and its
+message never shows the value: a server [answers 400](recipes.md#how-do-i-answer-400-to-a-wrong-body) with it.
 
 ```typescript
 import { plainToInstance } from '@kken94/class-transformer';

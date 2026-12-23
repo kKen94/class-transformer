@@ -513,7 +513,7 @@ describe('two copies of the library', () => {
       'MaxDepthExceededError',
     ]);
     expect(classesOf(() => copy.instanceToPlain({}, { maxDepth: 0 }))).toEqual([]);
-    expect(new OwnError('wrong') instanceof copy.TransformationError).toBe(true);
+    expect(new OwnError([], 'is wrong') instanceof copy.TransformationError).toBe(true);
     expect({ name: 'TransformationError' } instanceof copy.TransformationError).toBe(false);
   });
 

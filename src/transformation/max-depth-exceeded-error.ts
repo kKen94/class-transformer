@@ -7,7 +7,8 @@ import { TransformationError } from './transformation-error.js';
  * are an instance of a subclass of `Date` or `URL` whose own properties it copies, and a value whose `toJSON` it calls.
  * A circular reference nests without end, so it also ends with this error unless `enableCircularCheck` is on.
  *
- * Its message names the limit and nothing of the value, so a server can send it to the client that sent the value.
+ * Its message names the limit and nothing of the value, so a server can send it to the client that sent the value. Its
+ * `path` shows the properties that refer to each other.
  */
 export class MaxDepthExceededError extends TransformationError {
   static {
@@ -23,16 +24,32 @@ export class MaxDepthExceededError extends TransformationError {
   }
 
   /**
+   * The keys from the value given to the first object that is too deep. The message leaves them out: there is one for
+   * each level.
+   */
+  override readonly path: readonly (string | number)[];
+
+  /**
    * The limit that the value went past: the `maxDepth` option of the transformation.
    */
   readonly maxDepth: number;
 
   /**
    * @param maxDepth - The `maxDepth` option of the transformation.
+   * @param path - The keys from the value given to the first object that is too deep.
+   * @param options - The `cause`: the error of another transformation, which a function called for this value.
    */
-  constructor(maxDepth: number) {
-    super(`The value is nested more than ${String(maxDepth)} levels deep, the limit of the maxDepth option.`);
+  constructor(
+    maxDepth: number,
+    path: readonly (string | number)[] = [],
+    options?: {
+      /** The error that this one stands for. */
+      cause?: unknown;
+    },
+  ) {
+    super([], `is nested more than ${String(maxDepth)} levels deep, the limit of the maxDepth option.`, options);
     this.name = 'MaxDepthExceededError';
+    this.path = path;
     this.maxDepth = maxDepth;
   }
 }

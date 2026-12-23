@@ -1,6 +1,5 @@
 import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
 import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
-import { placeText } from '../utils/place.util.js';
 import { DiscriminatorError } from './discriminator-error.js';
 import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
 import { TransformationError } from './transformation-error.js';
@@ -38,8 +37,8 @@ export class Position {
    * In each object being walked, the outermost first, the key of the value being transformed, or the keys of its path.
    */
   #keys: unknown[] = [];
-  /** The last error of `unknownName`, which holds the keys that lead to its value already. */
-  #unknownName: DiscriminatorError | undefined;
+  /** The last error made here, which holds the keys that lead to its value already. */
+  #error: TransformationError | undefined;
 
   constructor({ maxDepth = DEFAULT_MAX_DEPTH, enableCircularCheck }: ClassTransformOptions, readsInput: boolean) {
     this.#maxDepth = checkMaxDepth(maxDepth);
@@ -66,7 +65,7 @@ export class Position {
    * @param isObject - Whether what it holds was not given to the transformation.
    */
   enter(value: object, isObject: boolean): void {
-    if (this.#depth >= this.#maxDepth) throw new MaxDepthExceededError(this.#maxDepth);
+    if (this.#depth >= this.#maxDepth) throw (this.#error = new MaxDepthExceededError(this.#maxDepth, this.#path()));
     this.#keys[this.#depth++] = NO_KEY;
     if (isObject) this.#objectDepth++;
     this.#walked?.add(value);
@@ -94,10 +93,8 @@ export class Position {
    * the value, never the value.
    */
   notAnObject(value: unknown, cls: AnyClass): TransformationError {
-    return new TransformationError(
-      `${placeText(this.#path()) || 'The value'} must be an object, not a ${typeof value}, to become an instance of ` +
-        (cls.name || 'a class'),
-    );
+    const reason = `must be an object, not a ${typeof value}, to become an instance of ${cls.name || 'a class'}`;
+    return (this.#error = new TransformationError(this.#path(), reason));
   }
 
   /**
@@ -107,18 +104,23 @@ export class Position {
    * @param names - The names accepted here.
    */
   unknownName(property: string, names: Iterable<string | number>): DiscriminatorError {
-    this.#unknownName = new DiscriminatorError([...this.#path(), property], [...names]);
-    return this.#unknownName;
+    const error = new DiscriminatorError([...this.#path(), property], [...names]);
+    this.#error = error;
+    return error;
   }
 
   /**
-   * The error to throw for one that was thrown here. A `DiscriminatorError` of another `plainToInstance`, which a
-   * function of the application called for the value, gets the keys that lead here: whoever sent the value then finds
-   * the name in what it sent.
+   * The error to throw for one that was thrown here. A `TransformationError` that a function of the application threw for
+   * the value, or let through from the `plainToInstance` that it called, gets the keys that lead here: whoever sent the
+   * value then finds what is wrong in it.
    */
   locate(error: unknown): unknown {
-    const isOther = this.#readsInput && error instanceof DiscriminatorError && error !== this.#unknownName;
-    return isOther ? new DiscriminatorError([...this.#path(), ...error.path], error.names, { cause: error }) : error;
+    if (!this.#readsInput || !(error instanceof TransformationError) || error === this.#error) return error;
+    const path = [...this.#path(), ...error.path];
+    const options = { cause: error };
+    if (error instanceof DiscriminatorError) return new DiscriminatorError(path, error.names, options);
+    if (error instanceof MaxDepthExceededError) return new MaxDepthExceededError(error.maxDepth, path, options);
+    return new TransformationError(path, error.reason, options);
   }
 
   /**

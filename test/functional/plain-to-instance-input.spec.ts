@@ -31,7 +31,7 @@ describe('the value given to plainToInstance', () => {
 
   it('throws an error that names the class and the type of the value, never the value', () => {
     expect(() => plainToInstance(User, 'secret' as unknown as object)).toThrow(
-      new TransformationError('The value must be an object, not a string, to become an instance of User'),
+      new TransformationError([], 'must be an object, not a string, to become an instance of User'),
     );
   });
 
@@ -45,7 +45,7 @@ describe('the value given to plainToInstance', () => {
 
   it('throws an error that says where an array holds a value that is not an object', () => {
     expect(() => plainToInstance(User, [{ name: 'Ana' }, 'Bob'])).toThrow(
-      new TransformationError('[1] must be an object, not a string, to become an instance of User'),
+      new TransformationError([1], 'must be an object, not a string, to become an instance of User'),
     );
     expect(() => plainToInstance(User, [[{ name: 'Ana' }], [1]])).toThrow('[1][0] must be an object, not a number');
   });

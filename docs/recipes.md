@@ -277,12 +277,33 @@ createUser([{ name: 'Ada' }, 'Grace']);
 `TransformationError` is the class of the errors that a value causes by what it holds:
 
 - `DiscriminatorError`, for an object whose [discriminator](nested-objects.md#a-name-that-is-unknown-or-missing) names
-  no class, with the `path` of the name and the `names` that are accepted there;
+  no class, with the `names` that are accepted there;
 - `MaxDepthExceededError`, for a value [nested too deep](options.md#nesting-depth);
 - `TransformationError` itself, for a text or a number where `plainToInstance` makes an instance.
 
-Its message says where the value is wrong, and nothing of what it holds. Any other error is a mistake in the program,
-such as a function of `@Transform` that throws, or a cause outside it: let it become a 500.
+The `path` of the error has the keys that lead to the wrong value, `[1]` here, and its `reason` says what is wrong
+there. The message joins the two, but for a value nested too deep, whose path would be long, and says nothing of what
+the value holds.
+
+A `@Transform` function that cannot convert its value throws one too. It gives the keys inside that value, none here,
+and the transformation puts before them those that lead to it:
+
+```typescript
+import { plainToInstance, Transform, TransformationError } from '@kken94/class-transformer';
+
+class Trip {
+  @Transform(({ value }) => {
+    if (typeof value === 'string' && Intl.supportedValuesOf('timeZone').includes(value)) return value;
+    throw new TransformationError([], 'must be a time zone');
+  })
+  timeZone!: string;
+}
+
+plainToInstance(Trip, [{ timeZone: 'Rome' }]); // throws "[0].timeZone must be a time zone"
+```
+
+A class of yours that extends `TransformationError` arrives as the `cause` of one. Any other error is a mistake in the
+program, or has a cause outside it: let it become a 500.
 
 For NestJS, copy [the pipe](https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md#the-pipe) of
 `@kken94/class-validator`. `@kken94/routing-controllers` answers so by itself.
