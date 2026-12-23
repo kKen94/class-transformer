@@ -34,7 +34,7 @@ export class ClassTransformer {
    * the plain object names, or throws a {@link DiscriminatorError}.
    *
    * A class whose instances are objects is made from objects: given anything else, or an array with anything else, the
-   * method throws a `TypeError`, and its types accept objects, arrays, `null` and `undefined` only. `null` and
+   * method throws a {@link TransformationError}, and its types accept objects, arrays, `null` and `undefined` only. `null` and
    * `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or a `URL`,
    * is copied as in a property whose `@Type` gives the class: a date given to `Date` or to a subclass of it, or a URL
    * given to `URL` or to a subclass of it, is copied into that class, and any other object as without the class. The

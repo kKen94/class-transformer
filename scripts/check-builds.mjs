@@ -18,10 +18,10 @@ import { INSTALL_SCRIPTS, installTarball, pack } from './pack.mjs';
 // a decision rather than a surprise: raise a number in the change that needs it, and say why in its pull request.
 const BUDGET = {
   // The browser bundle of each entry with everything it exports, minified and gzipped, by entry of `exports`.
-  bundles: { '.': 16_700 },
+  bundles: { '.': 16_750 },
   // The tarball that npm publish uploads. The two builds of the executor sit side by side in it: it grows by 2 KB more
   // when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
-  tarball: 87_500,
+  tarball: 88_500,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -135,8 +135,10 @@ check(
 );
 const unknownName = errorOf(() => cjs.plainToInstance(Animal, { type: 'cat' }));
 check(
-  unknownName instanceof cjs.DiscriminatorError && unknownName instanceof esm.DiscriminatorError,
-  'The DiscriminatorError of the CommonJS build is no instance of the one of the ESM build.',
+  [cjs, esm].every(
+    build => unknownName instanceof build.DiscriminatorError && unknownName instanceof build.TransformationError,
+  ),
+  'The DiscriminatorError of the CommonJS build is no instance of the classes of the ESM build.',
 );
 
 // The condition that one build gives to an @Exclude is asked by the other, with the context that its caller gives.

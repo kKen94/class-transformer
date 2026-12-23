@@ -234,7 +234,7 @@ export function useTransformer(app: INestApplication): void {
 - `@kken94/class-validator` is a package of its own. With the original class-validator, leave `validatorPackage` out.
 - The mapped types of NestJS, such as `PartialType`, lose the decorators of this package without an error:
   [Setup][mapped-types] has what to use instead.
-- A body that names an unknown class, or is nested too deep, throws. [This pipe][nestjs] answers 400.
+- A body that names an unknown class, or is too deep, throws a `TransformationError`: [this pipe][nestjs] answers 400.
 - `@SerializeOptions` works as before.
 
 ## With the other two packages
@@ -249,16 +249,16 @@ Use the three at the same major version. The original routing-controllers does n
 
 ## Guides
 
-| Guide                                        | What it answers                                                                                |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Setup][setup]                               | Which compiler settings do I need? What do swc and esbuild support?                            |
-| [Nested objects][nested-objects]             | How do I get the right class for nested objects, lists, Maps and generic classes?              |
-| [Names and visibility][names-and-visibility] | How do I hide, rename or choose properties, for a user, a version or a direction?              |
-| [Values][values]                             | What becomes of dates, numbers, defaults, `null`, and an `ObjectId`?                           |
-| [Transforms][transforms]                     | How do I change a value, pass a context, call methods or wait for promises?                    |
-| [Options][options]                           | Which options are there, for constructors with arguments, circular references or deep data?    |
-| [Metadata][metadata]                         | How does my library read what the decorators say?                                              |
-| [Recipes][recipes]                           | How do I send a document of MongoDB, handle a PATCH, or make `JSON.stringify` hide a property? |
+| Guide                                        | What it answers                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [Setup][setup]                               | Which compiler settings do I need? What do swc and esbuild support?                         |
+| [Nested objects][nested-objects]             | How do I get the right class for nested objects, lists, Maps and generic classes?           |
+| [Names and visibility][names-and-visibility] | How do I hide, rename or choose properties, for a user, a version or a direction?           |
+| [Values][values]                             | What becomes of dates, numbers, defaults, `null`, and an `ObjectId`?                        |
+| [Transforms][transforms]                     | How do I change a value, pass a context, call methods or wait for promises?                 |
+| [Options][options]                           | Which options are there, for constructors with arguments, circular references or deep data? |
+| [Metadata][metadata]                         | How does my library read what the decorators say?                                           |
+| [Recipes][recipes]                           | How do I send a document of MongoDB, handle a PATCH, or answer 400 to a wrong body?         |
 
 ## Migrating
 

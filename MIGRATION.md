@@ -65,6 +65,7 @@ look 'Masks' 'ignoreDecorators'
 look 'Copies' '[iI]nstanceToInstance|classToClass'
 look 'Discriminators' 'discriminator:'
 look 'Names' '@Expose\(\{'
+look 'Errors' 'instanceof (Type|Range)Error'
 look 'Metadata' 'defaultMetadataStorage|MetadataStorage'
 ```
 
@@ -299,9 +300,9 @@ it called the function and sent what it returned. Give the property `@Expose()` 
 
 ### Errors of a running program
 
-Two of them come from what a client sends. Answer 400 Bad Request to both, as
-[the NestJS guide](https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md) of `@kken94/class-validator`
-shows:
+Three of them come from what a client sends, and have one class, `TransformationError`. Answer 400 Bad Request to it, as
+[this recipe](docs/recipes.md#how-do-i-answer-400-to-a-wrong-body) shows, and for NestJS
+[the pipe](https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md#the-pipe) of `@kken94/class-validator`:
 
 - **`MaxDepthExceededError`**: the value is nested deeper than 64 levels. Before, the stack overflowed at some depth.
   For data that is deeper, raise the [`maxDepth` option](docs/options.md#nesting-depth), to a few hundred levels at
@@ -310,10 +311,11 @@ shows:
 - **`DiscriminatorError`**, from 1.x too: the discriminator names no class of the list, or is missing. Before, the
   object became an instance of the class that `@Type` names. To accept such objects, add a
   [`fallback`](docs/nested-objects.md#a-name-that-is-unknown-or-missing).
+- **`TransformationError`** itself: `plainToInstance` was given a string or another primitive. Before, it gave the value
+  back.
 
 The others are `TypeError`s that say what to change:
 
-- **`plainToInstance` given a string or another primitive.** Before, it gave the value back.
 - **`@Type()` without a type function**, without reflect-metadata and `emitDecoratorMetadata`: write
   `@Type(() => Photo)`.
 - **A decorator on a `static` member** or on one named with a symbol: remove it, it had no effect.
@@ -368,6 +370,8 @@ Two more concern 1.x only:
 ### Errors from 1.x
 
 - [`DiscriminatorError`](#errors-of-a-running-program), and the `TypeError`s of that list that say "from 1.x too".
+- `MaxDepthExceededError` no longer extends `RangeError`, and `plainToInstance` given a string no longer throws a
+  `TypeError`: code that catches these two catches `TransformationError` instead.
 - The compiler asks for `context` in tests that call a function of `@Transform` or `@Type` themselves, and for `value`
   in those of `@Type`: add them to the parameter.
 - The compiler finds the methods of `defaultMetadataStorage` that are gone, below.

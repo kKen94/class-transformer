@@ -5,6 +5,7 @@ import {
   instanceToInstance,
   instanceToPlain,
   plainToInstance,
+  TransformationError,
   Type,
 } from '../../src/index';
 
@@ -401,7 +402,7 @@ describe('the createInstance option', () => {
   it('is called after the check of the value, which must be an object', () => {
     const createInstance = jest.fn(build);
 
-    expect(() => plainToInstance(Money, 'EUR' as unknown as object, { createInstance })).toThrow(TypeError);
+    expect(() => plainToInstance(Money, 'EUR' as unknown as object, { createInstance })).toThrow(TransformationError);
     expect(createInstance).not.toHaveBeenCalled();
   });
 

@@ -22,7 +22,6 @@ import { convertValue, copyDateOrURL, isConversionTarget, isStrictTarget } from 
 import { applyCustomTransforms, callExposed, isExcluded, type TransformCall } from './custom-transforms.js';
 import { callToJSON, ForeignValues } from './foreign-values.js';
 import {
-  checkInstanceSource,
   copyClassOf,
   isCollectionOf,
   isCollectionSubclass,
@@ -177,7 +176,7 @@ export class TransformOperationExecutor {
   #transformValue(value: unknown, place: ValueType): unknown {
     const instanceClass = this.#position.isGiven ? this.#instanceClass : undefined;
     if (!isObject(value)) {
-      if (instanceClass !== undefined) checkInstanceSource(value, instanceClass);
+      if (instanceClass !== undefined && value != null) throw this.#position.notAnObject(value, instanceClass);
       const converted = this.#convert(value, place);
       // JSON has no bigint: a plain object holds its decimal text, which plainToInstance reads back.
       return this.#toPlain && typeof converted === 'bigint' ? String(converted) : converted;

@@ -126,9 +126,9 @@ The plain object always keeps it: a transformation never changes the values it i
 
 ### A name that is unknown or missing
 
-`plainToInstance` refuses an object whose name is missing, or is none of those listed, with a `DiscriminatorError`,
-which extends `TypeError`. Its `path` has the keys that lead to the name in the plain object, and its `names` those that
-are accepted there. The message says both, and never holds the value received: a server can send it to its client.
+`plainToInstance` refuses an object whose name is missing, or is none of those listed, with a `DiscriminatorError`. Its
+`path` has the keys that lead to the name in the plain object, and its `names` those that are accepted there. The
+message says both, and never holds the value received: a server can send it to its client.
 
 ```typescript
 import { DiscriminatorError, plainToInstance } from '@kken94/class-transformer';
@@ -142,6 +142,8 @@ try {
   }
 }
 ```
+
+[This recipe](recipes.md#how-do-i-answer-400-to-a-wrong-body) answers so to every error that a body causes.
 
 To take the objects with another name too, give the discriminator a `fallback`, such as `fallback: () => UnknownPhoto`:
 they become instances of its class. A value that is no object, such as `null` or a string, stays as it is, for the

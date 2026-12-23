@@ -9,21 +9,6 @@ import type { ValueType } from './value-types.js';
 type Collection = unknown[] | Set<unknown> | Map<unknown, unknown>;
 
 /**
- * Fails on a value that `plainToInstance` cannot make an instance of a class from: one that is neither an object nor
- * null nor undefined. The message tells its type, never the value.
- *
- * @param value - The value given to `plainToInstance`, or an element of the array given to it.
- * @param cls - The class to make instances of.
- */
-export function checkInstanceSource(value: unknown, cls: AnyClass): void {
-  if (value == null || typeof value === 'object') return;
-  throw new TypeError(
-    `plainToInstance cannot make an instance of ${cls.name || 'a class'} from a ${typeof value}: give it an object, ` +
-      'an array of objects, null or undefined.',
-  );
-}
-
-/**
  * Tells `Map` and its subclasses, whose instances the transformation fills with entries: those of a `Map`, or the
  * properties of an object.
  */

@@ -15,6 +15,7 @@ import {
   plainToInstanceAsync,
   snakeCaseNaming,
   Transform,
+  TransformationError,
   Type,
 } from '../../src/index';
 
@@ -84,7 +85,7 @@ describe.each(transformations)('%s and a value that names no subtype', (_name, r
   ])('throws when the name %s', async (_case, main) => {
     const error = await errorOf(run(Drawing, { main }));
 
-    expect(error).toBeInstanceOf(TypeError);
+    expect(error).toBeInstanceOf(TransformationError);
     expect(error.name).toBe('DiscriminatorError');
     expect(error.message).toBe('main.kind must be one of the following values: circle, 1');
     expect(error.path).toEqual(['main', 'kind']);

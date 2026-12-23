@@ -50,6 +50,8 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 - `plainToInstance` throws a `DiscriminatorError` when a discriminator names no class, or is missing: a server answers
   400 to it. In 1.x it made an instance of the class that `@Type` names. [#1762], [class-validator#2199],
   [class-validator#1033]
+- `TransformationError` is the class of the errors that a value causes. `MaxDepthExceededError` no longer extends
+  `RangeError`, and `plainToInstance` given a text or another primitive no longer throws a `TypeError`.
 - `discriminator`: its type function is never called, and an empty `property` or an incomplete `subTypes` throws a
   `TypeError`.
 - `@Expose` can be on a property several times, and a transformation uses the top one that applies. In 1.x the top one
@@ -98,7 +100,10 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 
 #### Exports
 
-- `DiscriminatorError`, with the `path` of the name in the plain object and the `names` that are accepted there.
+- `TransformationError`: a server catches it, and [answers 400][wrong-body] with its message, which says where the value
+  is wrong and nothing of what it holds.
+- `DiscriminatorError`, which extends it, with the `path` of the name in the plain object and the `names` that are
+  accepted there.
 - `findPlainPlace`, `findDeclaredType` and `findDiscriminator` of `defaultMetadataStorage`, for the libraries that
   describe the plain objects of a class.
 - The types `ClassOnlyDecorator`, `DeclaredType`, `DiscriminatorMetadata`, `DiscriminatorOptions`,
@@ -734,6 +739,7 @@ This version has introduced a breaking-change when this library is used with cla
 [from-1x]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#from-1x
 [metadata-storage]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#the-metadata-storage
 [shared-data]: https://github.com/kKen94/class-transformer/blob/main/docs/metadata.md#data-shared-with-other-libraries
+[wrong-body]: https://github.com/kKen94/class-transformer/blob/main/docs/recipes.md#how-do-i-answer-400-to-a-wrong-body
 [guides]: https://github.com/kKen94/class-transformer/blob/main/README.md#guides
 [keep-a-changelog]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html

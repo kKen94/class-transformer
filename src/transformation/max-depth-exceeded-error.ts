@@ -1,4 +1,5 @@
 import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js';
+import { TransformationError } from './transformation-error.js';
 
 /**
  * Thrown when a transformation meets a value nested deeper than its `maxDepth` option allows, 64 levels by default.
@@ -6,10 +7,9 @@ import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js
  * are an instance of a subclass of `Date` or `URL` whose own properties it copies, and a value whose `toJSON` it calls.
  * A circular reference nests without end, so it also ends with this error unless `enableCircularCheck` is on.
  *
- * It extends `RangeError`, the class of the stack overflow that the limit prevents. Its message names the limit and
- * nothing of the value, so a server can send it to the client that sent the value.
+ * Its message names the limit and nothing of the value, so a server can send it to the client that sent the value.
  */
-export class MaxDepthExceededError extends RangeError {
+export class MaxDepthExceededError extends TransformationError {
   static {
     nameSharedClass(this, 'MaxDepthExceededError');
   }

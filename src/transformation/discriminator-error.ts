@@ -1,16 +1,17 @@
 import { placeText } from '../utils/place.util.js';
 import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js';
+import { TransformationError } from './transformation-error.js';
 
 /**
  * Thrown by `plainToInstance` when a value does not name one of the classes it can be: its discriminator property is
  * missing, or holds none of the names, and no fallback class takes it. `@Discriminator` on the class, or the
  * `discriminator` option of `@Type`, says which names there are.
  *
- * It extends `TypeError`, as an object of the wrong shape is one. Its message says where the name is missing and which
- * names there are, such as `shapes[1].kind must be one of the following values: circle, square`, and nothing of what
- * the value holds but its keys, each cut at 100 characters: a server can send it to the client that sent the value.
+ * Its message says where the name is missing and which names there are, such as
+ * `shapes[1].kind must be one of the following values: circle, square`, and nothing of what the value holds but its
+ * keys, each cut at 100 characters: a server can send it to the client that sent the value.
  */
-export class DiscriminatorError extends TypeError {
+export class DiscriminatorError extends TransformationError {
   static {
     nameSharedClass(this, 'DiscriminatorError');
   }

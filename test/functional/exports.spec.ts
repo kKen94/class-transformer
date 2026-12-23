@@ -13,6 +13,7 @@ describe('package exports', () => {
       'TransformInstanceToInstance',
       'TransformInstanceToPlain',
       'TransformPlainToInstance',
+      'TransformationError',
       'TransformationType',
       'Type',
       'defaultMetadataStorage',

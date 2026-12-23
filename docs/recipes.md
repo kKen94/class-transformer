@@ -255,6 +255,38 @@ const circle = plainToInstance(Shape, { kind: 'circle', radius: 2 }); // Circle 
 Without `keepDiscriminatorProperty` the instance has no `kind`, and `@IsString()` refuses every right body. You can also
 leave the rule out: `plainToInstance` already refuses an unknown name, with a `DiscriminatorError`.
 
+## How do I answer 400 to a wrong body?
+
+```typescript
+import { plainToInstance, TransformationError } from '@kken94/class-transformer';
+
+/** The status and the body of the answer. */
+function createUser(body: object): [status: number, answer: object] {
+  try {
+    return [201, plainToInstance(User, body)];
+  } catch (error) {
+    if (error instanceof TransformationError) return [400, { detail: error.message }];
+    throw error;
+  }
+}
+
+createUser([{ name: 'Ada' }, 'Grace']);
+// [400, { detail: '[1] must be an object, not a string, to become an instance of User' }]
+```
+
+`TransformationError` is the class of the errors that a value causes by what it holds:
+
+- `DiscriminatorError`, for an object whose [discriminator](nested-objects.md#a-name-that-is-unknown-or-missing) names
+  no class, with the `path` of the name and the `names` that are accepted there;
+- `MaxDepthExceededError`, for a value [nested too deep](options.md#nesting-depth);
+- `TransformationError` itself, for a text or a number where `plainToInstance` makes an instance.
+
+Its message says where the value is wrong, and nothing of what it holds. Any other error is a mistake in the program,
+such as a function of `@Transform` that throws, or a cause outside it: let it become a 500.
+
+For NestJS, copy [the pipe](https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md#the-pipe) of
+`@kken94/class-validator`. `@kken94/routing-controllers` answers so by itself.
+
 ## How do I send an error?
 
 ```typescript

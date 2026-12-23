@@ -2,6 +2,7 @@ import {
   ClassTransformer,
   plainToInstance,
   plainToInstanceAsync,
+  TransformationError,
   TransformPlainToInstance,
   Type,
 } from '../../src/index';
@@ -24,16 +25,13 @@ describe('the value given to plainToInstance', () => {
     ['a bigint', 5n],
     ['a symbol', Symbol('user')],
     ['a function', () => ({ name: 'Ana' })],
-  ])('throws a TypeError on %s', (_name, value) => {
-    expect(() => plainToInstance(User, value as object)).toThrow(TypeError);
+  ])('throws a TransformationError on %s', (_name, value) => {
+    expect(() => plainToInstance(User, value as object)).toThrow(TransformationError);
   });
 
   it('throws an error that names the class and the type of the value, never the value', () => {
     expect(() => plainToInstance(User, 'secret' as unknown as object)).toThrow(
-      new TypeError(
-        'plainToInstance cannot make an instance of User from a string: give it an object, an array of objects, null ' +
-          'or undefined.',
-      ),
+      new TransformationError('The value must be an object, not a string, to become an instance of User'),
     );
   });
 
@@ -41,13 +39,15 @@ describe('the value given to plainToInstance', () => {
     const anonymous = (() => class {})();
 
     expect(() => plainToInstance(anonymous, 5 as unknown as object)).toThrow(
-      'plainToInstance cannot make an instance of a class from a number',
+      'The value must be an object, not a number, to become an instance of a class',
     );
   });
 
-  it('throws on an array that holds a value that is not an object', () => {
-    expect(() => plainToInstance(User, [{ name: 'Ana' }, 'Bob'])).toThrow(TypeError);
-    expect(() => plainToInstance(User, [[{ name: 'Ana' }], [1]])).toThrow(TypeError);
+  it('throws an error that says where an array holds a value that is not an object', () => {
+    expect(() => plainToInstance(User, [{ name: 'Ana' }, 'Bob'])).toThrow(
+      new TransformationError('[1] must be an object, not a string, to become an instance of User'),
+    );
+    expect(() => plainToInstance(User, [[{ name: 'Ana' }], [1]])).toThrow('[1][0] must be an object, not a number');
   });
 
   it('returns null and undefined as they are, also in an array', () => {
@@ -213,8 +213,8 @@ describe('the value given to plainToInstance', () => {
       }
     }
 
-    expect(() => new ClassTransformer().plainToInstance(User, 'Ana' as unknown as object)).toThrow(TypeError);
-    expect(() => new Users().find()).toThrow(TypeError);
+    expect(() => new ClassTransformer().plainToInstance(User, 'Ana' as unknown as object)).toThrow(TransformationError);
+    expect(() => new Users().find()).toThrow(TransformationError);
   });
 
   it('is an object, an array, null or undefined in the types, but for the built-in classes', () => {
@@ -222,9 +222,9 @@ describe('the value given to plainToInstance', () => {
     const body: unknown = { name: 'Ana' };
 
     // @ts-expect-error A class whose instances are objects takes no string.
-    expect(() => plainToInstance(User, 'Ana')).toThrow(TypeError);
+    expect(() => plainToInstance(User, 'Ana')).toThrow(TransformationError);
     // @ts-expect-error The method of ClassTransformer has the same types.
-    expect(() => transformer.plainToInstance(User, 5)).toThrow(TypeError);
+    expect(() => transformer.plainToInstance(User, 5)).toThrow(TransformationError);
     // @ts-expect-error A value of an unknown type is narrowed to an object first.
     expect(plainToInstance(User, body)).toEqual(user('Ana'));
     class Email {
@@ -246,9 +246,9 @@ describe('the value given to plainToInstance', () => {
       }
     }
     // @ts-expect-error A class whose constructor takes a string is no URL: it takes objects too.
-    expect(() => plainToInstance(Email, 'ada@example.com')).toThrow(TypeError);
+    expect(() => plainToInstance(Email, 'ada@example.com')).toThrow(TransformationError);
     // @ts-expect-error So does one with a static canParse method, which URL has among others.
-    expect(() => plainToInstance(Slug, 'a-slug')).toThrow(TypeError);
+    expect(() => plainToInstance(Slug, 'a-slug')).toThrow(TransformationError);
 
     const one: User = plainToInstance(User, { name: 'Ana' });
     const many: User[] = plainToInstance(User, [{ name: 'Ana' }]);

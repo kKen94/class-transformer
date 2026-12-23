@@ -3,11 +3,14 @@ import { runInNewContext } from 'node:vm';
 import * as api from '../../src/index';
 import {
   defaultMetadataStorage,
+  DiscriminatorError,
   Exclude,
   Expose,
   instanceToPlain,
+  MaxDepthExceededError,
   plainToInstance,
   Transform,
+  TransformationError,
   TransformationType,
   Type,
 } from '../../src/index';
@@ -484,6 +487,34 @@ describe('two copies of the library', () => {
       expect(older.revision).toBe(8);
       expect(copy.plainToInstance(Album, { cover: {} }).cover).toBeInstanceOf(Photo);
     });
+  });
+
+  it('recognize the errors of each other, by their class and by the one that it extends', async () => {
+    const copy = await loadCopy();
+    class Shape {}
+    copy.Discriminator({ property: 'kind', subTypes: [{ name: 'circle', value: class extends Shape {} }] })(Shape);
+    class OwnError extends TransformationError {}
+    const classes = [TransformationError, DiscriminatorError, MaxDepthExceededError, OwnError];
+    const classesOf = (run: () => unknown): string[] => {
+      try {
+        run();
+      } catch (error) {
+        return classes.filter(cls => error instanceof cls).map(cls => cls.name);
+      }
+      return [];
+    };
+
+    expect(classesOf(() => copy.plainToInstance(Shape, 'circle' as unknown as object))).toEqual([
+      'TransformationError',
+    ]);
+    expect(classesOf(() => copy.plainToInstance(Shape, {}))).toEqual(['TransformationError', 'DiscriminatorError']);
+    expect(classesOf(() => copy.instanceToPlain([[]], { maxDepth: 1 }))).toEqual([
+      'TransformationError',
+      'MaxDepthExceededError',
+    ]);
+    expect(classesOf(() => copy.instanceToPlain({}, { maxDepth: 0 }))).toEqual([]);
+    expect(new OwnError('wrong') instanceof copy.TransformationError).toBe(true);
+    expect({ name: 'TransformationError' } instanceof copy.TransformationError).toBe(false);
   });
 
   it.each([

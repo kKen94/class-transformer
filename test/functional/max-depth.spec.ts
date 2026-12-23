@@ -5,6 +5,7 @@ import {
   MaxDepthExceededError,
   plainToInstance,
   plainToInstanceAsync,
+  TransformationError,
   Type,
 } from '../../src/index';
 
@@ -98,7 +99,7 @@ describe('the maxDepth option', () => {
     }
 
     expect(error).toBeInstanceOf(MaxDepthExceededError);
-    expect(error).toBeInstanceOf(RangeError);
+    expect(error).toBeInstanceOf(TransformationError);
     expect(error).toMatchObject({
       name: 'MaxDepthExceededError',
       maxDepth: 2,

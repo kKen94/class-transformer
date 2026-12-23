@@ -9,6 +9,7 @@ import {
   type MemberDecorator,
   plainToInstance,
   Transform,
+  TransformationError,
   type TransformFnParams,
   Type,
 } from '../../src/index';
@@ -132,6 +133,41 @@ it('createInstance makes instances without the values that their class gives', (
 
   expect(note).toBeInstanceOf(Note);
   expect(Object.entries(note)).toEqual([['title', 'Rome']]);
+});
+
+it('a server answers 400 to every TransformationError, with its message', () => {
+  class User {
+    name: string;
+
+    @Type(() => Object, { discriminator: { property: 'kind', subTypes: [{ name: 'home', value: class Home {} }] } })
+    address: object;
+
+    @Transform(() => JSON.parse('{') as unknown)
+    settings: unknown;
+  }
+  const createUser = (body: object): [status: number, answer: object] => {
+    try {
+      return [201, plainToInstance(User, body, { maxDepth: 2 })];
+    } catch (error) {
+      if (error instanceof TransformationError) return [400, { detail: error.message }];
+      throw error;
+    }
+  };
+
+  expect(createUser({ name: 'Ada', address: { kind: 'home' } })[0]).toBe(201);
+  expect(createUser([{ name: 'Ada' }, 'Grace'])).toEqual([
+    400,
+    { detail: '[1] must be an object, not a string, to become an instance of User' },
+  ]);
+  expect(createUser({ address: {} })).toEqual([
+    400,
+    { detail: 'address.kind must be one of the following values: home' },
+  ]);
+  expect(createUser({ name: [[1]] })).toEqual([
+    400,
+    { detail: 'The value is nested more than 2 levels deep, the limit of the maxDepth option.' },
+  ]);
+  expect(() => createUser({ settings: 1 })).toThrow(SyntaxError);
 });
 
 it('an error sends what its toJSON or a @Transform function chooses', () => {

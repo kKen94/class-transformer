@@ -6,5 +6,6 @@ export * from './transformation/transform-functions.js';
 export { ClassTransformer } from './transformation/class-transformer.js';
 export { DiscriminatorError } from './transformation/discriminator-error.js';
 export { MaxDepthExceededError } from './transformation/max-depth-exceeded-error.js';
+export { TransformationError } from './transformation/transformation-error.js';
 export type { MetadataStorage } from './metadata/metadata-storage.js';
 export { defaultMetadataStorage } from './metadata/default-metadata-storage.js';

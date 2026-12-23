@@ -10,6 +10,7 @@ import {
   plainToInstance,
   plainToInstanceAsync,
   Transform,
+  TransformationError,
   type TransformFnParams,
   Type,
 } from '../../src/index';
@@ -423,8 +424,8 @@ describe('async transformation', () => {
       await expect(plainToInstanceAsync(Tree, plain, { maxDepth: 3 })).rejects.toThrow(MaxDepthExceededError);
     });
 
-    it('rejects with the TypeError of a value that cannot become an instance', async () => {
-      await expect(plainToInstanceAsync(Author, after(5, 'Ada'))).rejects.toThrow(TypeError);
+    it('rejects with the TransformationError of a value that cannot become an instance', async () => {
+      await expect(plainToInstanceAsync(Author, after(5, 'Ada'))).rejects.toThrow(TransformationError);
     });
 
     it('leaves out a circular reference that a promise resolves to with enableCircularCheck', async () => {

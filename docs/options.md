@@ -29,7 +29,8 @@ object then names the subclass to make.
 The value is an object, or an array of objects:
 
 - `null` and `undefined` come back as they are.
-- Any other value that is no object, such as a string, throws a `TypeError`, and so does an array that holds one. The
+- Any other value that is no object, such as a string, throws a
+  [`TransformationError`](recipes.md#how-do-i-answer-400-to-a-wrong-body), and so does an array that holds one. The
   types refuse them too, and a value of type `unknown`, such as what `JSON.parse` returns: narrow it to an object first.
 - A built-in object, such as a `Date`, a `URL` or a `Uint8Array`, comes back copied, as it would in a property, although
   the result type names the class.
@@ -315,19 +316,13 @@ it on only for data that can have cycles, such as
 
 A request body of a few kilobytes can nest objects thousands of levels deep, enough to overflow the stack. So every
 transformation stops at 64 levels, the default of the `maxDepth` option. A deeper value throws a
-`MaxDepthExceededError`, which extends `RangeError`. Its `maxDepth` property has the limit, and its message never shows
-the value:
+`MaxDepthExceededError`. Its `maxDepth` property has the limit, and its message never shows the value: a server
+[answers 400](recipes.md#how-do-i-answer-400-to-a-wrong-body) with it.
 
 ```typescript
-import { MaxDepthExceededError, plainToInstance } from '@kken94/class-transformer';
+import { plainToInstance } from '@kken94/class-transformer';
 
-try {
-  plainToInstance(User, userJson, { maxDepth: 16 });
-} catch (error) {
-  if (error instanceof MaxDepthExceededError) {
-    // answer 400 Bad Request
-  }
-}
+const user = plainToInstance(User, userJson, { maxDepth: 16 });
 ```
 
 The option takes a positive integer or `Infinity`; any other value throws a `RangeError`. `Infinity` removes the check,

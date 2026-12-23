@@ -1,7 +1,9 @@
 import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
-import type { ClassTransformOptions } from '../interfaces/index.js';
+import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
+import { placeText } from '../utils/place.util.js';
 import { DiscriminatorError } from './discriminator-error.js';
 import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
+import { TransformationError } from './transformation-error.js';
 
 /** What stands for the key of an object being walked until the first of its values is transformed. */
 const NO_KEY = Symbol('no key');
@@ -85,6 +87,17 @@ export class Position {
   /** Tells a circular reference, which `enableCircularCheck` finds: an object being walked. */
   isWalking(value: unknown): boolean {
     return this.#walked?.has(value) === true;
+  }
+
+  /**
+   * The error of a value here that is no object, where an instance of a class is made from one. It tells the type of
+   * the value, never the value.
+   */
+  notAnObject(value: unknown, cls: AnyClass): TransformationError {
+    return new TransformationError(
+      `${placeText(this.#path()) || 'The value'} must be an object, not a ${typeof value}, to become an instance of ` +
+        (cls.name || 'a class'),
+    );
   }
 
   /**
