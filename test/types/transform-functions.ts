@@ -1,5 +1,5 @@
 // The types of the transform functions and of the methods of ClassTransformer: what they take, and what they return,
-// as the README examples use them.
+// as the examples of the guides use them.
 import {
   Type,
   Discriminator,
@@ -57,7 +57,7 @@ export const readonlyGivesUsers: Equal<typeof manyFromReadonly, User[]> = true;
 export const maybeOne = plainToInstance(User, maybePlain);
 export const nullComesBack: Equal<typeof maybeOne, User | null> = true;
 
-// The casts of the README: what JSON.parse returns is cast to an object or to an array.
+// The casts of the guides: what JSON.parse returns is cast to an object or to an array.
 export const fromJson = plainToInstance(User, JSON.parse(json) as object);
 export const manyFromJson = plainToInstance(User, JSON.parse(json) as unknown[]);
 export const jsonObjectGivesUser: Equal<typeof fromJson, User> = true;

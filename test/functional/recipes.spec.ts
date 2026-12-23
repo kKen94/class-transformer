@@ -5,6 +5,7 @@ import {
   Exclude,
   Expose,
   instanceToPlain,
+  MaxDepthExceededError,
   type MemberDecorator,
   plainToInstance,
   Transform,
@@ -12,7 +13,7 @@ import {
   Type,
 } from '../../src/index';
 
-// What the README says that several decorators or options do together.
+// What the guides say that several decorators or options do together, and the recipes of docs/recipes.md.
 
 it('@Discriminator called as a function takes the subclasses of other files, once they have loaded', () => {
   abstract class Animal {
@@ -197,4 +198,262 @@ it('one function chooses the class of a value for the properties and for the cal
 
   expect(album.photos.map(photo => photo.constructor)).toEqual([Landscape, Portrait]);
   expect(photos).toStrictEqual(album.photos);
+});
+
+describe('the recipes', () => {
+  it('JSON.stringify hides what @Exclude hides, with a toJSON that calls instanceToPlain', () => {
+    class User {
+      name = 'Ada';
+
+      @Exclude()
+      password = 'secret';
+
+      toJSON(): object {
+        return instanceToPlain(this);
+      }
+    }
+
+    expect(JSON.stringify({ user: new User() })).toBe('{"user":{"name":"Ada"}}');
+    expect(instanceToPlain({ user: new User() })).toEqual({ user: { name: 'Ada' } });
+  });
+
+  it('plainToInstance makes the object of an answer from an entity and its relations', () => {
+    class Author {
+      id = 7;
+      name = 'Ada';
+      password = 'secret';
+    }
+    class Post {
+      id = 1;
+      title = 'Rome';
+      author = new Author();
+    }
+    class AuthorDto {
+      @Expose()
+      name: string;
+    }
+    class PostDto {
+      @Expose()
+      title: string;
+
+      @Expose()
+      @Type(() => AuthorDto)
+      author: AuthorDto;
+    }
+
+    const dto = plainToInstance(PostDto, new Post(), { excludeExtraneousValues: true });
+
+    expect(dto).toStrictEqual(
+      Object.assign(new PostDto(), { title: 'Rome', author: Object.assign(new AuthorDto(), { name: 'Ada' }) }),
+    );
+  });
+
+  it('enableCircularCheck writes entities that refer to each other', () => {
+    class Author {
+      name = 'Ada';
+
+      @Type(() => Book)
+      books: Book[] = [];
+    }
+    class Book {
+      title = 'Notes';
+
+      @Type(() => Author)
+      author: Author;
+    }
+    const author = new Author();
+    const book = Object.assign(new Book(), { author });
+    author.books.push(book);
+
+    expect(instanceToPlain(author, { enableCircularCheck: true })).toStrictEqual({
+      name: 'Ada',
+      books: [{ title: 'Notes' }],
+    });
+    expect(() => instanceToPlain(author)).toThrow(MaxDepthExceededError);
+  });
+
+  it('a @Transform function takes the dates without a time, and leaves the others to @Type', () => {
+    const startOfDay = (value: unknown): unknown =>
+      typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? plainToInstance(Date, `${value}T00:00:00Z`)
+        : value;
+    class Holiday {
+      @Type(() => Date)
+      @Transform(({ value }) => startOfDay(value), { toClassOnly: true })
+      day: Date;
+    }
+    const dayOf = (day: unknown): unknown => plainToInstance(Holiday, { day }).day;
+
+    expect(dayOf('2026-12-25')).toEqual(new Date('2026-12-25T00:00:00Z'));
+    expect(dayOf('2026-12-25T10:00:00+01:00')).toEqual(new Date('2026-12-25T09:00:00Z'));
+    expect(dayOf('2026-12-25T10:00:00')).toBe('2026-12-25T10:00:00');
+    expect(dayOf('abc')).toBe('abc');
+    expect(dayOf(null)).toBeNull();
+  });
+
+  it('plainToInstance makes a class with @Exclude from a document, whatever the document holds', () => {
+    class Document {
+      _doc: Record<string, unknown>;
+
+      constructor(data: Record<string, unknown>) {
+        this._doc = data;
+      }
+
+      get _id(): unknown {
+        return this._doc._id;
+      }
+
+      get name(): unknown {
+        return this._doc.name;
+      }
+
+      toJSON(): object {
+        return this._doc;
+      }
+    }
+    @Exclude()
+    class UserDto {
+      @Expose({ name: '_id' })
+      @Transform(({ value }) => String(value), { toClassOnly: true })
+      id: string;
+
+      @Expose()
+      name: string;
+    }
+    const document = new Document({ _id: { toString: () => '65f0' }, name: 'Ada', password: 'secret' });
+
+    const dto = plainToInstance(UserDto, document);
+
+    expect(Object.entries(dto)).toEqual([
+      ['id', '65f0'],
+      ['name', 'Ada'],
+    ]);
+  });
+
+  it('exposeUnsetFields tells which properties the client sent', () => {
+    class UpdateUser {
+      name?: string;
+      phone?: string | null;
+    }
+
+    const changes = plainToInstance(UpdateUser, { phone: null }, { exposeUnsetFields: false });
+
+    expect(Object.keys(changes)).toEqual(['phone']);
+  });
+
+  it('a function makes a page of any class', () => {
+    class City {
+      name: string;
+    }
+    function pageOf<T>(itemType: ClassConstructor<T>) {
+      class Page {
+        total: number;
+
+        @Type(() => itemType)
+        items: T[];
+      }
+      return Page;
+    }
+
+    const page = plainToInstance(pageOf(City), { total: 1, items: [{ name: 'Rome' }] });
+
+    expect(page.items[0]).toBeInstanceOf(City);
+  });
+
+  it('a @Transform function without @Type receives the value of the plain object', () => {
+    class Trip {
+      @Transform(({ value }) => (typeof value === 'string' ? value.split(',') : value), { toClassOnly: true })
+      stops: string[];
+    }
+
+    expect(plainToInstance(Trip, { stops: 'Rome,Naples' }).stops).toEqual(['Rome', 'Naples']);
+  });
+
+  it('@Type converts before the @Transform functions, which run from the top one down, wherever it is written', () => {
+    const more = ({ value }: TransformFnParams): number => Number(value) + 1;
+    const tenfold = ({ value }: TransformFnParams): number => Number(value) * 10;
+    const seen: unknown[] = [];
+    const see = ({ value }: TransformFnParams): boolean => {
+      seen.push(value);
+      return false;
+    };
+    class Price {
+      @Transform(more, { toClassOnly: true })
+      @Transform(tenfold, { toClassOnly: true })
+      @Type(() => Number)
+      amount: number;
+
+      @Type(() => Number)
+      @Transform(more, { toClassOnly: true })
+      @Transform(tenfold, { toClassOnly: true })
+      @Exclude({ if: see })
+      other: number;
+    }
+
+    expect(plainToInstance(Price, { amount: '4', other: '4' })).toEqual({ amount: 50, other: 50 });
+    expect(seen).toEqual(['4']);
+  });
+
+  it('a decorator of your own trims the strings and leaves the other values', () => {
+    const Trim = (): MemberDecorator =>
+      Transform(({ value }) => (typeof value === 'string' ? value.trim() : value), { toClassOnly: true });
+    class Contact {
+      @Trim()
+      name: unknown;
+
+      @Trim()
+      email: unknown;
+    }
+
+    expect(plainToInstance(Contact, { name: ' Ada ', email: 5 })).toEqual({ name: 'Ada', email: 5 });
+  });
+
+  it('a @Transform function gives a Map keys that are numbers', () => {
+    class Stock {
+      @Type(() => Number, { collection: Map })
+      @Transform(
+        ({ value }) => (value instanceof Map ? new Map([...value].map(([id, n]) => [Number(id), n])) : value),
+        {
+          toClassOnly: true,
+        },
+      )
+      quantities: Map<number, number>;
+    }
+
+    const stock = plainToInstance(Stock, { quantities: { 7: 3 } });
+
+    expect(stock.quantities).toEqual(new Map([[7, 3]]));
+    expect(instanceToPlain(stock)).toEqual({ quantities: { 7: 3 } });
+  });
+
+  it('keepDiscriminatorProperty gives the instance the name that a rule checks', () => {
+    abstract class Shape {
+      kind: string;
+    }
+    class Circle extends Shape {
+      radius: number;
+    }
+    Discriminator({
+      property: 'kind',
+      keepDiscriminatorProperty: true,
+      subTypes: [{ value: Circle, name: 'circle' }],
+    })(Shape);
+
+    const circle = plainToInstance(Shape, { kind: 'circle', radius: 2 });
+
+    expect(circle).toStrictEqual(Object.assign(new Circle(), { kind: 'circle', radius: 2 }));
+    expect(instanceToPlain(circle)).toEqual({ kind: 'circle', radius: 2 });
+  });
+});
+
+it('a @Transform function that returns undefined keeps the key, and a condition of @Exclude leaves it out', () => {
+  class Note {
+    @Transform(() => undefined)
+    text = 'Rome';
+
+    @Exclude({ if: () => true })
+    draft = 'Naples';
+  }
+
+  expect(Object.keys(instanceToPlain(new Note()))).toEqual(['text']);
 });

@@ -36,13 +36,28 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
 6. Open the pull request against `develop`. Its title becomes the commit message, so write it as a Conventional Commit,
    for example `fix: keep Date values in nested arrays`. CI checks it with commitlint.
 
+The README is the front page, and [docs/](docs) holds the guides. A change of what the library does updates the guide
+that describes it, the documentation comment and CHANGELOG.md; one that can break something, MIGRATION.md too.
+
+### The tools
+
+Development needs Node.js `^22.22.1 || >=24`, because lint-staged 17 needs Node.js 22.22.1 or later and ESLint 10 does
+not support Node.js 23. The range is declared in `devEngines`, so npm 11 stops `npm ci` and `npm run` on another
+version. TypeScript is pinned to `~6.0.3`, because typescript-eslint 8 supports TypeScript below 6.1 and ts-jest 29
+below 7.
+
 ### What the checks expect
 
-- **README examples.** `npm run check:package` compiles every `typescript` code block of the README against the build,
-  with both decorator implementations. `scripts/readme-examples.mjs` declares the names the examples share, such as
-  `User` and `userJson`, and the packages that an example imports but this repository does not install, such as
-  `mongodb`. A block that cannot compile on its own, such as a fragment, gets the comment
-  `<!-- not compiled: <reason> -->` just before it.
+- **Documents.** `npm run check:documents` follows every link to a file of the repository, and its heading. It holds
+  README.md to 300 lines and 20,000 characters, a guide to 600 lines, and a table to three columns and cells of 120
+  characters. A new guide needs a row in the table of the README. A guide of docs/ is never renamed: the other two
+  packages link to it.
+- **Examples.** `npm run check:package` compiles every `typescript` code block of README.md, MIGRATION.md and docs/
+  against the build, with both decorator implementations. `scripts/example-settings.mjs` declares the names the examples
+  share, such as `User` and `userJson`, and the packages that an example imports but this repository does not install,
+  such as `mongodb`. A block that cannot compile on its own, such as a fragment, gets the comment
+  `<!-- not compiled: <reason> -->` just before it. The recipes of docs/recipes.md run in
+  `test/functional/recipes.spec.ts`.
 - **Size budgets.** `scripts/check-builds.mjs` bundles each entry of the package for the browser with esbuild, fails if
   a module of Node.js reaches the bundle, and holds the budgets of the bundle and of the tarball. A change that needs
   more raises the number in the same pull request, and says why.
@@ -52,15 +67,21 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
   unless their allowScripts covers them. The package checks install the tarball in a new project with
   `--strict-allow-scripts`, which fails on any.
 - **Documentation comments.** Every export, and every member of an exported class, interface or object, has a TSDoc
-  comment. `npm run docs` builds the API reference with TypeDoc into `docs/`, which git ignores, and fails on any
+  comment. `npm run docs` builds the API reference with TypeDoc into `api-docs/`, which git ignores, and fails on any
   warning, such as a missing comment or a link to a name that does not exist.
+- **Size of the code.** ESLint caps a file at 400 lines and a function at 50, blank lines and comments aside; the tests
+  are exempt.
+- **The project itself.** The specs directly in `test/` check the names and folders of the files (`naming.spec.ts`, with
+  the settings of this repository in `naming.config.ts`), and that no module of `src/` imports itself through other
+  modules (`import-cycles.spec.ts`).
+- **Time zone.** The tests run in the America/St_Johns time zone unless `TZ` names another one.
 - **Unused code.** Knip fails on files, exports and dependencies that nothing uses.
 - **Dependencies.** A new dependency of the package needs a license that `scripts/check-licenses.mjs` accepts. Every
   action in `.github/workflows` is pinned to a full commit SHA, with its version in a comment.
 - **Public types.** `test/types` holds the type tests of the public API, which `npm run typecheck` compiles with both
   decorator implementations: a change of the public types updates them, and the CHANGELOG lists it.
 - **Shared data.** The shared data and the decorator entries are read by @kken94/class-validator: change them only as
-  the README allows, and update its fixture.
+  [the metadata guide](docs/metadata.md#versions-of-the-data) allows, and update its fixture.
 - **Coverage.** The tests run every statement, branch, function and line of `src/`, and Jest fails the run below that: a
   change comes with the tests of the code it adds.
 - **Property tests.** `test/functional/property-based.spec.ts` checks with fast-check the rules that hold for whole
@@ -68,12 +89,14 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
   rule, and the seed that repeats the run.
 - **Speed.** `npm run bench` compares the transformations of the build in `dist/` with the previous release, which it
   fetches from npm into a temporary folder, or with the release that `npm run bench -- <spec>` names: run it before and
-  after a change to the transformation or to the metadata storage.
+  after a change to the transformation or to the metadata storage. It prints how many times faster `dist/` is. The
+  numbers depend on the machine: compare builds within one run.
 - **Release notes.** CD writes the notes of the GitHub release from the section of the version in CHANGELOG.md and the
   link definitions of the file, and GitHub refuses release notes over 125,000 characters. `scripts/check-changelog.mjs`
   fails when a section would be longer: a long text, such as the migration guide in [MIGRATION.md](MIGRATION.md), goes
   to a file of its own, which the section links with an absolute URL, since the notes are read outside the repository.
-  An entry says what changes, and the guide what to do.
+  An entry says what changes, in three lines at most, and the guide what to do. The section of a version stays within
+  150 lines.
 
 Besides `npm run verify`, CI runs:
 
@@ -81,9 +104,9 @@ Besides `npm run verify`, CI runs:
   in UTC;
 - `npm audit --omit=dev --audit-level=high` and `npm audit signatures`, also every Monday, so that a new advisory
   against a dependency shows even in a quiet week;
-- a clean install of the packed package in an empty project, which compiles the README examples and imports every entry
-  with TypeScript 5.2.2, 6.0 and 7, and loads every entry with `import` and `require` on Node.js 22.12.0, Bun and Deno
-  (`scripts/create-consumer.mjs` writes that project);
+- a clean install of the packed package in an empty project, which compiles the examples of the documents and imports
+  every entry with TypeScript 5.2.2, 6.0 and 7, and loads every entry with `import` and `require` on Node.js 22.12.0,
+  Bun and Deno (`scripts/create-consumer.mjs` writes that project);
 - actionlint and zizmor on the files of `.github/workflows`.
 
 `npm run test:mutation` runs Stryker, which changes the code of `src/` one small step at a time and lists the changes

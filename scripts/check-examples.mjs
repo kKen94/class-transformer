@@ -1,24 +1,24 @@
-// Type-checks the TypeScript examples of README.md against the build in dist/, as the code of an application that
+// Type-checks the TypeScript examples of the documents against the build in dist/, as the code of an application that
 // installed the package, once with standard decorators and once with experimentalDecorators: each example is a module
-// of its own, and the names it uses without declaring them come from the prelude of readme-examples.mjs. The files
-// exist only in memory, in a folder of the repository, so that the examples import the package by its name.
+// of its own, and the names it uses without declaring them come from the prelude of example-settings.mjs. The files
+// exist only in memory, in a folder of the repository, so that the examples import the package by its name. This file
+// is the same in class-transformer, class-validator and routing-controllers.
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { COMPILER_OPTIONS, PRELUDE, readExamples } from './readme-examples.mjs';
+import { DOCUMENTS, readExamples, root } from './documents.mjs';
+import { COMPILER_OPTIONS, PRELUDE } from './example-settings.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const folder = join(root, 'readme-examples');
-const examples = readExamples(join(root, 'README.md'));
+const folder = join(root, 'examples');
+const examples = DOCUMENTS.flatMap(document => readExamples(document).map(example => ({ document, ...example })));
 /** @type {Map<string, string>} */
 const files = new Map([[join(folder, 'prelude.d.ts'), PRELUDE]]);
-/** @type {Map<string, number>} */
-const startLines = new Map();
-for (const { line, code } of examples) {
-  const path = join(folder, `line-${line}.ts`);
+/** @type {Map<string, { document: string; line: number }>} */
+const places = new Map();
+for (const { document, line, code } of examples) {
+  const path = join(folder, `${document.replace('/', '-')}-${line}.ts`);
   // An example without import or export would be a script, whose declarations clash with those of the others.
   files.set(path, `${code}\nexport {};\n`);
-  startLines.set(path, line);
+  places.set(path, { document, line });
 }
 
 /** @type {string[]} */
@@ -39,10 +39,10 @@ for (const [mode, settings] of Object.entries(COMPILER_OPTIONS)) {
   const program = ts.createProgram([...files.keys()], options, host);
   for (const diagnostic of ts.getPreEmitDiagnostics(program)) {
     const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
-    const start = diagnostic.file && startLines.get(diagnostic.file.fileName);
-    if (diagnostic.file && start !== undefined && diagnostic.start !== undefined) {
+    const place = diagnostic.file && places.get(diagnostic.file.fileName);
+    if (diagnostic.file && place !== undefined && diagnostic.start !== undefined) {
       const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
-      failures.push(`README.md:${start + line}:${character + 1} (${mode}): ${message}`);
+      failures.push(`${place.document}:${place.line + line}:${character + 1} (${mode}): ${message}`);
     } else {
       failures.push(`(${mode}) ${ts.formatDiagnostic(diagnostic, host)}`);
     }
@@ -50,7 +50,9 @@ for (const [mode, settings] of Object.entries(COMPILER_OPTIONS)) {
 }
 
 if (failures.length > 0) {
-  console.error(`The examples of README.md do not compile:\n${failures.join('\n')}`);
+  console.error(`The examples of the documents do not compile:\n${failures.join('\n')}`);
   process.exit(1);
 }
-console.log(`The ${examples.length} TypeScript examples of README.md compile with both decorator implementations.`);
+console.log(
+  `The ${examples.length} TypeScript examples of ${DOCUMENTS.length} documents compile with both decorator implementations.`,
+);

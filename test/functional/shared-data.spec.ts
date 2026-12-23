@@ -14,7 +14,7 @@ import {
 import type { AnyClass, ClassTransformerSharedData, DecoratorEntry, TransformFnParams } from '../../src/index';
 
 // The metadata that class-transformer shares with its other copies and with other libraries, such as the mapped types
-// of @kken94/class-validator, and the rules by which a class reads it, as the README documents them.
+// of @kken94/class-validator, and the rules by which a class reads it, as docs/metadata.md documents them.
 const KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v2');
 const ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v2');
 /** Where release 1.x keeps its own. */

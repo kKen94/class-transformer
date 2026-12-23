@@ -43,6 +43,19 @@ describe('the maxDepth option', () => {
     expect(() => transform(nested(200), Infinity)).not.toThrow();
   });
 
+  it.each(transforms)('%s ends at the call stack with Infinity, with an error of the engine', (_name, transform) => {
+    let caught: unknown;
+    try {
+      transform(nested(100_000), Infinity);
+    } catch (error) {
+      caught = error;
+    }
+
+    // Jest runs the tests in a realm of its own, where the RangeError of the engine may be another class.
+    expect(caught).not.toBeInstanceOf(MaxDepthExceededError);
+    expect(caught).toMatchObject({ name: 'RangeError', message: 'Maximum call stack size exceeded' });
+  });
+
   it.each(transforms)('%s counts the depth of each value, never the number of values', (_name, transform) => {
     // Six levels: the root, its child, the array, and a thousand elements three levels deep each.
     const wide = { child: { list: Array.from({ length: 1000 }, () => nested(3)) } };

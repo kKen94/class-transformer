@@ -43,10 +43,11 @@ const BUDGET = {
   // with theirs, to 131042 bytes, and the defaults that instances keep and the conversions of bigints, with theirs, to
   // 132387 bytes. The JavaScript without its comments, which build.mjs leaves to the declarations, brought it down to
   // 110043 bytes, and the values that a copy would break and the properties that the toJSON of a model gives, with
-  // theirs, raised it to 111735 bytes (23 December 2026). The two builds of the executor sit side by side in the
+  // theirs, raised it to 111735 bytes. The README is now a front page, whose sections are the guides of docs/, which the
+  // tarball leaves out: 86535 bytes (23 December 2026). The two builds of the executor sit side by side in the
   // tarball: it grows by 2 KB more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the
   // other.
-  tarball: 111_900,
+  tarball: 86_700,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

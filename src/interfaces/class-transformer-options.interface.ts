@@ -121,7 +121,8 @@ export interface ClassTransformOptions<C = unknown> {
    * level, the value itself included, and so are an instance of a subclass of `Date` or `URL` whose own properties the
    * transformation copies, and a value whose `toJSON` it calls. A deeper value makes the transformation throw a
    * {@link MaxDepthExceededError} instead of overflowing the stack, and so does a circular reference without
-   * `enableCircularCheck`. A positive integer, or `Infinity` for no limit; any other value throws a `RangeError`.
+   * `enableCircularCheck`. A positive integer, or `Infinity` to leave the depth to the call stack; any other
+   * value throws a `RangeError`.
    *
    * DEFAULT: `64`
    */

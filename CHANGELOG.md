@@ -6,212 +6,138 @@ The notable changes of each release, in the format of [Keep a Changelog][keep-a-
 - removing or renaming an export, a decorator or an option, or changing what one of them does as documented;
 - changing the public types so that code that compiled before, with a supported version of TypeScript and the same
   settings, fails to compile;
-- raising a floor: the oldest supported version of Node.js or of TypeScript, in the Requirements of the README.
+- raising a floor: the oldest supported version of Node.js or of TypeScript, in the requirements of the README.
 
 A fix that makes the library do what its documentation says comes in a patch version, even when code relied on the bug,
 and its entry under Fixed says so.
 
 ## [Unreleased]
 
-This version applies each decorator where its options say, counts every `@Expose` of a property, keeps the defaults of
-the classes, and leaves the values of other libraries alone. It adds `@Discriminator`, conditions for `@Exclude`, a
-`context` for the functions of the decorators, and the conversion of `bigint` values.
+This version keeps the values of other libraries whole, such as an `ObjectId`, applies each decorator where its options
+say, and keeps the defaults of the classes. It adds `@Discriminator`, conditions for `@Exclude`, a `context` for your
+functions and the conversion of `bigint` values.
 
-The [migration guide][migration-guide] has the steps, from 1.x and from class-transformer 0.5. Five changes give no
-error, and can send or accept more than before: [look at them before the upgrade][before-the-upgrade].
+This section lists the changes from 1.1. From class-transformer 0.5, read [its migration guide][from-05] instead, which
+has the changes of 1.0 too. Everyone has something to check: some changes give no error, and can send or accept more
+than before. [The guide from 1.x][from-1x] puts them in order, and has a script that finds the places. Upgrade the
+`@kken94` packages that you use together.
 
 ### Breaking Changes
 
-- `@Exclude` and `@Expose` on a class apply only where their options say: in one direction, for their groups, in their
-  versions. In 1.x they applied to every transformation. So `instanceToPlain` now writes every property of a class with
-  `@Exclude({ toClassOnly: true })`
-  ([typestack/class-transformer#289](https://github.com/typestack/class-transformer/issues/289)).
-- `strategy: 'excludeAll'` chooses the properties of classes only. An object without a class, such as the document of a
-  JSON column, keeps its keys. In 1.x it became `{}`, as did one with `@Type(() => Object)` under
-  `excludeExtraneousValues`
-  ([typestack/class-transformer#709](https://github.com/typestack/class-transformer/issues/709),
-  [typestack/class-transformer#1164](https://github.com/typestack/class-transformer/issues/1164),
-  [typestack/class-transformer#638](https://github.com/typestack/class-transformer/issues/638),
-  [typestack/class-transformer#1730](https://github.com/typestack/class-transformer/issues/1730)).
-- `plainToInstance` keeps the default of a property that the plain object lacks, or holds as `undefined`, and gives it
-  to the `@Transform` functions of the property. In 1.x one with `@Expose`, or held as `undefined`, became `undefined`,
-  unless `exposeDefaultValues` was true. That option is gone, from `instanceToInstance` too, which copies `undefined` as
-  it is.
-- The `@Transform` functions and the conditions of a property with `@Expose({ path })` run when its path is missing, as
-  those of a property whose name is missing. In 1.x they did not.
-- `instanceToPlain` writes what the `toJSON()` of a value returns when its class has no decorators, such as the text of
-  an `ObjectId`. In 1.x it wrote the properties of the value, or threw an error
-  ([typestack/class-transformer#744](https://github.com/typestack/class-transformer/issues/744),
-  [typestack/class-transformer#1101](https://github.com/typestack/class-transformer/issues/1101),
-  [typestack/class-transformer#1285](https://github.com/typestack/class-transformer/issues/1285)).
-- `plainToInstance` and `instanceToInstance` keep a value whose class has no decorators, the same reference. In 1.x they
-  made a new one, without arguments: another `ObjectId`, or an error for a `Decimal` or a `File`
-  ([typestack/class-transformer#991](https://github.com/typestack/class-transformer/issues/991),
-  [typestack/class-transformer#1023](https://github.com/typestack/class-transformer/issues/1023),
-  [typestack/class-transformer#879](https://github.com/typestack/class-transformer/issues/879),
-  [typestack/class-transformer#1165](https://github.com/typestack/class-transformer/issues/1165),
-  [typestack/class-transformer#1050](https://github.com/typestack/class-transformer/issues/1050),
-  [typestack/class-transformer#1829](https://github.com/typestack/class-transformer/issues/1829),
-  [typestack/class-transformer#1826](https://github.com/typestack/class-transformer/issues/1826),
-  [typestack/class-transformer#1443](https://github.com/typestack/class-transformer/issues/1443),
-  [typestack/class-transformer#1178](https://github.com/typestack/class-transformer/issues/1178),
-  [typestack/class-transformer#1825](https://github.com/typestack/class-transformer/issues/1825)).
-- `instanceToInstance` keeps such a value even where `@Type` names its class, or where it is the value given, when the
-  value has no own properties, such as a `Headers`, or when its class makes no instance without arguments, such as a
-  `Decimal`, unless `createInstance` is given. In 1.x the copy was empty, or an error.
-- Where `@Type` names a class with decorators for a value of another library that has a `toJSON()`, `instanceToPlain`
-  and `instanceToInstance` take the own properties that the class does not expose from what `toJSON()` returns, and
-  leave out those that it lacks. So does `plainToInstance`, whatever class it makes from such a value. In 1.x a document
-  of Mongoose sent, or gave to the instance, the field where it keeps its data, with the password that the class
-  excludes.
-- `instanceToPlain` leaves out a property that holds a function, unless the property has `@Expose()`. In 1.x it called
-  the function and wrote what it returned, and it threw an error for a class
-  ([typestack/class-transformer#697](https://github.com/typestack/class-transformer/issues/697),
-  [typestack/class-transformer#1221](https://github.com/typestack/class-transformer/issues/1221)).
-- `instanceToPlain` writes a `bigint` as its decimal text, wherever it is, in a `BigInt64Array` too, since JSON has
-  none. In 1.x it kept the `bigint`, for which `JSON.stringify` throws a `TypeError`.
-- `plainToInstance` throws a `DiscriminatorError` for an object whose discriminator property has an unknown name, or
-  none. In 1.x it made an instance of the class that `@Type` names, which the validation could accept
-  ([typestack/class-transformer#1762](https://github.com/typestack/class-transformer/issues/1762),
-  [typestack/class-validator#2199](https://github.com/typestack/class-validator/issues/2199),
-  [typestack/class-validator#1033](https://github.com/typestack/class-validator/issues/1033)).
-- The type function of a `@Type` with a `discriminator` is never called.
-- A `discriminator` whose `property` or `subTypes` is empty, or whose subtype has no class or no name, throws a
-  `TypeError`. In 1.x it had no effect, or made plain objects.
-- An instance of a subclass under `@Type(() => Base)` follows the decorators of the subclass, and its copy keeps its
-  class. What `Base` leaves out never shows, nor do the getters and methods that only the subclass exposes. In 1.x only
-  the decorators of `Base` applied.
-- Every `@Expose` of a property counts, such as one for each direction, group or version, with a name of its own. A
-  transformation uses the top one of those that apply. In 1.x the top one took the place of the others
-  ([typestack/class-transformer#378](https://github.com/typestack/class-transformer/issues/378),
-  [typestack/class-transformer#1192](https://github.com/typestack/class-transformer/issues/1192),
-  [typestack/class-transformer#121](https://github.com/typestack/class-transformer/issues/121),
-  [typestack/class-transformer#1259](https://github.com/typestack/class-transformer/issues/1259)).
-- `plainToInstance` drops a key that is the name of an `@Expose` that it does not use, unless a property of the class
-  has that name. In 1.x it copied some of them to the instance.
-- `@Expose({ name })` on a class throws a `TypeError`. In 1.x the name had no effect.
-- `ignoreDecorators` ignores `@Transform` too, in the three directions. In 1.x the functions still ran, so
-  `instanceToPlain` now writes the whole of a value that one of them masks
-  ([typestack/class-transformer#1471](https://github.com/typestack/class-transformer/issues/1471),
-  [typestack/class-transformer#152](https://github.com/typestack/class-transformer/issues/152)).
-- `TransformFnParams` and `TypeHelpOptions` have a `context`, and the second one a `value`: code that builds these
-  objects, such as a test, gives them too.
-- A `TypeFunction` returns `AnyClass | BigIntConstructor`, and the `properties` of a `TargetMap` hold the same: code
-  that calls such a function, or reads such a map, may find `BigInt`, which is no constructor.
-- `defaultMetadataStorage` tells what the decorators mean in a transformation, no longer how they were written. The
-  [migration guide][the-other-changes] says what takes the place of each method.
-- The metadata that the copies of the library share has new keys, which end in `.v2`, and a new form, a list of
-  `DecoratorEntry` for each class. The libraries that read or write it change with it.
-- The classes decorated with 1.x are not known to 2.0, nor those of 2.0 to 1.x. 2.0 throws a `TypeError` that names the
-  class of 1.x that it finds.
+#### What goes out and what comes in
+
+- `toJSON()`: `instanceToPlain` writes what it returns for a value whose class has no decorators, such as an `ObjectId`.
+  In 1.x it wrote the properties of the value, or threw. [#744], [#1101], [#1285]
+- `plainToInstance` and `instanceToInstance` keep a value whose class has no decorators, the object itself. In 1.x they
+  made another one, or threw. [#991], [#1023], [#879], [#1165], [#1050], [#1829], [#1826], [#1443], [#1178], [#1825]
+- `@Type` with a class of yours, for a value that has a `toJSON()`: the properties that the class does not expose come
+  from what `toJSON()` returns. In 1.x a Mongoose document sent its password inside `_doc`.
+- `instanceToInstance` keeps a value that a copy would break, such as a `Headers` or a `Decimal`, unless you give
+  `createInstance`. In 1.x the copy was empty, or an error.
+- `plainToInstance` keeps the default of a property that the plain object lacks, or holds as `undefined`, and runs its
+  `@Transform` functions on it. The option `exposeDefaultValues` is gone.
+- `@Exclude` and `@Expose` on a class apply only where their options say. `instanceToPlain` now writes every property of
+  a class with `@Exclude({ toClassOnly: true })`. [#289]
+- `strategy: 'excludeAll'` and `excludeExtraneousValues` choose the properties of classes only. An object without a
+  class keeps its keys; in 1.x it became `{}`. [#709], [#1164], [#638], [#1730]
+- `ignoreDecorators` ignores `@Transform` too, so a value that a function masks goes out whole. [#1471], [#152]
+- `instanceToPlain` leaves out a property that holds a function, unless it has `@Expose()`. In 1.x it called the
+  function. [#697], [#1221]
+- `instanceToPlain` writes a `bigint` as its decimal text. In 1.x it stayed a `bigint`, which `JSON.stringify` refuses.
+
+#### Names and classes
+
+- `plainToInstance` throws a `DiscriminatorError` when a discriminator names no class, or is missing: a server answers
+  400 to it. In 1.x it made an instance of the class that `@Type` names. [#1762], [class-validator#2199],
+  [class-validator#1033]
+- `discriminator`: its type function is never called, and an empty `property` or an incomplete `subTypes` throws a
+  `TypeError`.
+- `@Expose` can be on a property several times, and a transformation uses the top one that applies. In 1.x the top one
+  took the place of the others. [#378], [#1192], [#121], [#1259]
+- `plainToInstance` drops a key that is the name of an `@Expose` that it does not use, unless a property has that name.
+- `@Expose({ path })`: the `@Transform` functions of the property run when the path is missing too.
+- `@Expose({ name })` on a class throws a `TypeError`. The name had no effect.
+- `@Type(() => Base)` with an instance of a subclass follows the decorators of the subclass too, and a copy keeps its
+  class. It never shows what `Base` leaves out.
+
+#### For libraries and tests
+
+- `defaultMetadataStorage` tells what the decorators mean, no longer how they were written: [the
+  guide][metadata-storage] has what replaces each method.
+- The metadata shared between copies has new keys, which end in `.v2`, and a [new form][shared-data]. Classes decorated
+  with 1.x are refused with a `TypeError` that names them.
+- `TransformFnParams` and `TypeHelpOptions` have a `context`, and the second one a `value`: a test that builds them adds
+  both.
+- `TypeFunction` and the `properties` of a `TargetMap` may give `BigInt`, which is no constructor.
 
 ### Added
 
-- `@Discriminator`, for the class that the others of a hierarchy extend. It says once which property of a plain object
-  names the subclass, and `plainToInstance` then takes that class, an abstract one too
-  ([typestack/class-transformer#175](https://github.com/typestack/class-transformer/issues/175),
-  [typestack/class-transformer#223](https://github.com/typestack/class-transformer/issues/223),
-  [typestack/class-transformer#1831](https://github.com/typestack/class-transformer/issues/1831)).
-- `if`, an option of `@Exclude`: a condition that leaves the property out of some objects
-  ([typestack/class-transformer#614](https://github.com/typestack/class-transformer/issues/614),
-  [typestack/class-transformer#203](https://github.com/typestack/class-transformer/issues/203),
-  [typestack/class-transformer#204](https://github.com/typestack/class-transformer/issues/204)).
-- `groups`, `since` and `until`, options of `@Exclude`, on properties and on classes
-  ([typestack/class-transformer#202](https://github.com/typestack/class-transformer/issues/202)).
-- `context`, an option for what the functions of `@Transform` and `@Type` and the conditions of `@Exclude` need from
-  your code, such as the user of a request
-  ([typestack/class-transformer#900](https://github.com/typestack/class-transformer/issues/900),
-  [typestack/class-transformer#601](https://github.com/typestack/class-transformer/issues/601),
-  [typestack/class-transformer#702](https://github.com/typestack/class-transformer/issues/702),
-  [typestack/class-transformer#625](https://github.com/typestack/class-transformer/issues/625),
-  [typestack/class-transformer#1136](https://github.com/typestack/class-transformer/issues/1136),
-  [typestack/class-transformer#912](https://github.com/typestack/class-transformer/issues/912)).
-- Type arguments for the value, the object and the context that these functions receive: `@Transform<string, User>`,
-  `TransformFnParams<string, User, Session>`
-  ([typestack/class-transformer#1808](https://github.com/typestack/class-transformer/issues/1808)).
-- `value`, in what the type function of `@Type` receives: a function that reads it chooses a class for each element of a
-  collection ([typestack/class-transformer#169](https://github.com/typestack/class-transformer/issues/169),
-  [typestack/class-transformer#1520](https://github.com/typestack/class-transformer/issues/1520),
-  [typestack/class-transformer#1749](https://github.com/typestack/class-transformer/issues/1749)).
-- `BigInt`, as the class that `@Type` or `targetMaps` names, or that `plainToInstance` is given, and as the declared
-  type that `enableImplicitConversion` reads: a string of decimal digits, or a safe integer, becomes a `bigint`. So an
-  id of 19 digits, which a number would round, keeps each of them.
+#### Decorators
+
+- `@Discriminator`, for the class that the others of a hierarchy extend: `plainToInstance` takes that class, an abstract
+  one too, and makes the subclass that the plain object names. [#175], [#223], [#1831]
+- `@Exclude({ if })`: a condition that leaves the property out of some objects. [#614], [#203], [#204]
+- `@Exclude({ groups, since, until })`, on properties and on classes. [#202]
+- `@Type(() => BigInt)` reads a string of digits as a `bigint`, so that an id of 19 digits keeps each of them.
+- `@Type(({ value }) => ...)`: the function reads the value, and chooses a class for each item of a collection. [#169],
+  [#1520], [#1749]
+- `@Transform<string, User>` and `TransformFnParams<string, User, Session>` state the types of the value, of its object
+  and of the context. [#1808]
 - `fallback`, an option of the discriminators: the class of the objects whose name is unknown or missing.
-- `subTypes` as a function, for classes that are defined later or in modules that import each other
-  ([typestack/class-transformer#770](https://github.com/typestack/class-transformer/issues/770),
-  [typestack/class-transformer#1789](https://github.com/typestack/class-transformer/issues/1789)).
+- `subTypes` as a function, for classes that are defined later. [#770], [#1789]
+
+#### Options
+
+- `context`: what your functions need from outside the value, such as the user of a request. [#900], [#601], [#702],
+  [#625], [#1136], [#912]
+- `keepInstancesOf`: the classes whose instances every transformation leaves as they are, such as the `ObjectId` that a
+  database driver takes. [#719], [#1054], [#865], [#1148]
+- `exposeNullFields: false` leaves out the properties that hold `null`. [#721], [#273], [#701], [#284]
+- `direction: 'output'` makes `plainToInstance` read what `instanceToPlain` wrote, for a client that shares the classes
+  of its server.
+
+#### Exports
+
 - `DiscriminatorError`, with the `path` of the name in the plain object and the `names` that are accepted there.
-- `keepInstancesOf`, an option with the classes whose instances every transformation leaves as they are, such as the
-  `ObjectId` that a database driver takes
-  ([typestack/class-transformer#719](https://github.com/typestack/class-transformer/issues/719),
-  [typestack/class-transformer#1054](https://github.com/typestack/class-transformer/issues/1054),
-  [typestack/class-transformer#865](https://github.com/typestack/class-transformer/issues/865),
-  [typestack/class-transformer#1148](https://github.com/typestack/class-transformer/issues/1148)).
-- `exposeNullFields`, an option that leaves out the properties that hold `null` when it is false
-  ([typestack/class-transformer#721](https://github.com/typestack/class-transformer/issues/721),
-  [typestack/class-transformer#273](https://github.com/typestack/class-transformer/issues/273),
-  [typestack/class-transformer#701](https://github.com/typestack/class-transformer/issues/701),
-  [typestack/class-transformer#284](https://github.com/typestack/class-transformer/issues/284)).
-- `direction`, an option of `plainToInstance`: with `'output'` it reads what `instanceToPlain` wrote, such as a client
-  that shares the classes of its server.
 - `findPlainPlace`, `findDeclaredType` and `findDiscriminator` of `defaultMetadataStorage`, for the libraries that
-  describe or check the plain objects of a class. They tell where a property is there, its class, and how a value names
-  that class.
+  describe the plain objects of a class.
 - The types `ClassOnlyDecorator`, `DeclaredType`, `DiscriminatorMetadata`, `DiscriminatorOptions`,
-  `DiscriminatorSubType`, `PlainPlace`, `ResolvedDiscriminator` and `ScopeOptions`, and the type of the instances as the
-  argument of `AnyClass`.
+  `DiscriminatorSubType`, `PlainPlace`, `ResolvedDiscriminator` and `ScopeOptions`.
+- `AnyClass` takes the type of the instances as its argument.
 
 ### Changed
 
-- At a place with a discriminator, `instanceToPlain` writes an instance of a subclass that is not listed under the name
-  of its nearest ancestor that is, and a plain object with the name that it holds. In 1.x both threw a `TypeError`.
-- `TypeHelpOptions.property` is a `string`, and `object` and `newObject` are always the objects that hold the property.
-- The classes that a program makes while it runs can be collected. In 1.x the metadata kept each of those decorated with
-  `experimentalDecorators`.
+- `instanceToPlain` writes an instance of a subclass that a discriminator does not list under the name of its nearest
+  ancestor that is listed. In 1.x it threw a `TypeError`.
+- `TypeHelpOptions.property` is always a `string`, and `object` and `newObject` the objects that hold the property.
+- Classes that a program makes while it runs, and decorates with `experimentalDecorators`, can be garbage-collected.
+- The documentation is a short README and [guides][guides], one for each kind of question.
 
 ### Fixed
 
-- `exposeUnsetFields: false` leaves the class fields that hold `undefined` out of the instances that `plainToInstance`
-  and `instanceToInstance` make. In 1.x it left them out of plain objects only
-  ([typestack/class-transformer#1216](https://github.com/typestack/class-transformer/issues/1216),
-  [typestack/class-transformer#1830](https://github.com/typestack/class-transformer/issues/1830),
-  [typestack/class-transformer#1689](https://github.com/typestack/class-transformer/issues/1689),
-  [typestack/class-transformer#1445](https://github.com/typestack/class-transformer/issues/1445),
-  [typestack/class-transformer#1787](https://github.com/typestack/class-transformer/issues/1787),
-  [typestack/class-transformer#1744](https://github.com/typestack/class-transformer/issues/1744)).
+#### Values
+
+- `exposeUnsetFields: false` leaves the fields that hold `undefined` out of the instances too. [#1216], [#1830],
+  [#1689], [#1445], [#1787], [#1744]
 - `exposeUnsetFields: undefined` means the default, `true`. In 1.x it meant `false`.
-- `plainToInstance` gives the value of a name to every property that `@Expose` gives that name, each through its own
-  `@Type` and `@Transform`. In 1.x only the first one got it, and a naming policy threw a `TypeError`
-  ([typestack/class-transformer#1503](https://github.com/typestack/class-transformer/issues/1503),
-  [typestack/class-transformer#1788](https://github.com/typestack/class-transformer/issues/1788)).
-- `instanceToPlain` writes the name that an instance holds when a discriminator lists its class under several names. In
-  1.x it wrote the first of them
-  ([typestack/class-transformer#1861](https://github.com/typestack/class-transformer/issues/1861),
-  [typestack/class-transformer#1866](https://github.com/typestack/class-transformer/issues/1866)).
-- `plainToInstance` fills a property that has the name of an `@Expose` that it does not use. In 1.x it dropped the
-  value.
-- A property keeps the `path` that an ancestor gives it for one direction when a class gives it an `@Expose` for the
-  other. In 1.x it was left out there.
-- `plainToInstance` leaves alone a method, and a getter without a setter, with `@Expose({ path })`. In 1.x it replaced
-  the method, and threw a `TypeError` for the getter.
-- With a naming policy, a property that a transformation leaves out may have the plain name of another one. In 1.x
-  `plainToInstance` threw a `TypeError`.
-- With a naming policy and `ignoreDecorators`, `plainToInstance` reads each property under its plain name, as it does
-  without `ignoreDecorators`. In 1.x some, such as `lastIP` from `last_ip`, stayed empty.
-- `plainToInstance` and `instanceToInstance` set an accessor without reading it first. In 1.x a getter that throws until
-  its setter has run made them fail.
-- `plainToInstanceAsync` waits for a promise on the way of an `@Expose({ path })`. In 1.x the property was left without
-  its value.
-- A sync transformation that throws leaves no unhandled rejection of the promises that it has read. In 1.x one could end
-  the process.
-- `instanceToPlain` drops an entry of a `Map` whose key becomes the text `__proto__`, such as `['__proto__']`. In 1.x it
-  set the prototype of the plain object.
-- `enableCircularCheck` also leaves out of a plain object one that a `@Transform` function returns and that is being
-  transformed. In 1.x it was transformed once more.
-- With `enableImplicitConversion`, an object given to a property declared as a `bigint` or a `symbol` is data. In 1.x
-  `plainToInstance` threw a `TypeError`.
-- `instanceof MaxDepthExceededError` holds for the errors of the other build of the package, such as the CommonJS one
-  seen from an ES module.
+- `plainToInstance` and `instanceToInstance` set an accessor without reading it first.
+- `instanceToPlain` drops an entry of a `Map` whose key becomes the text `__proto__`, which set the prototype.
+- `enableCircularCheck` also finds an object that a `@Transform` function returns.
+- `enableImplicitConversion` no longer throws for an object given to a property declared as a `bigint` or a `symbol`.
+- `instanceof MaxDepthExceededError` holds for the errors of the other build of the package.
+- A sync transformation that throws leaves no unhandled rejection of the promises that it has read.
+
+#### Names
+
+- `@Expose({ name })`: every property that has the name gets its value. In 1.x only the first one did. [#1503], [#1788]
+- `@Expose({ name })`: a name that a transformation does not use no longer hides the property of that name.
+- `@Expose({ path })` holds for its direction when a subclass gives the property an `@Expose` for the other one.
+- `@Expose({ path })` leaves alone a method, and a getter without a setter.
+- `plainToInstanceAsync` waits for a promise on the way of an `@Expose({ path })`.
+- `instanceToPlain` writes the name that an instance holds when a discriminator lists its class under several. [#1861],
+  [#1866]
+- `namingPolicy`: a property that is left out may have the plain name of another one, and `ignoreDecorators` no longer
+  leaves some properties, such as `lastIP`, empty.
 
 ## [1.1.0][v1.1.0] - 2026-12-22
 
@@ -800,9 +726,76 @@ This version has introduced a breaking-change when this library is used with cla
 [v0.2.2]: https://github.com/typestack/class-transformer/compare/v0.2.1...v0.2.2
 [v0.2.1]: https://github.com/typestack/class-transformer/compare/v0.2.0...v0.2.1
 [v0.2.0]: https://github.com/typestack/class-transformer/compare/v0.1.10...v0.2.0
-[migration-guide]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md
-[before-the-upgrade]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#before-the-upgrade
-[the-other-changes]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#the-other-changes
 [from-05]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#from-05
+[from-1x]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#from-1x
+[metadata-storage]: https://github.com/kKen94/class-transformer/blob/main/MIGRATION.md#the-metadata-storage
+[shared-data]: https://github.com/kKen94/class-transformer/blob/main/docs/metadata.md#data-shared-with-other-libraries
+[guides]: https://github.com/kKen94/class-transformer/blob/main/README.md#guides
 [keep-a-changelog]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
+[#121]: https://github.com/typestack/class-transformer/issues/121
+[#152]: https://github.com/typestack/class-transformer/issues/152
+[#169]: https://github.com/typestack/class-transformer/issues/169
+[#175]: https://github.com/typestack/class-transformer/issues/175
+[#202]: https://github.com/typestack/class-transformer/issues/202
+[#203]: https://github.com/typestack/class-transformer/issues/203
+[#204]: https://github.com/typestack/class-transformer/issues/204
+[#223]: https://github.com/typestack/class-transformer/issues/223
+[#273]: https://github.com/typestack/class-transformer/issues/273
+[#284]: https://github.com/typestack/class-transformer/issues/284
+[#289]: https://github.com/typestack/class-transformer/issues/289
+[#378]: https://github.com/typestack/class-transformer/issues/378
+[#601]: https://github.com/typestack/class-transformer/issues/601
+[#614]: https://github.com/typestack/class-transformer/issues/614
+[#625]: https://github.com/typestack/class-transformer/issues/625
+[#638]: https://github.com/typestack/class-transformer/issues/638
+[#697]: https://github.com/typestack/class-transformer/issues/697
+[#701]: https://github.com/typestack/class-transformer/issues/701
+[#702]: https://github.com/typestack/class-transformer/issues/702
+[#709]: https://github.com/typestack/class-transformer/issues/709
+[#719]: https://github.com/typestack/class-transformer/issues/719
+[#721]: https://github.com/typestack/class-transformer/issues/721
+[#744]: https://github.com/typestack/class-transformer/issues/744
+[#770]: https://github.com/typestack/class-transformer/issues/770
+[#865]: https://github.com/typestack/class-transformer/issues/865
+[#879]: https://github.com/typestack/class-transformer/issues/879
+[#900]: https://github.com/typestack/class-transformer/issues/900
+[#912]: https://github.com/typestack/class-transformer/issues/912
+[#991]: https://github.com/typestack/class-transformer/issues/991
+[#1023]: https://github.com/typestack/class-transformer/issues/1023
+[#1050]: https://github.com/typestack/class-transformer/issues/1050
+[#1054]: https://github.com/typestack/class-transformer/issues/1054
+[#1101]: https://github.com/typestack/class-transformer/issues/1101
+[#1136]: https://github.com/typestack/class-transformer/issues/1136
+[#1148]: https://github.com/typestack/class-transformer/issues/1148
+[#1164]: https://github.com/typestack/class-transformer/issues/1164
+[#1165]: https://github.com/typestack/class-transformer/issues/1165
+[#1178]: https://github.com/typestack/class-transformer/issues/1178
+[#1192]: https://github.com/typestack/class-transformer/issues/1192
+[#1216]: https://github.com/typestack/class-transformer/issues/1216
+[#1221]: https://github.com/typestack/class-transformer/issues/1221
+[#1259]: https://github.com/typestack/class-transformer/issues/1259
+[#1285]: https://github.com/typestack/class-transformer/issues/1285
+[#1443]: https://github.com/typestack/class-transformer/issues/1443
+[#1445]: https://github.com/typestack/class-transformer/issues/1445
+[#1471]: https://github.com/typestack/class-transformer/issues/1471
+[#1503]: https://github.com/typestack/class-transformer/issues/1503
+[#1520]: https://github.com/typestack/class-transformer/issues/1520
+[#1689]: https://github.com/typestack/class-transformer/issues/1689
+[#1730]: https://github.com/typestack/class-transformer/issues/1730
+[#1744]: https://github.com/typestack/class-transformer/issues/1744
+[#1749]: https://github.com/typestack/class-transformer/issues/1749
+[#1762]: https://github.com/typestack/class-transformer/issues/1762
+[#1787]: https://github.com/typestack/class-transformer/issues/1787
+[#1788]: https://github.com/typestack/class-transformer/issues/1788
+[#1789]: https://github.com/typestack/class-transformer/issues/1789
+[#1808]: https://github.com/typestack/class-transformer/issues/1808
+[#1825]: https://github.com/typestack/class-transformer/issues/1825
+[#1826]: https://github.com/typestack/class-transformer/issues/1826
+[#1829]: https://github.com/typestack/class-transformer/issues/1829
+[#1830]: https://github.com/typestack/class-transformer/issues/1830
+[#1831]: https://github.com/typestack/class-transformer/issues/1831
+[#1861]: https://github.com/typestack/class-transformer/issues/1861
+[#1866]: https://github.com/typestack/class-transformer/issues/1866
+[class-validator#1033]: https://github.com/typestack/class-validator/issues/1033
+[class-validator#2199]: https://github.com/typestack/class-validator/issues/2199

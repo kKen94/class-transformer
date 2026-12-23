@@ -1,7 +1,6 @@
-// The TypeScript examples of README.md, as check-readme.mjs type-checks them against the build in dist/, and as
-// create-consumer.mjs writes them into a project that installs the packed package, for CI to type-check them with
-// each supported version of TypeScript.
-import { readFileSync } from 'node:fs';
+// What the TypeScript examples of the documents need to compile: the names that they share, and the compiler settings.
+// check-examples.mjs type-checks them against the build in dist/, and create-consumer.mjs writes them into a project
+// that installs the packed package, for CI to type-check them with each supported version of TypeScript.
 
 /**
  * The names the examples use without declaring them: the plain objects and the instances that an application would
@@ -34,6 +33,7 @@ declare const albumJson: object;
 declare const fromPlainUser: object;
 declare const order: object;
 declare const orders: import('mongodb').Collection;
+declare const UserModel: { findOne(filter: object): Promise<{ toJSON(): object } | null> };
 declare module 'mongodb' {
   export class ObjectId {
     constructor(text?: string);
@@ -45,6 +45,33 @@ declare module 'mongodb' {
 }
 declare module '@kken94/class-validator' {
   export function IsInstance(type: abstract new (...args: any[]) => unknown): (target: any, context: any) => void;
+  export function IsString(): (target: any, context: any) => void;
+  export function validate(object: object, options?: object): Promise<object[]>;
+}
+declare module '@kken94/class-validator/mapped-types' {
+  export function PartialType<T>(type: abstract new (...args: any[]) => T): new () => Partial<T>;
+}
+declare module '@nestjs/common' {
+  export interface INestApplication {
+    get<T>(type: abstract new (...args: any[]) => T): T;
+    useGlobalInterceptors(...interceptors: object[]): this;
+    useGlobalPipes(...pipes: object[]): this;
+  }
+  interface TransformerPackage {
+    plainToInstance<T>(cls: new (...args: any[]) => T, plain: unknown, options?: object): T | T[];
+    classToPlain(object: unknown, options?: object): Record<string, any> | Record<string, any>[];
+  }
+  export class ClassSerializerInterceptor {
+    constructor(reflector: import('@nestjs/core').Reflector, options?: { transformerPackage?: TransformerPackage });
+  }
+  export class ValidationPipe {
+    constructor(options?: { transform?: boolean; transformerPackage?: TransformerPackage; validatorPackage?: object });
+  }
+}
+declare module '@nestjs/core' {
+  export class Reflector {
+    get(key: string, target: object): unknown;
+  }
 }
 `;
 
@@ -73,38 +100,3 @@ export const COMPILER_OPTIONS = {
     emitDecoratorMetadata: true,
   },
 };
-
-const OPENING_FENCE = /^( *)(`{3,}|~{3,})\s*(\S*)/;
-const SKIPPED = /^<!-- not compiled: .+ -->$/;
-
-/**
- * Reads the examples of a Markdown file: its code blocks fenced as `typescript` or `ts`, but the ones that follow a
- * line `<!-- not compiled: <reason> -->`.
- *
- * @param {string} path - The Markdown file.
- * @returns {{ line: number; code: string }[]} Each example with the line of the file where its code starts.
- */
-export function readExamples(path) {
-  const lines = readFileSync(path, 'utf8').split('\n');
-  /** @type {{ line: number; code: string }[]} */
-  const examples = [];
-  for (let index = 0; index < lines.length; index++) {
-    const opening = OPENING_FENCE.exec(lines[index] ?? '');
-    if (!opening) continue;
-    const [, indent = '', fence = '', language] = opening;
-    // The block ends at a line of the same fence character, at least as long as the opening fence.
-    const closing = lines.findIndex((line, after) => {
-      const trimmed = line.trim();
-      return after > index && trimmed.length >= fence.length && [...trimmed].every(char => char === fence[0]);
-    });
-    const end = closing === -1 ? lines.length : closing;
-    // Prettier puts a blank line between the comment and the block.
-    const before = lines.slice(0, index).findLast(line => line.trim() !== '') ?? '';
-    if ((language === 'typescript' || language === 'ts') && !SKIPPED.test(before.trim())) {
-      const code = lines.slice(index + 1, end).map(line => line.slice(indent.length));
-      examples.push({ line: index + 2, code: code.join('\n') });
-    }
-    index = end;
-  }
-  return examples;
-}
