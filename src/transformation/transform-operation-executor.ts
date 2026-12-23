@@ -188,14 +188,16 @@ export class TransformOperationExecutor {
         ? this.#transformArray(value, NO_TYPE, instanceClass, true)
         : this.#transformEntries(value, NO_TYPE, instanceClass);
     }
+    // A Map holds entries: plainToInstance cannot tell whether they are the properties of an instance or instances.
+    if (instanceClass !== undefined && place.type !== undefined && value instanceof Map) {
+      throw this.#position.notAnObject(value, instanceClass);
+    }
     if (place.isRecord) {
       // A value that is no record is transformed as one without a type, for the validation to reject.
       if (!isRecordSource(value)) return this.#transformValue(value, NO_TYPE);
       return this.#transformRecord(value, getElementType(place));
     }
-    // A Map given with a class holds the properties of an instance, of which it has none.
-    const isProperties = value instanceof Map && this.#position.isRoot && place.type !== undefined;
-    if (!isCollection(value) || isProperties) return this.#transformObject(value, place);
+    if (!isCollection(value)) return this.#transformObject(value, place);
     return this.#foreign.isJsonCollection(value, place)
       ? this.#transformJson(value)
       : this.#transformCollection(value, place);

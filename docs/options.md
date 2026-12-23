@@ -36,6 +36,9 @@ The value is an object, or an array of objects:
   the result type names the class.
 - A `Map` given with `Map`, or a `Set` given with `Set`, or with a subclass of them, comes back as a new instance of
   that class. It holds the entries or the elements of the value, transformed as those of a property are.
+- With any other class, a `Set` gives an array of instances, and a `Map` throws a `TransformationError`, also in an
+  array: give `Object.fromEntries(map)` when its entries are the properties of one instance, and `[...map.values()]`
+  when each of its values is one.
 
 The types do not compare the object with the class, whose names, dates and optional properties may differ in it. To
 check an object that you write yourself, add `satisfies` with the type that it should have.

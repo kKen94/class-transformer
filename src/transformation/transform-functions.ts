@@ -32,15 +32,19 @@ export function instanceToPlain(object: unknown, options?: ClassTransformOptions
  * plain object names, or throws a {@link DiscriminatorError}.
  *
  * A class whose instances are objects is made from objects: given anything else, or an array with anything else, the
- * function throws a {@link TransformationError}, and its types accept objects, arrays, `null` and `undefined` only. `null` and
- * `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or a `URL`, is
- * copied as in a property whose `@Type` gives the class: a date given to `Date` or to a subclass of it, or a URL given
- * to `URL` or to a subclass of it, is copied into that class, and any other object as without the class. A `Map` or a
- * `Set` given with its class, or a subclass of it, becomes a new instance of that class, made as
+ * function throws a {@link TransformationError}, and its types accept objects, arrays, `null` and `undefined` only.
+ * `null` and `undefined` are returned as they are, which the result type tells. A built-in object, such as a `Date` or
+ * a `URL`, is copied as in a property whose `@Type` gives the class: a date given to `Date` or to a subclass of it, or a
+ * URL given to `URL` or to a subclass of it, is copied into that class, and any other object as without the class.
+ *
+ * A `Map` or a `Set` given with its class, or a subclass of it, becomes a new instance of that class, made as
  * {@link instanceToInstance} makes the copies of collections, that holds only its entries or elements, transformed as
  * those of a property that holds one: its other properties keep what its constructor, or the `createInstance` option,
- * gives them. The classes of {@link ConversionTarget}, such as `Number`, `Date` and `URL`, take values of any type,
- * which they convert as `@Type` does: a value they cannot convert is returned as it is, so their result is `unknown`.
+ * gives them. Given with another class, a `Set` gives an array of its instances, and a `Map` throws the same error as a
+ * value that is no object: its entries could be the properties of an instance, or instances.
+ *
+ * The classes of {@link ConversionTarget}, such as `Number`, `Date` and `URL`, take values of any type, which they
+ * convert as `@Type` does: a value they cannot convert is returned as it is, so their result is `unknown`.
  *
  * An instance of another class, without decorators and with a `toJSON` method, such as the document of a database, gives
  * the properties that the class exposes. Its other own properties come from what `toJSON()` returns, and those that this

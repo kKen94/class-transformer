@@ -44,11 +44,6 @@ export class Position {
     this.#readsInput = readsInput;
   }
 
-  /** Whether the value being transformed is the one that the transformation was given. */
-  get isRoot(): boolean {
-    return this.#depth === 0;
-  }
-
   /** Whether the value being transformed was given to the transformation: by itself, or in an array or a `Set`. */
   get isGiven(): boolean {
     return this.#objectDepth === Infinity;
@@ -89,11 +84,12 @@ export class Position {
   }
 
   /**
-   * The error of a value here that is no object, where an instance of a class is made from one. It tells the type of
-   * the value, never the value.
+   * The error of a value here that is a `Map` or no object, where an instance of a class is made from an object. It
+   * tells the kind of the value, never the value.
    */
   notAnObject(value: unknown, cls: AnyClass): TransformationError {
-    const reason = `must be an object, not a ${typeof value}, to become an instance of ${cls.name || 'a class'}`;
+    const kind = value instanceof Map ? 'Map' : typeof value;
+    const reason = `must be an object, not a ${kind}, to become an instance of ${cls.name || 'a class'}`;
     return (this.#error = new TransformationError(reason, { path: this.#path() }));
   }
 

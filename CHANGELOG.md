@@ -52,6 +52,7 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
   [class-validator#1033]
 - `TransformationError` is the class of the errors that a value causes. `MaxDepthExceededError` no longer extends
   `RangeError`, and `plainToInstance` given a text or another primitive no longer throws a `TypeError`.
+- `plainToInstance` throws one for a `Map` given with a class. In 1.x the instance had none of its entries.
 - `discriminator`: its type function is never called, and an empty `property` or an incomplete `subTypes` throws a
   `TypeError`.
 - `@Expose` can be on a property several times, and a transformation uses the top one that applies. In 1.x the top one

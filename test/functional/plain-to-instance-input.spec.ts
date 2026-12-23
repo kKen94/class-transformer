@@ -60,8 +60,15 @@ describe('the value given to plainToInstance', () => {
     expect(plainToInstance(User, new Set([{ name: 'Ada' }]))).toStrictEqual([user('Ada')]);
   });
 
-  it('reads no entry of a Map as a property of the instance', () => {
-    expect(plainToInstance(User, new Map([['name', 'Ada']]))).toStrictEqual(new User());
+  it('throws on a Map, whose entries could be the properties of an instance or instances', () => {
+    const map = new Map([['name', 'Ada']]);
+
+    expect(() => plainToInstance(User, map)).toThrow(
+      new TransformationError('must be an object, not a Map, to become an instance of User'),
+    );
+    expect(() => plainToInstance(User, [map])).toThrow('[0] must be an object, not a Map');
+    expect(plainToInstance(User, Object.fromEntries(map))).toStrictEqual(user('Ada'));
+    expect(plainToInstance(Object, map)).toStrictEqual(map);
   });
 
   it('copies a built-in value as it copies one held by a property, whatever the class', () => {
