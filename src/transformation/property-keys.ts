@@ -3,6 +3,7 @@ import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
 import { getClassMetadata } from '../metadata/class-metadata.js';
 import type { ClassView, PlainPath } from '../metadata/class-view.js';
 import { isArrayIndex, ownKeysOf } from '../utils/index.js';
+import type { ForeignValues } from './foreign-values.js';
 import type { KeyExtrasFinder } from './key-extras-finder.js';
 import type { Walk } from './object-writes.js';
 import {
@@ -117,13 +118,16 @@ function keepWithin(
  * @param type - The direction of the transformation.
  * @param options - The options of the transformation.
  * @param finder - Finds what else chooses the keys of the instances of a class, when an option turns it on.
+ * @param foreign - Takes from the `toJSON` of a model of another library what the class knows nothing of.
  */
 export function getPropertyKeys(
-  { value, newValue, view, bound }: Pick<Walk, 'value' | 'newValue' | 'view' | 'bound'>,
+  walk: Walk,
   type: TransformationType,
   options: ClassTransformOptions,
   finder?: KeyExtrasFinder,
+  foreign?: ForeignValues,
 ): Map<string, PlainPath> {
+  const { value, newValue, view, bound } = walk;
   if (view === undefined) return getDataKeys(value, options);
   const toPlain = type === TransformationType.CLASS_TO_PLAIN;
   const extras = finder?.find(view, toPlain ? undefined : newValue);
@@ -136,6 +140,7 @@ export function getPropertyKeys(
     const path = keys.has(property) ? undefined : plainPathOf(view, property, options);
     if (path !== undefined) keys.set(property, path);
   }
+  foreign?.readUnexposed(walk, keys);
   if (bound !== undefined) {
     keepWithin(keys, toPlain ? value : undefined, bound, options, finder?.find(bound, undefined).declared);
   }
@@ -157,12 +162,12 @@ export function getPropertyKeys(
  */
 export function getStateKeys(
   cls: AnyClass,
-  { value, newValue }: Walk,
+  walk: Walk,
   { groups, version, ignoreDecorators }: ClassTransformOptions,
 ): Map<string, PlainPath> {
   // A decorator applies to both transformations that make instances, or to none: the names are those of the class here.
   const type = TransformationType.CLASS_TO_CLASS;
   const options = { groups, version, ignoreDecorators };
   const view = getClassMetadata(cls).view(type, options);
-  return getPropertyKeys({ value, newValue, view, bound: undefined }, type, options);
+  return getPropertyKeys({ ...walk, view, bound: undefined }, type, options);
 }

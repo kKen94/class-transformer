@@ -770,23 +770,34 @@ const orderCopy = instanceToInstance(order); // an Order with the same ObjectId
 What becomes of such a value depends on the class that its place names, with `@Type`, with `targetMaps`, or with the
 declared type under implicit conversion:
 
-| Its place names                         | `instanceToPlain`                                                                                      | `plainToInstance`                   | `instanceToInstance`                                |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------- | --------------------------------------------------- |
-| no class                                | what its `toJSON()` returns, transformed; without one, its own properties                              | the value itself                    | the value itself                                    |
-| its class, or one that it extends       | the same                                                                                               | the value itself                    | a new instance of its class, made without arguments |
-| another class, and the value is a list  | an array of its items, each transformed as an instance of the class named                              | an array of instances of that class | the value itself                                    |
-| another class, and the value is no list | the properties that the decorators of that class choose; the same as in the first row when it has none | a new instance of that class        | a new instance of that class                        |
+| Its place names                         | `instanceToPlain`                                                                                      | `plainToInstance`                   | `instanceToInstance`                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------- | --------------------------------------------------------------------------- |
+| no class                                | what its `toJSON()` returns, transformed; without one, its own properties                              | the value itself                    | the value itself                                                            |
+| its class, or one that it extends       | the same                                                                                               | the value itself                    | a new instance of its class, or the value itself when a copy would break it |
+| another class, and the value is a list  | an array of its items, each transformed as an instance of the class named                              | an array of instances of that class | the value itself                                                            |
+| another class, and the value is no list | the properties that the decorators of that class choose; the same as in the first row when it has none | a new instance of that class        | a new instance of that class                                                |
 
 - A class has decorators when it or an ancestor has one of this library or a rule of class-validator, or when it is a
-  `target` of `targetMaps`. Its `toJSON()` is never called: its decorators choose what goes out.
+  `target` of `targetMaps`. The `toJSON()` of its instances is never called: its decorators choose what goes out.
 - A list is an object that gives its items to `for...of`, such as the collection of an object-relational mapper. A
   discriminator names the class of its items too.
-- `instanceToInstance` makes the new instance with `new` and no arguments, then sets its own properties. That fails for
-  a `Decimal`, and loses what a class keeps in private fields, as `Headers` does. Such a value needs no `@Type`; where
-  it has one, list its class in `keepInstancesOf`, or make it with `createInstance`.
-- Give `@Exclude()` to a class that you name for the value of another library, such as the document of a database, and
-  `@Expose()` to the properties that go out. A class that only has `@Expose()` on its properties leaves nothing out:
-  every other property of the value goes out too, such as the field where a document keeps its data, password included.
+- `instanceToInstance` makes the new instance with `new` and no arguments, then sets its own properties. It keeps the
+  value itself when there is nothing to copy, since the value has no own properties, as `Headers`, or when `new` throws,
+  as for a `Decimal`. This holds at every place of a copy, also for the value given to the function. `createInstance`,
+  when given, makes these instances instead, and its errors are thrown. A copy loses what a class with own properties
+  keeps in private fields: list such a class in `keepInstancesOf`.
+- A class that you name for the value of another library, such as the document of a database, leaves out only what it
+  excludes: the other own properties of the value go out too. Of a value with a `toJSON()`, those that no decorator
+  exposes go out only when what `toJSON()` returns has them, with a value other than `undefined`, and as it gives them:
+  a password that it masks goes out masked. So the field where a document of Mongoose keeps its data, password included,
+  stays out. The exposed properties are read from the instance. A text, `null` or a promise has no properties.
+  `toJSON()` is called once, and only for such properties.
+- `instanceToInstance` reads such a value in the same way for the instance that it makes of that class, and so does
+  `plainToInstance`, also for the value given to it and for a class to make that has no decorators:
+  `plainToInstance(UserDto, document)` takes no password that `UserDto` excludes, nor the field that holds it. An
+  instance of the class to make gives its own properties, without a call to its `toJSON()`.
+- Give `@Exclude()` to a class that you name for a value without a `toJSON()`, and `@Expose()` to the properties that go
+  out: then nothing else does.
 - The rules hold for your own classes without decorators too. To get a new instance of one in a property, name it with
   `@Type` in `instanceToInstance`, or give the class any decorator.
 - An array, a `Set` and a `Map` have their own rules (see
@@ -794,9 +805,9 @@ declared type under implicit conversion:
   what the `toJSON()` of one of a subclass without decorators returns only where its place names no class.
 - A value is kept with all that it holds, unless this library has something to do in it: an object that is no list and
   has no `toJSON()` is remade when it holds, at any depth, a promise or an instance of a class with decorators.
-- The values given to a transformation are always transformed: `plainToInstance` makes instances of the class given,
-  also of the nested values of that class, and `instanceToInstance` copies the values given and those of the same
-  classes in them, so that a tree is copied whole.
+- The values given to a transformation are transformed: `plainToInstance` makes instances of the class given, also of
+  the nested values of that class, and `instanceToInstance` copies the values given and those of the same classes in
+  them, so that a tree is copied whole. Like any other value, it keeps those that a copy would break.
 - The properties of a value without a `toJSON()` are those that `JSON.stringify` writes. A `File`, a `Blob`, a `Headers`
   and an error without fields of its own have none, so they give `{}`: the message of an error may hold what a client
   must not read. To send it, give your error class a `toJSON()` that returns the name and the message, or the property

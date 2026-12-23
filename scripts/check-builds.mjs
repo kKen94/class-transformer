@@ -30,8 +30,9 @@ const BUDGET = {
   // 15212 bytes, the conditions of @Exclude, the context, the null and unset fields that instances go without and the
   // functions that plain objects go without, to 15636 bytes, and the defaults that instances keep and the conversions
   // of bigints, to 15703 bytes, and the errors that say where a discriminator is declared and what to do, the promises
-  // on the way of a path and the views of a class kept for several groups, to 16256 bytes (23 December 2026).
-  bundles: { '.': 16_300 },
+  // on the way of a path and the views of a class kept for several groups, to 16256 bytes, and the values that a copy
+  // would break and the properties that the toJSON of a model gives, to 16595 bytes (23 December 2026).
+  bundles: { '.': 16_650 },
   // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
   // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, the subclasses of
   // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), the
@@ -41,9 +42,11 @@ const BUDGET = {
   // theirs, to 124960 bytes, the conditions of @Exclude, the context and the null, unset and function values left out,
   // with theirs, to 131042 bytes, and the defaults that instances keep and the conversions of bigints, with theirs, to
   // 132387 bytes. The JavaScript without its comments, which build.mjs leaves to the declarations, brought it down to
-  // 110043 bytes (23 December 2026). The two builds of the executor sit side by side in the tarball: it grows by 2 KB
-  // more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
-  tarball: 110_300,
+  // 110043 bytes, and the values that a copy would break and the properties that the toJSON of a model gives, with
+  // theirs, raised it to 111735 bytes (23 December 2026). The two builds of the executor sit side by side in the
+  // tarball: it grows by 2 KB more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the
+  // other.
+  tarball: 111_900,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

@@ -1,18 +1,22 @@
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
+import type { PlainPath } from '../metadata/class-view.js';
 import { getSubtypes } from '../metadata/subtypes.js';
 import { type AnyObject, classOf, isObject, isOrExtends, isPlainObject, isPromise } from '../utils/index.js';
 import { type AnyCollection, isBuiltInValue, isCollection, isDateOrURL } from './built-in-values.js';
 import { type ClassFinder, findInChain } from './class-finder.js';
 import { isConversionTarget } from './conversions.js';
 import { isCollectionSubclass, namedClassOf } from './instances.js';
+import type { Walk } from './object-writes.js';
+import { quiet } from './pending.js';
 import type { ValueType } from './value-types.js';
 
 /**
  * What a transformation does with an object that is no plain object, no collection and no built-in value: walks its
- * properties, keeps it as it is, transforms its items as those of an array, or transforms what its `toJSON` returns.
+ * properties, keeps it as it is, copies it when a copy does not break it, transforms its items as those of an array, or
+ * transforms what its `toJSON` returns.
  */
-export type Treatment = 'walk' | 'keep' | 'list' | 'json';
+export type Treatment = 'walk' | 'keep' | 'copy' | 'list' | 'json';
 
 /** The objects whose `toJSON` is running: it may call `instanceToPlain` with the object, which then walks it. */
 const running = new Set<object>();
@@ -30,6 +34,12 @@ export function callToJSON(value: object): unknown {
 /** Tells an object with a `toJSON` method. In the data of a client, `toJSON` is a key like any other. */
 function hasToJSON(value: object): boolean {
   return typeof (value as { toJSON?: unknown }).toJSON === 'function';
+}
+
+/** A property of what a `toJSON` returned, undefined when JSON has none: a text, null and a promise have none. */
+function readJson(json: unknown, property: string): unknown {
+  if (!isObject(json) || isPromise(json)) return undefined;
+  return Object.prototype.propertyIsEnumerable.call(json, property) ? json[property] : undefined;
 }
 
 /**
@@ -131,7 +141,7 @@ export class ForeignValues {
     value: AnyObject,
     own: AnyClass | undefined,
     type: ValueType['type'],
-    { discriminator }: ValueType,
+    { discriminator, isMap }: ValueType,
     isGiven: boolean,
   ): Treatment {
     if (own !== undefined && this.#classes.isDecorated(own)) return 'walk';
@@ -160,7 +170,40 @@ export class ForeignValues {
     if (isGiven && own !== undefined) this.#classesGiven().add(own);
     if (isList) return 'keep';
     const isAskedFor = isData || named !== undefined || discriminator !== undefined;
-    return isAskedFor || this.#isClassGiven(own) || this.#holdsDecorated(value) ? 'walk' : 'keep';
+    if (!isAskedFor && !this.#isClassGiven(own) && !this.#holdsDecorated(value)) return 'keep';
+    const isOfOwnClass = own !== undefined && (named === undefined || isNamed || isListed);
+    return isOfOwnClass && !isMap ? 'copy' : 'walk';
+  }
+
+  /**
+   * Takes from the `toJSON` of a model its own properties that no decorator exposes, where its place names a class with
+   * decorators, which knows nothing of them, or where `plainToInstance` makes an instance of any other class from it.
+   * Those that the `toJSON` leaves out stay out, such as those where the document of a database keeps its data; the
+   * others get the values that it gives them. The `toJSON` is called only when there are such properties.
+   *
+   * @param walk - The walk of the model, which gets these values.
+   * @param keys - The properties to transform, each with its place in plain objects, from which it removes some.
+   */
+  readUnexposed(walk: Walk, keys: Map<string, PlainPath>): void {
+    const { value, view } = walk;
+    if (view === undefined || isPlainObject(value) || !hasToJSON(value) || running.has(value)) return;
+    const own = classOf(value);
+    const toClass = this.#type === TransformationType.PLAIN_TO_CLASS;
+    const isOther = toClass ? own !== view.target : this.#classes.isDecorated(view.target);
+    if (!isOther || (own !== undefined && this.#classes.isDecorated(own))) return;
+    // Each with its key in the model, which plainToInstance reads as a plain object.
+    const unexposed = new Map<string, string>();
+    for (const [property, name] of keys) {
+      const key = toClass ? name : property;
+      if (!view.exposed.has(property) && typeof key === 'string' && Object.hasOwn(value, key))
+        unexposed.set(property, key);
+    }
+    if (unexposed.size === 0) return;
+    const json = callToJSON(value);
+    // Nobody gets this promise: its rejection is no unhandled one.
+    if (isPromise(json)) void quiet(Promise.resolve(json));
+    walk.sent = new Map([...unexposed].map(([property, key]) => [property, readJson(json, key)]));
+    for (const [property, sent] of walk.sent) if (sent === undefined) keys.delete(property);
   }
 
   #isListed(cls: AnyClass, discriminator: NonNullable<ValueType['discriminator']>): boolean {

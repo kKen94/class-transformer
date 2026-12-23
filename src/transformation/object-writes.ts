@@ -57,6 +57,8 @@ export interface Walk extends ObjectClass {
    * subclass of `Array`, `Set` or `Map`, which come before its other own properties.
    */
   readonly after: Promise<unknown> | undefined;
+  /** The values of the properties that come from the `toJSON` of the object, instead of the object itself. */
+  sent: ReadonlyMap<string, unknown> | undefined;
   /** The writes of the values that an async transformation waits for. */
   writes: Promise<unknown>[] | undefined;
 }
@@ -81,7 +83,8 @@ export function newWalk(
 ): Walk {
   const writes = after === undefined ? undefined : [after];
   const [source, target] = [value as AnyObject, newValue as AnyObject];
-  return { value: source, newValue: target, view, bound, omittedKey, subtype, rules, entries, after, writes };
+  const sent = undefined;
+  return { value: source, newValue: target, view, bound, omittedKey, subtype, rules, entries, after, sent, writes };
 }
 
 /**

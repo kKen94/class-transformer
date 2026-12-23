@@ -28,6 +28,7 @@ import {
   isCollectionSubclass,
   namedClassOf,
   newCollection,
+  newCopy,
   newInstance,
   ownClassOf,
   takesKey,
@@ -241,6 +242,10 @@ export class TransformOperationExecutor {
     switch (isPlain ? 'walk' : this.#foreign.treatmentOf(value, own, type, place, this.#position.isGiven)) {
       case 'keep':
         return value;
+      case 'copy': {
+        const copy = newCopy(this.#options, own, value);
+        return copy === undefined ? value : this.#transformOwn(value, place, own, named, copy);
+      }
       case 'json':
         return this.#transformJson(value);
       case 'list':
@@ -248,7 +253,7 @@ export class TransformOperationExecutor {
       case 'walk':
         return isMap
           ? this.#transformEntries(value, getElementType(place))
-          : this.#transformOwn(value, own, named, place);
+          : this.#transformOwn(value, place, own, named);
     }
   }
 
@@ -258,7 +263,7 @@ export class TransformOperationExecutor {
       if (json === value) {
         return isCollection(value)
           ? this.#transformCollection(value, NO_TYPE)
-          : this.#transformOwn(value as AnyObject, ownClassOf(value), undefined, NO_TYPE);
+          : this.#transformOwn(value as AnyObject, NO_TYPE, ownClassOf(value));
       }
       return this.#position.isWalking(json) ? SKIPPED : this.#transformValue(json, NO_TYPE);
     };
@@ -414,14 +419,16 @@ export class TransformOperationExecutor {
    * Transforms the properties of an object: into a new instance of the class that applies to it, or into a plain
    * object.
    *
+   * @param place - What its place says of it.
    * @param own - The class that it is an instance of, if any.
    * @param named - The class that its place names, if any.
+   * @param made - The new instance, when there is one already.
    */
-  #transformOwn(value: AnyObject, own: AnyClass | undefined, named: AnyClass | undefined, place: ValueType): unknown {
+  #transformOwn(value: AnyObject, place: ValueType, own?: AnyClass, named?: AnyClass, made?: AnyObject): unknown {
     this.#position.enter(value, true);
     const found = this.#classes.find(value, own, named, place);
     const cls = this.#toPlain ? undefined : found.view?.target;
-    const newValue = cls === undefined ? {} : newInstance(this.#options, cls, value);
+    const newValue = made ?? (cls === undefined ? {} : newInstance(this.#options, cls, value));
     const result = this.#transformProperties(newWalk(value, newValue, found, this.#rules, newValue instanceof Map));
     this.#position.leave(value, true);
     return cls === undefined ? result : this.#complete(result);
@@ -432,16 +439,15 @@ export class TransformOperationExecutor {
    * of the class, the copy of an instance of a subclass of `Array`, `Set` or `Map`, or a plain object.
    */
   #transformProperties(walk: Walk): unknown {
-    const { view } = walk;
-    const keys = getPropertyKeys(walk, this.#type, this.#options, this.#keyExtras);
+    const keys = getPropertyKeys(walk, this.#type, this.#options, this.#keyExtras, this.#foreign);
     this.#transformKeys(walk, keys);
-    if (view?.hasPaths) this.#transformPaths(walk, view, keys);
+    if (walk.view?.hasPaths) this.#transformPaths(walk, walk.view, keys);
     return finishWalk(walk);
   }
 
   /** Transforms the properties of an object that have a name in plain objects: each with that name. */
   #transformKeys(walk: Walk, keys: ReadonlyMap<string, PlainPath>): void {
-    const { value, omittedKey } = walk;
+    const { value, omittedKey, sent } = walk;
     for (const [property, name] of keys) {
       if (typeof name !== 'string') continue;
       const key = this.#toClass ? name : property;
@@ -449,7 +455,7 @@ export class TransformOperationExecutor {
       if (key === omittedKey || !takesKey(walk, newKey, this.#toPlain)) continue;
       this.#position.moveTo(key);
       // Read the property once: a getter runs once.
-      this.#transformProperty(walk, property, newKey, value[key]);
+      this.#transformProperty(walk, property, newKey, sent?.has(property) ? sent.get(property) : value[key]);
     }
   }
 

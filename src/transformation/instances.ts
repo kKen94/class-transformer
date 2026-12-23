@@ -1,5 +1,5 @@
 import type { AnyClass, ClassConstructor, ClassTransformOptions } from '../interfaces/index.js';
-import { type AnyObject, classOf, isObject } from '../utils/index.js';
+import { type AnyObject, classOf, isObject, ownKeysOf } from '../utils/index.js';
 import { type AnyCollection, isCollectionClass } from './built-in-values.js';
 import { isConversionTarget } from './conversions.js';
 import type { Walk } from './object-writes.js';
@@ -53,6 +53,31 @@ export function newInstance(options: ClassTransformOptions, cls: AnyClass, sourc
   const instance: unknown = createInstance(cls as ClassConstructor<object>, source);
   if (isObject(instance)) return instance;
   throw new TypeError(`createInstance returned ${described(instance)} for ${cls.name}: it must return an object.`);
+}
+
+/**
+ * A new instance for the copy of a value whose class has no decorators, or undefined when a copy would break the value:
+ * when it has no own properties to copy, since its state is out of reach, or when its class makes no instance without
+ * arguments. The `createInstance` option, when given, makes the instance whatever the value holds, and its errors are
+ * thrown.
+ *
+ * @param options - The options of the transformation.
+ * @param cls - The class of the value, if any.
+ * @param value - The value to copy.
+ */
+export function newCopy(
+  options: ClassTransformOptions,
+  cls: AnyClass | undefined,
+  value: AnyObject,
+): AnyObject | undefined {
+  const isAsked = options.createInstance !== undefined;
+  if (cls === undefined || (!isAsked && ownKeysOf(value).length === 0)) return undefined;
+  try {
+    return newInstance(options, cls, value);
+  } catch (error) {
+    if (isAsked) throw error;
+    return undefined;
+  }
 }
 
 /**

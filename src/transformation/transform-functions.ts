@@ -35,6 +35,10 @@ export function instanceToPlain(object: unknown, options?: ClassTransformOptions
  * gives them. The classes of {@link ConversionTarget}, such as `Number`, `Date` and `URL`, take values of any type,
  * which they convert as `@Type` does: a value they cannot convert is returned as it is, so their result is `unknown`.
  *
+ * An instance of another class, without decorators and with a `toJSON` method, such as the document of a database, gives
+ * the properties that the class exposes. Its other own properties come from what `toJSON()` returns, and those that this
+ * lacks are left out.
+ *
  * A promise in the value becomes a promise of its transformed value, and a `@Transform` function that returns a promise
  * of its own throws a `TypeError`: {@link plainToInstanceAsync} waits for them.
  */
@@ -66,14 +70,17 @@ export function plainToInstance(
  * Converts a class instance to a new instance of its class, or an array of instances, mutable or read-only, to a new
  * array of instances. The instances of classes without decorators that it holds are kept as they are, the same in the
  * copy, unless they are of the class of a value given to the function, a `@Type` names their class, or they hold
- * something to transform. An array, a `Set` or a `Map`, or an instance of a subclass of them, becomes a new collection
- * of the same class that holds the copies of its elements or entries: those that the constructor of a subclass adds are
- * removed first. The copy of an instance of a subclass then gets the other own properties of the instance, transformed
- * with the decorators of the subclass as those of any other instance are: the indices of an array are its elements,
- * never its properties. A date or a URL keeps its class too: the copy of an instance of a subclass of `Date` or `URL`
- * is made by the constructor of its class, called with the time value or the `href`, never by the `createInstance`
- * option, and then gets the own properties of the instance, which only the decorators of its class leave out, never the
- * options that choose the properties of objects or name them.
+ * something to transform. One that has no own properties, or whose class makes no instance without arguments, is always
+ * kept, also when it is the value given, unless `createInstance` makes the instance.
+ *
+ * An array, a `Set` or a `Map`, or an instance of a subclass of them, becomes a new collection of the same class that
+ * holds the copies of its elements or entries: those that the constructor of a subclass adds are removed first. The copy
+ * of an instance of a subclass then gets the other own properties of the instance, transformed with the decorators of
+ * the subclass as those of any other instance are: the indices of an array are its elements, never its properties. A
+ * date or a URL keeps its class too: the copy of an instance of a subclass of `Date` or `URL` is made by the constructor
+ * of its class, called with the time value or the `href`, never by the `createInstance` option, and then gets the own
+ * properties of the instance, which only the decorators of its class leave out, never the options that choose the
+ * properties of objects or name them.
  *
  * A promise in the value becomes a promise of its transformed value, and a `@Transform` function that returns a promise
  * of its own throws a `TypeError`: {@link instanceToInstanceAsync} waits for them.

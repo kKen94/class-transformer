@@ -55,8 +55,9 @@ at the properties with `@Expose()` that have no `@Type`, or have `@Type(() => Ob
 - `plainToInstance` takes whatever object a client sends for them, such as `{ "$gt": "" }` in the place of a string.
   Give them a rule of class-validator, the `@Type` of a class or a `@Transform`.
 - `instanceToPlain` writes all that they hold. The model of a database library goes out as its `toJSON()` writes it, a
-  password hash included. Name with `@Type` a class that has `@Exclude()` and exposes what may go out: without the
-  `@Exclude()`, every property of the model goes out.
+  password hash included. Name with `@Type` a class that has `@Exclude()` and exposes what may go out. Without the
+  `@Exclude()`, every property of a model without a `toJSON()` goes out, and of one with a `toJSON()` those that it
+  returns, with the values that it gives them.
 
 **Defaults of exposed properties.** Search for the properties that have both `@Expose` and an initializer, and look at
 the constructors of the classes with `@Expose`, and at your `createInstance` function, for the values that they give:
@@ -87,6 +88,12 @@ grep -rnE 'toJSON\(|[iI]nstanceToInstance' src
   property, give it one, such as `@Expose()` on the class.
 - `instanceToInstance` keeps such a collection, and any value with a `toJSON()`, as it is, with what `@Exclude()` hides
   in it. Send what `instanceToPlain` makes, never a copy.
+- `instanceToInstance` still makes a new instance of a class of yours where `@Type` names it, or when you give it the
+  instance. It now keeps the value itself when the value has no own properties, or when the constructor throws without
+  arguments, an error that the function threw before. To copy such a value, give `createInstance`.
+- `plainToInstance` given an instance of another class, without decorators and with a `toJSON()`, such as the document
+  of a database, takes the own properties that your class does not expose from what `toJSON()` returns, and leaves out
+  those that it lacks. Before, it took them all from the instance. To read one from the instance, expose it.
 
 **The option `ignoreDecorators`.** Search for it:
 

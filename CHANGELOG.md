@@ -56,6 +56,14 @@ error, and can send or accept more than before: [look at them before the upgrade
   [typestack/class-transformer#1443](https://github.com/typestack/class-transformer/issues/1443),
   [typestack/class-transformer#1178](https://github.com/typestack/class-transformer/issues/1178),
   [typestack/class-transformer#1825](https://github.com/typestack/class-transformer/issues/1825)).
+- `instanceToInstance` keeps such a value even where `@Type` names its class, or where it is the value given, when the
+  value has no own properties, such as a `Headers`, or when its class makes no instance without arguments, such as a
+  `Decimal`, unless `createInstance` is given. In 1.x the copy was empty, or an error.
+- Where `@Type` names a class with decorators for a value of another library that has a `toJSON()`, `instanceToPlain`
+  and `instanceToInstance` take the own properties that the class does not expose from what `toJSON()` returns, and
+  leave out those that it lacks. So does `plainToInstance`, whatever class it makes from such a value. In 1.x a document
+  of Mongoose sent, or gave to the instance, the field where it keeps its data, with the password that the class
+  excludes.
 - `instanceToPlain` leaves out a property that holds a function, unless the property has `@Expose()`. In 1.x it called
   the function and wrote what it returned, and it threw an error for a class
   ([typestack/class-transformer#697](https://github.com/typestack/class-transformer/issues/697),

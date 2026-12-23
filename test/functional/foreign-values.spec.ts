@@ -14,6 +14,7 @@ import {
   MaxDepthExceededError,
   plainToInstance,
   plainToInstanceAsync,
+  snakeCaseNaming,
   Transform,
   Type,
 } from '../../src/index';
@@ -89,6 +90,24 @@ class Member {
 
   @Exclude()
   password: string;
+}
+
+/** As the document of Mongoose, which keeps its data in fields of its own, behind accessors of its prototype. */
+class UserDocument {
+  $__ = { activePaths: {} };
+  _doc: Record<string, unknown> = { name: 'Ada', password: 'secret' };
+
+  get name(): unknown {
+    return this._doc.name;
+  }
+
+  get password(): unknown {
+    return this._doc.password;
+  }
+
+  toJSON(): unknown {
+    return { ...this._doc };
+  }
 }
 
 const makeMember = (): Member => Object.assign(new Member(), { name: 'Ada', password: 'secret' });
@@ -299,6 +318,186 @@ describe.each(toPlain)('%s and the values of other libraries', (_name, run) => {
     expect(await run(new Post())).toEqual({
       loose: { _doc: { name: 'Ada', password: 'secret' }, name: 'Ada' },
       author: { name: 'Ada' },
+    });
+  });
+
+  describe('for a class named that only exposes, or only excludes, and a model with a toJSON', () => {
+    class ExcludingDto {
+      @Expose()
+      name: string;
+
+      @Exclude()
+      password: string;
+    }
+    const write = (cls: ClassConstructor<object>, author: unknown, options?: ClassTransformOptions): unknown => {
+      class Post {
+        @Expose()
+        @Type(() => cls)
+        author = author;
+      }
+      return run(new Post(), options);
+    };
+
+    it('leaves out the own properties that its toJSON leaves out, and reads the exposed ones from the model', async () => {
+      const received: unknown[] = [];
+      class UserDto {
+        @Exclude()
+        password: string;
+
+        @Expose({ name: 'label' })
+        @Transform(({ value, obj }) => {
+          received.push(obj);
+          return `${String(value)}!`;
+        })
+        name: string;
+      }
+      const document = new UserDocument();
+
+      expect(await write(UserDto, document)).toEqual({ author: { label: 'Ada!' } });
+      expect(received).toEqual([document]);
+      expect(received[0]).toBe(document);
+    });
+
+    it('writes the own properties that its toJSON has as it gives them, and reads the result once', async () => {
+      const reads = jest.fn(() => 'Rome');
+      class Model {
+        id = 1;
+        at = new Date(0);
+        city = 'Oslo';
+        password = 'secret';
+        member = 'secret';
+        token: string | undefined = 'token';
+        secret = 'secret';
+
+        toJSON(): unknown {
+          // JSON has no undefined, nor what is not enumerable.
+          const json = { id: 'hidden', at: 'text', password: '***', token: undefined, secret: this.secret };
+          Object.defineProperty(json, 'secret', { enumerable: false });
+          // What it gives is transformed, and what only it has is no property of the model.
+          return Object.defineProperty(Object.assign(json, { member: makeMember(), extra: 1 }), 'city', {
+            enumerable: true,
+            get: reads,
+          });
+        }
+      }
+      class ModelDto {
+        @Expose()
+        id: number;
+      }
+
+      expect(await write(ModelDto, new Model())).toStrictEqual({
+        author: { id: 1, at: 'text', city: 'Rome', password: '***', member: { name: 'Ada' } },
+      });
+      expect(reads).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes a text, null or a promise for a result without properties', async () => {
+      const results = [
+        (): unknown => 'text',
+        (): unknown => null,
+        (): unknown => undefined,
+        (): unknown => Promise.resolve({ _doc: 1 }),
+        // Nobody else gets this promise: its rejection is no unhandled one.
+        (): unknown => Promise.reject(new Error('unheard')),
+        (): unknown => Object.assign(Promise.resolve(), { _doc: 1 }),
+      ];
+      for (const toJSON of results) {
+        const document = Object.assign(new UserDocument(), { toJSON });
+        expect(await write(ExcludingDto, document)).toEqual({ author: { name: 'Ada' } });
+      }
+    });
+
+    it('calls its toJSON once, and only for an own property that no decorator exposes', async () => {
+      @Exclude()
+      class ClosedDto {
+        @Expose()
+        name: string;
+      }
+      const toJSON = jest.spyOn(UserDocument.prototype, 'toJSON');
+
+      await write(ClosedDto, new UserDocument());
+      await write(ExcludingDto, new UserDocument(), { strategy: 'excludeAll' });
+      await write(ExcludingDto, new UserDocument(), { excludePrefixes: ['$', '_'] });
+      expect(toJSON).not.toHaveBeenCalled();
+      await write(ExcludingDto, new UserDocument());
+      expect(toJSON).toHaveBeenCalledTimes(1);
+      toJSON.mockRestore();
+    });
+
+    it('throws what its toJSON throws', async () => {
+      const document = Object.assign(new UserDocument(), {
+        toJSON: () => {
+          throw new Error('no JSON');
+        },
+      });
+
+      await expect(attempt(() => write(ExcludingDto, document))).rejects.toThrow('no JSON');
+    });
+
+    it('lets its toJSON call the transformation with the model itself, which then writes every property', async () => {
+      class ModelDto {
+        @Expose()
+        id: number;
+      }
+      class Wrapper {
+        @Type(() => ModelDto)
+        model: object;
+      }
+      class Model {
+        id = 1;
+        size = 2;
+        password = 'secret';
+
+        toJSON(): unknown {
+          const plain = instanceToPlain(Object.assign(new Wrapper(), { model: this }));
+          expect(plain).toEqual({ model: { id: 1, size: 2, password: 'secret' } });
+          return { size: 0 };
+        }
+      }
+
+      expect(await write(ModelDto, new Model())).toEqual({ author: { id: 1, size: 0 } });
+    });
+
+    it('holds for the subtypes of a discriminator, and with ignoreDecorators', async () => {
+      @Discriminator({ property: 'kind', subTypes: () => [{ name: 'user', value: UserDto }] })
+      class PersonDto {}
+      class UserDto extends PersonDto {
+        @Expose()
+        name: string;
+      }
+      const document = Object.assign(new UserDocument(), { kind: 'user' });
+
+      expect(await write(PersonDto, document)).toEqual({ author: { kind: 'user', name: 'Ada' } });
+      expect(await write(ExcludingDto, document, { ignoreDecorators: true })).toEqual({ author: {} });
+      // The names that the decorators give are the declared ones here, whatever the toJSON of the model has.
+      const options = { ignoreDecorators: true, excludeExtraneousValues: true };
+      const locked = Object.assign(document, { toJSON: () => ({}) });
+      expect(await write(ExcludingDto, locked, options)).toEqual({ author: { name: 'Ada', password: 'secret' } });
+    });
+
+    it('takes no name of a property that the toJSON leaves out for the one of another under a naming policy', async () => {
+      const model = Object.assign(new UserDocument(), { user_id: 1, userId: 2, toJSON: () => ({}) });
+      class IdDto {
+        @Expose()
+        userId: number;
+      }
+
+      expect(await write(IdDto, model, { namingPolicy: snakeCaseNaming })).toEqual({ author: { user_id: 2 } });
+    });
+
+    it('leaves a plain object and an instance of a class with decorators as they are', async () => {
+      class Decorated {
+        @Expose()
+        id = 1;
+        size = 2;
+
+        toJSON(): unknown {
+          return {};
+        }
+      }
+
+      expect(await write(ExcludingDto, new Decorated())).toMatchObject({ author: { id: 1, size: 2 } });
+      expect(await write(ExcludingDto, { id: 1, toJSON: () => ({}) })).toMatchObject({ author: { id: 1 } });
     });
   });
 
@@ -720,6 +919,138 @@ it('a toJSON that calls the transformation after an await is called again, while
 });
 
 describe.each(toInstance)('%s and the values of other libraries', (_name, run) => {
+  describe('for a model with a toJSON and another class to make', () => {
+    class UserDto {
+      @Expose()
+      name: string;
+
+      @Exclude()
+      password: string;
+    }
+
+    it('takes the own properties that no decorator exposes from its toJSON, and the exposed ones from the model', async () => {
+      class Model extends UserDocument {
+        id = 1;
+        token = 'secret';
+        hint = 'secret';
+        at = 'secret';
+
+        override toJSON(): unknown {
+          return {
+            id: 2,
+            name: 'hidden',
+            password: 'hidden',
+            token: '***',
+            hint: undefined,
+            at: new Date(0).toISOString(),
+            extra: 1,
+          };
+        }
+      }
+      class ModelDto extends UserDto {
+        @Expose({ name: 'id' })
+        key: number;
+
+        @Type(() => Date)
+        at: Date;
+
+        hint = 'none';
+      }
+      class Post {
+        @Type(() => ModelDto)
+        author: ModelDto;
+      }
+      const expected = { key: 1, name: 'Ada', token: '***', at: new Date(0), hint: 'none' };
+
+      const users: unknown = await run(ModelDto, [new Model()]);
+      const post = await run(Post, { author: new Model() });
+
+      expect(users).toEqual([expected]);
+      expect(users).toEqual([expect.any(ModelDto)]);
+      expect(post.author).toBeInstanceOf(ModelDto);
+      expect(post.author).toEqual(expected);
+    });
+
+    it('leaves nothing for a later instanceToPlain to send of what its toJSON leaves out', async () => {
+      class PlainDto {}
+
+      const user = await run(UserDto, new UserDocument());
+
+      expect(user).toEqual({ name: 'Ada' });
+      expect(JSON.stringify(instanceToPlain(user))).toBe('{"name":"Ada"}');
+      // A class without decorators exposes nothing, and gets the own properties by the same rule.
+      expect(await run(PlainDto, new UserDocument())).toEqual({});
+    });
+
+    it('reads its toJSON by the names of plain objects', async () => {
+      class IdDto {
+        @Expose({ name: 'user_id' })
+        id: number;
+
+        @Type(() => String)
+        authToken: string;
+      }
+      const model = Object.assign(new UserDocument(), {
+        user_id: 1,
+        auth_token: 'secret',
+        toJSON: () => ({ user_id: 2, auth_token: '***' }),
+      });
+
+      expect(await run(IdDto, model, { namingPolicy: snakeCaseNaming })).toEqual({ id: 1, authToken: '***' });
+    });
+
+    it('calls its toJSON once, and only for an own property that no decorator exposes', async () => {
+      const toJSON = jest.spyOn(UserDocument.prototype, 'toJSON');
+
+      expect(await run(UserDto, new UserDocument(), { strategy: 'excludeAll' })).toEqual({ name: 'Ada' });
+      expect(toJSON).not.toHaveBeenCalled();
+      await run(UserDto, new UserDocument());
+      expect(toJSON).toHaveBeenCalledTimes(1);
+      toJSON.mockRestore();
+    });
+
+    it('never calls the toJSON of a plain object, of a class with decorators or of the class to make', async () => {
+      class Decorated {
+        @Expose()
+        id = 1;
+        size = 2;
+        toJSON = toJSON;
+      }
+      class Model {
+        id = 1;
+        size = 2;
+        toJSON = toJSON;
+      }
+      const toJSON = jest.fn(() => ({}));
+      const data = { id: 1, size: 2, toJSON };
+
+      for (const value of [data, Object.assign(Object.create(null) as object, data), new Decorated()]) {
+        expect(await run(UserDto, value)).toMatchObject({ id: 1, size: 2 });
+      }
+      expect(await run(Model, new Model())).toMatchObject({ id: 1, size: 2 });
+      expect(await run(UserDto, JSON.parse('{ "id": 1, "toJSON": "text" }') as object)).toEqual({
+        id: 1,
+        toJSON: 'text',
+      });
+      expect(toJSON).not.toHaveBeenCalled();
+    });
+
+    it('lets its toJSON make an instance from the model itself, which then gets every property', async () => {
+      class Model {
+        id = 1;
+        password = 'secret';
+
+        toJSON(): unknown {
+          const user = plainToInstance(UserDto, this);
+          expect(user).toEqual({ id: 1 });
+          return { ...user, id: 2 };
+        }
+      }
+
+      expect(await run(UserDto, new Model())).toEqual({ id: 2 });
+    });
+  });
+
   it('keeps them where no class is named, or their own, or one that they extend', async () => {
     class SpecialId extends ObjectId {}
     class Order {
@@ -844,7 +1175,10 @@ describe.each(toInstance)('%s and the values of other libraries', (_name, run) =
     const node = Object.assign(new Node(), { name: 'special' });
     expect(await run(Node, special)).toStrictEqual(node);
     expect(await run(Node, [special])).toStrictEqual([node]);
-    expect(await run(Node, new Collection([1], id))).toStrictEqual(Object.assign(new Node(), { owner: id }));
+    const list = Object.assign(new Collection([1], id), { toJSON: undefined });
+    expect(await run(Node, list)).toMatchObject({ owner: id });
+    // One with a toJSON, only those that this gives: the items here, and not the owner.
+    expect(await run(Node, new Collection([1], id))).toStrictEqual(new Node());
   });
 
   it('leaves text as it is where the class of another library is named: a @Transform reads it', async () => {
@@ -996,21 +1330,153 @@ describe.each(toCopy)('%s and the values of other libraries', (_name, run) => {
     expect(copy.kept).toBe(user.kept);
   });
 
-  it('makes an instance of the class that @Type names without arguments, unless an option says otherwise', async () => {
+  it('keeps a value whose class @Type names when it has no own properties, or no instance without arguments', async () => {
+    class Amount extends Decimal {}
+    class Order {
+      @Type(() => Headers)
+      headers = new Headers({ accept: 'text/plain' });
+
+      @Type(() => ObjectId)
+      id = new ObjectId(hex);
+
+      @Type(() => File)
+      file = new File(['a'], 'a.txt');
+
+      @Type(() => Decimal)
+      total = new Decimal('1.50');
+
+      @Type(() => Decimal)
+      amounts = [new Amount('2')];
+
+      @Type(() => Object, {
+        discriminator: { property: 'kind', subTypes: [{ name: 'decimal', value: Decimal }] },
+      })
+      tax = new Decimal('0.30');
+    }
+    const order = new Order();
+
+    const copy = (await run(order)) as Order;
+
+    expect(copy).not.toBe(order);
+    expect(copy.headers).toBe(order.headers);
+    expect(copy.id).toBe(order.id);
+    expect(copy.file).toBe(order.file);
+    expect(copy.total).toBe(order.total);
+    expect(copy.amounts).not.toBe(order.amounts);
+    expect(copy.amounts[0]).toBe(order.amounts[0]);
+    expect(copy.tax).toBe(order.tax);
+  });
+
+  it('makes the instances of a class that @Type names with createInstance, whose errors it throws', async () => {
     class Order {
       @Type(() => Decimal)
       total = new Decimal('1.50');
+
+      @Type(() => ObjectId)
+      id = new ObjectId(hex);
     }
     const order = new Order();
-    const attemptCopy = async (options?: ClassTransformOptions): Promise<Order> => (await run(order, options)) as Order;
+    const createInstance: ClassTransformOptions['createInstance'] = (cls, source) => {
+      if (source instanceof Decimal) return new Decimal(source.text);
+      return source instanceof ObjectId ? new ObjectId(source.toJSON()) : new cls();
+    };
 
-    await expect(attempt(() => attemptCopy())).rejects.toThrow('Invalid argument: undefined');
-    expect((await attemptCopy({ keepInstancesOf: [Decimal] })).total).toBe(order.total);
-    const createInstance: ClassTransformOptions['createInstance'] = (cls, source) =>
-      source instanceof Decimal ? new Decimal(source.text) : new cls();
-    const copy = await attemptCopy({ createInstance });
+    const copy = (await run(order, { createInstance })) as Order;
+
     expect(copy.total).toEqual(order.total);
     expect(copy.total).not.toBe(order.total);
+    expect(copy.id.toJSON()).toBe(hex);
+    expect(copy.id).not.toBe(order.id);
+    await expect(attempt(() => run(order, { createInstance: cls => new cls() }))).rejects.toThrow(
+      'Invalid argument: undefined',
+    );
+    expect(((await run(order, { createInstance, keepInstancesOf: [Decimal] })) as Order).total).toBe(order.total);
+  });
+
+  it('keeps a value that it cannot make again also when it is given, or in the values given without a @Type', async () => {
+    class Page {
+      readonly items: unknown[];
+
+      constructor(items?: unknown[]) {
+        if (items === undefined) throw new Error('no items');
+        this.items = items;
+      }
+    }
+    class Tree {
+      total = new Decimal('1');
+      page = new Page([makeMember()]);
+      child?: Tree;
+    }
+    const kept = [new Decimal('1.50'), new Headers({ accept: 'text/plain' }), new ObjectId(hex), new Page([1])];
+    const tree = Object.assign(new Tree(), { child: new Tree() });
+
+    for (const value of kept) expect(await run(value)).toBe(value);
+    const copies = (await run([...kept, tree])) as unknown[];
+    const copy = copies.pop() as Tree;
+
+    copies.forEach((item, index) => expect(item).toBe(kept[index]));
+    expect(copy).not.toBe(tree);
+    expect(copy.child).not.toBe(tree.child);
+    expect(copy.child?.total).toBe(tree.child.total);
+    // It holds something to transform, but there is no other page to put it in.
+    expect(copy.page).toBe(tree.page);
+    // A value that is kept is no level of maxDepth, and it keeps the fields that hold undefined.
+    const open = Object.assign(new Decimal('1'), { unset: undefined });
+    expect(await run([open], { maxDepth: 1, exposeUnsetFields: false })).toEqual([open]);
+    expect(Object.keys(open)).toContain('unset');
+    const createInstance: ClassTransformOptions['createInstance'] = (cls, source) =>
+      source instanceof Decimal ? new Decimal(source.text) : new cls();
+    expect(await run(kept[0], { createInstance })).not.toBe(kept[0]);
+    await expect(attempt(() => run(kept[3], { createInstance }))).rejects.toThrow('no items');
+  });
+
+  it('gives an instance of another class with decorators only the own properties that the toJSON of a model has', async () => {
+    class UserDto {
+      @Expose()
+      name: string;
+
+      @Exclude()
+      password: string;
+    }
+    class Post {
+      @Type(() => UserDto)
+      author: unknown;
+
+      @Type(() => UserDto)
+      readers: unknown[];
+    }
+    class Model extends UserDocument {
+      token = 'secret';
+      hint = 'secret';
+
+      override toJSON(): unknown {
+        return { name: 'hidden', token: '***' };
+      }
+    }
+    const post = Object.assign(new Post(), { author: new UserDocument(), readers: [new Model()] });
+
+    const copy = (await run(post)) as Post;
+
+    expect(copy.author).toBeInstanceOf(UserDto);
+    expect(copy).toEqual({ author: { name: 'Ada' }, readers: [{ name: 'Ada', token: '***' }] });
+    expect(JSON.stringify(instanceToPlain(copy))).not.toContain('secret');
+  });
+
+  it('throws what the constructor of a class with decorators throws', async () => {
+    class Price {
+      @Expose()
+      amount: number;
+
+      constructor(source: { amount: number }) {
+        this.amount = source.amount;
+      }
+    }
+    class Order {
+      @Type(() => Price)
+      price = new Price({ amount: 1 });
+    }
+
+    await expect(attempt(() => run(new Order()))).rejects.toThrow(TypeError);
   });
 
   it('keeps a list of another library, also when @Type names the class of its items', async () => {
