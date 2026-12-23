@@ -98,7 +98,9 @@ export function readExamples(path) {
       return after > index && trimmed.length >= fence.length && [...trimmed].every(char => char === fence[0]);
     });
     const end = closing === -1 ? lines.length : closing;
-    if ((language === 'typescript' || language === 'ts') && !SKIPPED.test(lines[index - 1]?.trim() ?? '')) {
+    // Prettier puts a blank line between the comment and the block.
+    const before = lines.slice(0, index).findLast(line => line.trim() !== '') ?? '';
+    if ((language === 'typescript' || language === 'ts') && !SKIPPED.test(before.trim())) {
       const code = lines.slice(index + 1, end).map(line => line.slice(indent.length));
       examples.push({ line: index + 2, code: code.join('\n') });
     }

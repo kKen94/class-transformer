@@ -66,9 +66,9 @@ describe.each(toPlain)('%s and the name of the class of an instance', (_name, ru
   }
 
   describe.each([
-    ['@Discriminator() on the class', ByClass],
-    ['the discriminator of @Type()', ByProperty],
-  ])('with %s', (_way, Drawing) => {
+    ['@Discriminator() on the class', ByClass, '@Discriminator() on Shape'],
+    ['the discriminator of @Type()', ByProperty, 'ByProperty.shapes'],
+  ])('with %s', (_way, Drawing, place) => {
     const write = async (...shapes: unknown[]): Promise<unknown> =>
       ((await run(make(Drawing, { shapes }))) as { shapes: unknown }).shapes;
 
@@ -127,7 +127,9 @@ describe.each(toPlain)('%s and the name of the class of an instance', (_name, ru
         [new Triangle(), 'Triangle'],
         [new Shape(), 'Shape'],
       ] as const) {
-        const error = new TypeError(`The discriminator "kind" has no subtype for the class ${name}.`);
+        const error = new TypeError(
+          `The discriminator "kind" of ${place} has no subtype for the class ${name}: add ${name} to its subTypes.`,
+        );
         await expect(write(shape)).rejects.toThrow(error);
       }
     });
@@ -164,7 +166,9 @@ describe.each(toPlain)('%s and the name of the class of an instance', (_name, ru
   it('refuses an instance of another class at a property with a discriminator of its own', async () => {
     const drawing = make(ByProperty, { shapes: [new Other()] });
 
-    await expect(run(drawing)).rejects.toThrow('The discriminator "kind" has no subtype for the class Other.');
+    await expect(run(drawing)).rejects.toThrow(
+      'The discriminator "kind" of ByProperty.shapes has no subtype for the class Other: add Other to its subTypes.',
+    );
   });
 
   it('writes an instance from outside the hierarchy with the decorators of the class named, or of its name', async () => {
@@ -296,7 +300,7 @@ describe.each(toPlain)('%s and the name of the class of an instance', (_name, ru
     expect(await run([make(Fallback, { kind: 7 }), make(Fallback, { kind: { a: 1 } })])).toEqual([{ kind: 7 }, {}]);
     // The plain object of the class itself comes back as the fallback.
     expect(await run(new Base())).toEqual({});
-    await expect(run(new (class Third extends Base {})())).rejects.toThrow('has no subtype for the class Third.');
+    await expect(run(new (class Third extends Base {})())).rejects.toThrow('has no subtype for the class Third:');
   });
 
   it('gives an instance of a subtype all that its own decorators show, unlike a @Type without a discriminator', async () => {

@@ -339,3 +339,46 @@ describe('the transformations that make instances', () => {
     expect(compare).not.toHaveBeenCalled();
   });
 });
+
+it('a function that the constructor gives to a field stays the one of the new instance', () => {
+  class Task {
+    id = 1;
+    save = (): string => `saved by ${this.id}`;
+  }
+  const task = Object.assign(new Task(), { id: 2 });
+
+  const copy = instanceToInstance(task, { strategy: 'exposeAll' });
+  copy.id = 3;
+
+  expect(copy.save()).toBe('saved by 3');
+  const made = plainToInstance(Task, { id: 4, save: 'text' });
+  expect(made.save()).toBe('saved by 4');
+});
+
+describe('an accessor whose getter fails before its setter has run', () => {
+  class Lazy {
+    #name: string | undefined;
+
+    @Expose()
+    get name(): string {
+      if (this.#name === undefined) throw new Error('The name is not set.');
+      return this.#name;
+    }
+    set name(value: string) {
+      this.#name = value;
+    }
+  }
+
+  it('receives its value', async () => {
+    const lazy = plainToInstance(Lazy, { name: 'Ada' });
+
+    expect(lazy.name).toBe('Ada');
+    expect(instanceToInstance(lazy).name).toBe('Ada');
+    expect((await plainToInstanceAsync(Lazy, { name: Promise.resolve('Ada') })).name).toBe('Ada');
+  });
+
+  it('is not read when the plain object lacks it', () => {
+    expect(() => plainToInstance(Lazy, {}).name).toThrow('The name is not set.');
+    expect(plainToInstance(Lazy, {})).toBeInstanceOf(Lazy);
+  });
+});

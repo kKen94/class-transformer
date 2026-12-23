@@ -6,19 +6,26 @@ import { samePlaceError } from './plain-names.js';
 /**
  * Reads the value at a path of a plain object, through own properties, and plain objects only past the first key. A
  * missing key, or an object on the way that is not a plain object, gives `undefined`, as a missing key of the object
- * itself does.
+ * itself does. A promise on the way stops the reading when the transformation waits for it.
  *
  * @param object - The object being transformed.
  * @param path - The keys of the place.
+ * @param isAwaited - Tells the promises that the transformation waits for.
+ * @returns The value, and the keys still to read in what it resolves to, for a promise on the way.
  */
-export function readPath(object: AnyObject, path: readonly string[]): unknown {
+export function readPath(
+  object: AnyObject,
+  path: readonly string[],
+  isAwaited: (value: unknown) => value is PromiseLike<unknown>,
+): { value: unknown; rest: readonly string[] } {
   let value: unknown = object;
   for (const [index, key] of path.entries()) {
+    if (index > 0 && isAwaited(value)) return { value, rest: path.slice(index) };
     const holder = index === 0 || isPlainObject(value) ? value : undefined;
-    if (!isObject(holder) || !Object.hasOwn(holder, key)) return undefined;
+    if (!isObject(holder) || !Object.hasOwn(holder, key)) return { value: undefined, rest: [] };
     value = holder[key];
   }
-  return value;
+  return { value, rest: [] };
 }
 
 /** The key of a place in the map of its owners: the JSON of its keys, which may contain dots. */

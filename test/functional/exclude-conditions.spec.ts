@@ -505,3 +505,11 @@ describe('PlainPlace.conditional', () => {
     expect(defaultMetadataStorage.findPlainPlace(Admin, 'password', CLASS_TO_PLAIN)).toBeUndefined();
   });
 });
+
+it('a condition that is no function is refused when the decorator is applied', () => {
+  const options = { if: true } as unknown as ExcludeOptions;
+
+  expect(() => {
+    Exclude(options)(class User {}.prototype, 'phone');
+  }).toThrow(new TypeError('@Exclude() on phone takes a function as its if option.'));
+});

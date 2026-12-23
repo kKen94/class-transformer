@@ -20,6 +20,9 @@ export function Exclude<V = unknown, O = Record<string, unknown>, C = unknown>(
       if (propertyName === undefined && options.if !== undefined) {
         throw new TypeError('@Exclude() on a class takes no if option: give it to properties.');
       }
+      if (options.if !== undefined && typeof options.if !== 'function') {
+        throw new TypeError(`@Exclude() on ${String(propertyName)} takes a function as its if option.`);
+      }
       return { kind: 'exclude', metadata: { propertyName, options: options as ExcludeOptions } };
     });
   };

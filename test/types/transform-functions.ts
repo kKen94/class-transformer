@@ -1,6 +1,8 @@
 // The types of the transform functions and of the methods of ClassTransformer: what they take, and what they return,
 // as the README examples use them.
 import {
+  Type,
+  Discriminator,
   ClassTransformer,
   instanceToInstance,
   instanceToInstanceAsync,
@@ -283,3 +285,18 @@ export const received = plainToInstance(User, plain, { direction: 'output' });
 export const receivedIsUser: Equal<typeof received, User> = true;
 // @ts-expect-error: they are those that a client writes, or those that instanceToPlain wrote.
 plainToInstance(User, plain, { direction: 'both' });
+
+// TypeScript takes no class with a protected constructor for a class: that of an abstract class must be public.
+abstract class Guarded {
+  name: string;
+
+  protected constructor(name: string) {
+    this.name = name;
+  }
+}
+// @ts-expect-error: its constructor is protected.
+export const guarded: unknown = plainToInstance(Guarded, plain);
+// @ts-expect-error: its constructor is protected.
+export const guardedType: unknown = Type(() => Guarded);
+// @ts-expect-error: its constructor is protected.
+export const guardedDiscriminator: unknown = Discriminator({ property: 'kind', subTypes: [] })(Guarded);

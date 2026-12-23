@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events';
 import {
   ClassTransformer,
   Expose,
@@ -613,5 +614,73 @@ describe('async transformation', () => {
     expect(plains).toEqual([{ name: 'Ada' }]);
     expect(copy).toBeInstanceOf(Author);
     expect(copies[0]).toBeInstanceOf(Author);
+  });
+});
+
+describe('the work of an async transformation', () => {
+  it('leaves no listener on the signal once it is done', async () => {
+    const { signal } = new AbortController();
+
+    for (let count = 0; count < 3; count++) await plainToInstanceAsync(Author, { name: 'Ada' }, { signal });
+
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+  });
+
+  it('stops when a function throws at once: the functions that wait for a promise never run', async () => {
+    const run = jest.fn(({ value }: TransformFnParams) => value);
+    class Post {
+      @Transform(run)
+      title: string;
+
+      @Transform(() => {
+        throw new Error('no');
+      })
+      text: string;
+    }
+
+    await expect(plainToInstanceAsync(Post, { title: Promise.resolve('Rome'), text: '' })).rejects.toThrow('no');
+    await pause();
+
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('copies the values that the promises of a Map given to it resolve to, as those of an array', async () => {
+    class Plain {
+      id = 1;
+    }
+    const plain = new Plain();
+
+    const copy = await instanceToInstanceAsync(new Map([['a', Promise.resolve(plain)]]));
+    const [first] = await instanceToInstanceAsync([Promise.resolve(plain)]);
+
+    expect(copy.get('a')).toStrictEqual(plain);
+    expect(copy.get('a')).not.toBe(plain);
+    expect(first).not.toBe(plain);
+  });
+});
+
+describe('a promise on the path of an @Expose', () => {
+  class Order {
+    @Expose({ path: ['meta', 'contact', 'email'] })
+    @Transform(({ value }: TransformFnParams) => (typeof value === 'string' ? value.trim() : value))
+    email = 'none';
+  }
+
+  it.each([
+    [{ meta: Promise.resolve({ contact: { email: ' a@b.c ' } }) }, 'a@b.c'],
+    [{ meta: { contact: Promise.resolve({ email: Promise.resolve(' a@b.c ') }) } }, 'a@b.c'],
+    [{ meta: Promise.resolve({ contact: Promise.resolve({ email: 'a@b.c' }) }) }, 'a@b.c'],
+    // What it resolves to may hold no such key, or be no plain object.
+    [{ meta: Promise.resolve({}) }, 'none'],
+    [{ meta: Promise.resolve('text') }, 'none'],
+    [{ meta: Promise.resolve(Object.assign(new Author(), { contact: { email: 'a@b.c' } })) }, 'none'],
+  ])('is awaited by plainToInstanceAsync', async (plain, email) => {
+    expect(await plainToInstanceAsync(Order, plain)).toStrictEqual(Object.assign(new Order(), { email }));
+  });
+
+  it('is none for plainToInstance, which cannot wait', () => {
+    const meta = Promise.resolve({ contact: { email: 'a@b.c' } });
+
+    expect(plainToInstance(Order, { meta }).email).toBe('none');
   });
 });

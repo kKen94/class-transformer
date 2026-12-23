@@ -1,6 +1,9 @@
 import {
   ClassTransformer,
+  Discriminator,
+  type DiscriminatorError,
   Exclude,
+  Expose,
   instanceToInstance,
   instanceToInstanceAsync,
   instanceToPlain,
@@ -253,4 +256,56 @@ describe('the entries of a Map', () => {
       expect(shapes.get('kind')).toEqual(Object.assign(new Square(), { side: 2 }));
     });
   });
+});
+
+it('a Map that a @Transform function makes a plain object of keeps its entries, whatever the class of its values', () => {
+  @Exclude()
+  class Size {
+    @Expose()
+    width = 1;
+
+    unit = 'cm';
+  }
+  class Album {
+    @Type(() => Size)
+    @Transform(({ value }) => Object.fromEntries(value as Map<string, unknown>), { toPlainOnly: true })
+    sizes = new Map([['small', new Size()]]);
+  }
+
+  expect(instanceToPlain(new Album())).toEqual({ sizes: { small: { width: 1 } } });
+});
+
+it('a key of a Map whose text is __proto__ gives the plain object no other prototype', () => {
+  const { map } = instanceToPlain({ map: new Map<unknown, unknown>([[['__proto__'], { admin: true }]]) });
+
+  expect(Object.getPrototypeOf(map)).toBe(Object.prototype);
+  expect(map).toStrictEqual({});
+});
+
+it('a key of a Map that has no text is no trouble to plainToInstance, nor to the path of its errors', () => {
+  @Discriminator({ property: 'kind', subTypes: () => [{ name: 'round', value: Round }] })
+  class Named {}
+  class Round extends Named {}
+  class Drawing {
+    @Type(() => Named)
+    shapes: Map<unknown, unknown>;
+  }
+  const keys = [Object.create(null) as object, [Symbol('key')], ['a', 'b']];
+
+  const drawing = plainToInstance(Drawing, { shapes: new Map(keys.map(key => [key, { kind: 'round' }])) });
+  expect([...drawing.shapes.keys()]).toEqual(keys);
+  expect(drawing.shapes.get(keys[0])).toBeInstanceOf(Round);
+
+  const pathOf = (key: unknown): unknown => {
+    try {
+      return plainToInstance(Drawing, { shapes: new Map([[key, {}]]) });
+    } catch (error) {
+      return (error as DiscriminatorError).path;
+    }
+  };
+  expect(keys.map(pathOf)).toEqual([
+    ['shapes', '[object Object]', 'kind'],
+    ['shapes', '[object Array]', 'kind'],
+    ['shapes', 'a,b', 'kind'],
+  ]);
 });

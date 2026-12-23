@@ -160,6 +160,8 @@ export function copyBuiltInValue(value: object, toPlain: boolean): unknown {
   if (value instanceof DataView) {
     return new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
   }
+  // JSON has no bigint.
+  if (toPlain && (value instanceof BigInt64Array || value instanceof BigUint64Array)) return Array.from(value, String);
   if (ArrayBuffer.isView(value)) return sliceTypedArray.call(value);
   if (value instanceof ArrayBuffer) return value.slice(0);
   // A copy starts its matching from the start, as structuredClone does: lastIndex is not copied.

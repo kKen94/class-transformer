@@ -62,3 +62,14 @@ describe('experimentalDecorators on members that are not transformed', () => {
     }).toThrow(message);
   });
 });
+
+it('@Type() and @Transform() refuse a class', () => {
+  class User {}
+
+  expect(() => {
+    (Transform(({ value }) => value) as ClassDecorator)(User);
+  }).toThrow(new TypeError('@Transform() cannot decorate a class: give it to its properties.'));
+  expect(() => {
+    (Type(() => String) as ClassDecorator)(User);
+  }).toThrow(new TypeError('@Type() cannot decorate a class: give it to its properties.'));
+});

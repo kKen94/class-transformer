@@ -53,7 +53,7 @@ export interface ClassDecorators {
   readonly transforms: readonly TransformMetadata[];
   /** `@Expose` and `@Exclude` on the class itself, then on each of its ancestors, the nearest first. */
   readonly strategies: readonly ClassStrategy[];
-  /** The properties that a decorator of the class or of its ancestors names. */
+  /** The properties with a decorator of the class or of its ancestors, or with a rule of class-validator. */
   readonly properties: ReadonlySet<string>;
 }
 
@@ -70,7 +70,7 @@ export interface ClassView {
   readonly types: ReadonlyMap<string, TypeMetadata>;
   /** The `@Transform` that apply to each property, in the order the functions run: none with `ignoreDecorators`. */
   readonly transforms: ReadonlyMap<string, readonly TransformMetadata[]>;
-  /** The properties that any decorator names, whether it applies or not. */
+  /** The properties with any decorator, whether it applies or not, or with a rule of class-validator. */
   readonly properties: ReadonlySet<string>;
   /** The properties with an `@Expose` or an `@Exclude` of this direction, in its groups and versions or not. */
   readonly decorated: ReadonlySet<string>;

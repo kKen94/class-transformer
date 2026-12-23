@@ -91,9 +91,10 @@ export class MetadataStorage {
       const { discriminator } = metadata;
       return discriminator && toResolved(discriminator.accepted, discriminator.keepsProperty);
     }
-    const options = metadata.types.get(propertyName)?.options;
-    const keepsProperty = options?.keepDiscriminatorProperty === true;
-    return options?.discriminator && toResolved(getSubtypes(options.discriminator), keepsProperty);
+    const type = metadata.types.get(propertyName);
+    if (type?.options.discriminator === undefined) return undefined;
+    const { discriminator, keepDiscriminatorProperty } = type.options;
+    return toResolved(getSubtypes(discriminator, type), keepDiscriminatorProperty === true);
   }
 
   /**

@@ -220,3 +220,13 @@ describe('records', () => {
     expect(gallery.photos.cover).toEqual({ url: 'https://a.png' });
   });
 });
+
+it('a value that is no object stays as it is where a record is expected, for the validation to reject', () => {
+  class Report {
+    @Type(() => Number, { collection: Object })
+    scores: unknown;
+  }
+
+  expect(plainToInstance(Report, { scores: '5' }).scores).toBe('5');
+  expect(plainToInstance(Report, { scores: { a: '5' } }).scores).toEqual({ a: 5 });
+});

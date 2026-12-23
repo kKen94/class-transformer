@@ -42,7 +42,7 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
   with both decorator implementations. `scripts/readme-examples.mjs` declares the names the examples share, such as
   `User` and `userJson`, and the packages that an example imports but this repository does not install, such as
   `mongodb`. A block that cannot compile on its own, such as a fragment, gets the comment
-  `<!-- not compiled: <reason> -->` on the line before it.
+  `<!-- not compiled: <reason> -->` just before it.
 - **Size budgets.** `scripts/check-builds.mjs` bundles each entry of the package for the browser with esbuild, fails if
   a module of Node.js reaches the bundle, and holds the budgets of the bundle and of the tarball. A change that needs
   more raises the number in the same pull request, and says why.

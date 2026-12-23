@@ -54,11 +54,15 @@ describe('edge cases', () => {
   it('names the discriminator when an instance has no subtype', () => {
     const zoo = new Zoo();
     zoo.star = Object.assign(new Bird(), { name: 'Tweety' });
-    expect(() => instanceToPlain(zoo)).toThrow('The discriminator "kind" has no subtype for the class Bird.');
+    expect(() => instanceToPlain(zoo)).toThrow(
+      'The discriminator "kind" of Zoo.star has no subtype for the class Bird:',
+    );
 
     zoo.star = null;
     zoo.animals = [Object.assign(new Bird(), { name: 'Tweety' })];
-    expect(() => instanceToPlain(zoo)).toThrow('The discriminator "kind" has no subtype for the class Bird.');
+    expect(() => instanceToPlain(zoo)).toThrow(
+      'The discriminator "kind" of Zoo.animals has no subtype for the class Bird:',
+    );
   });
 
   it('transforms plain objects that have a property named constructor, and keeps it as data', () => {

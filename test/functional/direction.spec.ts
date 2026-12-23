@@ -1,6 +1,7 @@
 import {
   type ClassTransformOptions,
   defaultMetadataStorage,
+  Discriminator,
   Exclude,
   Expose,
   instanceToInstance,
@@ -180,4 +181,28 @@ describe('the direction option', () => {
     expect(instanceToPlain(user, options)).toEqual(instanceToPlain(user));
     expect(instanceToInstance(user, options)).toEqual(instanceToInstance(user));
   });
+});
+
+it('a subclass that gives a property another name is read back only where a discriminator tells the subclass', () => {
+  class Base {
+    @Expose()
+    id: number;
+  }
+  class Sub extends Base {
+    @Expose({ name: 'ID' })
+    override id = 1;
+  }
+  class Holder {
+    @Type(() => Base)
+    item: Base = new Sub();
+  }
+
+  const plain = instanceToPlain(new Holder());
+  expect(plain).toEqual({ item: { ID: 1 } });
+  expect(plainToInstance(Holder, plain, { direction: 'output' }).item.id).toBeUndefined();
+
+  Discriminator({ property: 'kind', subTypes: [{ name: 'sub', value: Sub }] })(Base);
+  const named = instanceToPlain(new Holder());
+  expect(named).toEqual({ item: { ID: 1, kind: 'sub' } });
+  expect(plainToInstance(Holder, named, { direction: 'output' })).toStrictEqual(new Holder());
 });

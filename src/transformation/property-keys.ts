@@ -46,7 +46,8 @@ function getOwnProperties(
 
 /**
  * Tells whether a key of a plain object that no `@Expose` in use names fills the property of its own name. A key that
- * an `@Expose` reserves does so only when the class has that property: with a decorator, or on its new instances.
+ * an `@Expose` reserves does so only when the class has that property: with a decorator of this library or of
+ * class-validator, or on its new instances.
  */
 function fillsItself(key: string, view: ClassView, newValue: object, options: ClassTransformOptions): boolean {
   if (view.reserved.has(key) && !view.properties.has(key) && !Object.hasOwn(newValue, key)) return false;
@@ -83,21 +84,25 @@ function getFilledProperties(
 }
 
 /**
- * Removes the properties of an instance of a subclass that the class named by its place leaves out.
+ * Removes the properties of an instance of a subclass that the class named by its place leaves out. In a plain object
+ * these are also the getters and the methods that only the subclass exposes, of which the class named knows nothing.
  *
  * @param keys - The properties of the instance.
+ * @param instance - The instance, when it becomes a plain object.
  * @param bound - What the decorators of the named class say.
  * @param options - The options of the transformation.
  * @param declared - The properties that `excludeExtraneousValues` keeps in the named class.
  */
 function keepWithin(
   keys: Map<string, PlainPath>,
+  instance: object | undefined,
   bound: ClassView,
   options: ClassTransformOptions,
   declared: ReadonlySet<string> | undefined,
 ): void {
   for (const property of keys.keys()) {
-    const isExtraneous = declared?.has(property) === false && !bound.exposed.has(property);
+    const isAdded = declared?.has(property) === false || (instance && !Object.hasOwn(instance, property));
+    const isExtraneous = isAdded && !bound.exposed.has(property);
     if (isExtraneous || plainPathOf(bound, property, options) === undefined) keys.delete(property);
   }
 }
@@ -131,7 +136,9 @@ export function getPropertyKeys(
     const path = keys.has(property) ? undefined : plainPathOf(view, property, options);
     if (path !== undefined) keys.set(property, path);
   }
-  if (bound !== undefined) keepWithin(keys, bound, options, finder?.find(bound, undefined).declared);
+  if (bound !== undefined) {
+    keepWithin(keys, toPlain ? value : undefined, bound, options, finder?.find(bound, undefined).declared);
+  }
   // Under a naming policy, two properties of the object may not take one name.
   if (toPlain && options.namingPolicy !== undefined) groupByName(view, keys, options.namingPolicy);
   // An index that @Expose() names, in a subclass of Array.

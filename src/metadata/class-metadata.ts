@@ -14,8 +14,8 @@ import { isOrExtends } from '../utils/index.js';
 import { type ClassDecorators, type ClassStrategy, type ClassView, createClassView, isInScope } from './class-view.js';
 import { getEntries, hasOwnMetadata } from './decorator-entries.js';
 import { sharedData } from './shared-data.js';
-import { filterSubtypes, getSubtypes, type Subtypes } from './subtypes.js';
-import { hasValidationRules } from './validation-rules.js';
+import { type DiscriminatorPlace, filterSubtypes, getSubtypes, type Subtypes } from './subtypes.js';
+import { getValidatedProperties } from './validation-rules.js';
 
 /** The decorators of a class itself, not of its ancestors, by kind, each list from the bottom one to the top one. */
 interface OwnDecorators {
@@ -70,8 +70,13 @@ function getStrategies({ exposes, excludes }: OwnDecorators): ClassStrategy[] {
  *
  * @param target - The class.
  * @param classes - The decorators of the class itself first, then those of its ancestors, the nearest first.
+ * @param validated - The properties with rules of class-validator.
  */
-function getDecorators(target: AnyClass, classes: readonly OwnDecorators[]): ClassDecorators {
+function getDecorators(
+  target: AnyClass,
+  classes: readonly OwnDecorators[],
+  validated: readonly string[],
+): ClassDecorators {
   const ancestorsFirst = [...classes.slice(1), ...classes.slice(0, 1)];
   const exposes = ancestorsFirst.flatMap(own => own.exposes.filter(isOnProperty));
   const excludes = ancestorsFirst.flatMap(own => own.excludes.filter(isOnProperty));
@@ -86,7 +91,7 @@ function getDecorators(target: AnyClass, classes: readonly OwnDecorators[]): Cla
     excludes,
     transforms,
     strategies: classes.flatMap(getStrategies),
-    properties: new Set(all.map(({ propertyName }) => propertyName)),
+    properties: new Set([...all.map(({ propertyName }) => propertyName), ...validated]),
   };
 }
 
@@ -110,6 +115,8 @@ function getDiscriminator(classes: readonly OwnDecorators[]): DiscriminatorMetad
 export interface Discriminating {
   /** The class that has the `@Discriminator`; undefined for the discriminator of a `@Type`. */
   readonly holder: AnyClass | undefined;
+  /** Where it is declared. */
+  readonly place: DiscriminatorPlace;
   /** Whether the instances keep the property that names their class. */
   readonly keepsProperty: boolean;
   /** Every class that it lists. */
@@ -117,6 +124,9 @@ export interface Discriminating {
   /** What `plainToInstance` accepts: of the hierarchy of a class, the class asked for and those that extend it. */
   readonly accepted: Subtypes;
 }
+
+/** How many views a class keeps for a direction: enough for the groups of the users that a server answers in turn. */
+const MAX_VIEWS = 8;
 
 /** A view, with the decorators limited to groups or versions that applied when it was made. */
 interface KeptView {
@@ -145,15 +155,16 @@ export class ClassMetadata {
   #discriminator: Discriminating | undefined;
   /** The groups and versions of the decorators that have any. */
   readonly #scopes: readonly ScopeOptions[];
-  /** The last view made for each pair of directions, without `ignoreDecorators` and with it. */
-  readonly #views: (KeptView | undefined)[] = [];
+  /** The last views made for each pair of directions, without `ignoreDecorators` and with it. */
+  readonly #views: KeptView[][] = [];
 
   constructor(target: AnyClass, chain: readonly AnyClass[]) {
     this.pending = chain.filter(cls => !hasOwnMetadata(cls));
     const classes = chain.map(getOwnDecorators);
     const hasDecorators = classes.some(own => Object.values(own).some((list: unknown[]) => list.length > 0));
-    this.isDecorated = hasDecorators || chain.some(hasValidationRules);
-    this.#decorators = getDecorators(target, classes);
+    const validated = chain.map(getValidatedProperties).filter(properties => properties !== undefined);
+    this.isDecorated = hasDecorators || validated.length > 0;
+    this.#decorators = getDecorators(target, classes, validated.flat());
     this.#discriminatorMetadata = getDiscriminator(classes);
     const { exposes, excludes, transforms, strategies } = this.#decorators;
     this.#scopes = [...exposes, ...excludes, ...transforms, ...strategies]
@@ -178,9 +189,10 @@ export class ClassMetadata {
   get discriminator(): Discriminating | undefined {
     if (this.#discriminator === undefined && this.#discriminatorMetadata !== undefined) {
       const { target: holder, options } = this.#discriminatorMetadata;
-      const all = getSubtypes(options);
+      const all = getSubtypes(options, this.#discriminatorMetadata);
       this.#discriminator = {
         holder,
+        place: this.#discriminatorMetadata,
         keepsProperty: options.keepDiscriminatorProperty === true,
         all,
         accepted: filterSubtypes(all, cls => isOrExtends(cls, this.#decorators.target)),
@@ -190,8 +202,8 @@ export class ClassMetadata {
   }
 
   /**
-   * What the decorators say in a transformation. A view is kept until the groups or the version of a transformation
-   * change which decorators apply: one for each group would never stop growing, since groups may come from requests.
+   * What the decorators say in a transformation. A view serves every transformation in whose groups and version the
+   * same decorators apply, and only the last few are kept: groups may come from requests.
    *
    * @param type - The direction of the transformation.
    * @param options - The options of the transformation.
@@ -201,12 +213,14 @@ export class ClassMetadata {
     const readsOutput = type === TransformationType.PLAIN_TO_CLASS && options.direction === 'output';
     const names = readsOutput ? TransformationType.CLASS_TO_PLAIN : type;
     const index = (3 * names + type) * 2 + (options.ignoreDecorators ? 1 : 0);
-    const kept = this.#views[index];
-    if (kept !== undefined && this.#scopes.every((scope, at) => isInScope(scope, options) === kept.applied[at])) {
-      return kept.view;
-    }
+    const views = (this.#views[index] ??= []);
+    const kept = views.find(({ applied }) =>
+      this.#scopes.every((scope, at) => isInScope(scope, options) === applied[at]),
+    );
+    if (kept !== undefined) return kept.view;
     const view = createClassView(this.#decorators, names, type, options);
-    this.#views[index] = { applied: this.#scopes.map(scope => isInScope(scope, options)), view };
+    views.push({ applied: this.#scopes.map(scope => isInScope(scope, options)), view });
+    if (views.length > MAX_VIEWS) views.shift();
     return view;
   }
 }

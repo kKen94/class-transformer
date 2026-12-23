@@ -2,9 +2,11 @@ import { runInNewContext } from 'node:vm';
 import {
   type ClassConstructor,
   type ClassTransformOptions,
+  defaultMetadataStorage,
   Discriminator,
   Exclude,
   Expose,
+  type ExposeOptions,
   instanceToInstance,
   instanceToInstanceAsync,
   instanceToPlain,
@@ -250,6 +252,53 @@ describe.each(toPlain)('%s and the values of other libraries', (_name, run) => {
       authors: [{ name: 'Ada' }],
       images: [{ kind: 'image', name: 'Sea', url: 'a.jpg' }],
       mixed: [{ name: 'Ada' }, { name: 'Sea', url: 'a.jpg' }],
+    });
+  });
+
+  it('gives the items of a list as those of an array where @Type names a class that converts values', async () => {
+    class Post {
+      @Type(() => Date)
+      dates = new Collection([new Date(0)], this);
+
+      @Type(() => Number)
+      scores = new Collection([1, 2], this);
+
+      @Type(({ value }) => (value instanceof Collection ? BigInt : Date))
+      ids = new Collection([5n], this);
+    }
+
+    expect(await run(new Post())).toEqual({ dates: [new Date(0)], scores: [1, 2], ids: ['5'] });
+  });
+
+  it('writes all that a value holds for a class named that only exposes, and only that for one with @Exclude()', async () => {
+    /** As the document of an object-document mapper, which keeps its data in a field of its own. */
+    class UserDocument {
+      _doc = { name: 'Ada', password: 'secret' };
+
+      get name(): string {
+        return this._doc.name;
+      }
+    }
+    class LooseDto {
+      @Expose()
+      name: string;
+    }
+    @Exclude()
+    class UserDto {
+      @Expose()
+      name: string;
+    }
+    class Post {
+      @Type(() => LooseDto)
+      loose: unknown = new UserDocument();
+
+      @Type(() => UserDto)
+      author: unknown = new UserDocument();
+    }
+
+    expect(await run(new Post())).toEqual({
+      loose: { _doc: { name: 'Ada', password: 'secret' }, name: 'Ada' },
+      author: { name: 'Ada' },
     });
   });
 
@@ -645,6 +694,31 @@ describe('a toJSON that returns a promise', () => {
   });
 });
 
+it('a toJSON that calls the transformation after an await is called again, while one that does so before is not', async () => {
+  class Late {
+    calls = 0;
+
+    async toJSON(): Promise<unknown> {
+      this.calls++;
+      await Promise.resolve();
+      return this.calls < 3 ? instanceToPlainAsync(this) : 'stopped';
+    }
+  }
+  class Early {
+    calls = 0;
+
+    async toJSON(): Promise<unknown> {
+      this.calls++;
+      const plain = instanceToPlain(this);
+      await Promise.resolve();
+      return plain;
+    }
+  }
+
+  expect(await instanceToPlainAsync(new Late())).toBe('stopped');
+  expect(await instanceToPlainAsync(new Early())).toEqual({ calls: 1 });
+});
+
 describe.each(toInstance)('%s and the values of other libraries', (_name, run) => {
   it('keeps them where no class is named, or their own, or one that they extend', async () => {
     class SpecialId extends ObjectId {}
@@ -695,6 +769,22 @@ describe.each(toInstance)('%s and the values of other libraries', (_name, run) =
     expect(order.other).toBe(id);
     expect(order.listed[0]).toBe(id);
     expect(order.listed[1]).toBe(special);
+  });
+
+  it('converts the items of a list where @Type names a class that converts values', async () => {
+    class Page {
+      @Type(() => Number)
+      scores: number[];
+
+      @Type(() => Date)
+      date: unknown;
+    }
+    const long = new Long();
+
+    const page = await run(Page, { scores: new Collection(['1', '2']), date: long });
+
+    expect(page.scores).toStrictEqual([1, 2]);
+    expect(page.date).toBe(long);
   });
 
   it('converts them to another class that their place names, as entities into the classes of a response', async () => {
@@ -904,6 +994,23 @@ describe.each(toCopy)('%s and the values of other libraries', (_name, run) => {
     expect(copy.decorated).toBeInstanceOf(Decorated);
     expect(copy.decorated).not.toBe(user.decorated);
     expect(copy.kept).toBe(user.kept);
+  });
+
+  it('makes an instance of the class that @Type names without arguments, unless an option says otherwise', async () => {
+    class Order {
+      @Type(() => Decimal)
+      total = new Decimal('1.50');
+    }
+    const order = new Order();
+    const attemptCopy = async (options?: ClassTransformOptions): Promise<Order> => (await run(order, options)) as Order;
+
+    await expect(attempt(() => attemptCopy())).rejects.toThrow('Invalid argument: undefined');
+    expect((await attemptCopy({ keepInstancesOf: [Decimal] })).total).toBe(order.total);
+    const createInstance: ClassTransformOptions['createInstance'] = (cls, source) =>
+      source instanceof Decimal ? new Decimal(source.text) : new cls();
+    const copy = await attemptCopy({ createInstance });
+    expect(copy.total).toEqual(order.total);
+    expect(copy.total).not.toBe(order.total);
   });
 
   it('keeps a list of another library, also when @Type names the class of its items', async () => {
@@ -1260,12 +1367,12 @@ describe('a class with rules of class-validator and without decorators of this l
   const METADATA = Reflect.get(Symbol, 'metadata') as symbol;
 
   /** Gives a class rules as a decorator of class-validator does with experimentalDecorators. */
-  const addShared = (cls: ClassConstructor<object>, data: object = { version: 2 }): void => {
-    Reflect.set(globalThis, VALIDATIONS, { validations: new Map([[cls, [{}]]]), ...data });
+  const addShared = (cls: ClassConstructor<object>, propertyName = 'permissions', data: object = {}): void => {
+    Reflect.set(globalThis, VALIDATIONS, { version: 2, validations: new Map([[cls, [{ propertyName }]]]), ...data });
   };
   /** Gives a class rules as a standard decorator of class-validator does. */
-  const addToClass = (cls: ClassConstructor<object>): void => {
-    Object.defineProperty(cls, METADATA, { value: { [ENTRIES]: [{}] }, configurable: true });
+  const addToClass = (cls: ClassConstructor<object>, propertyName = 'permissions'): void => {
+    Object.defineProperty(cls, METADATA, { value: { [ENTRIES]: [{ propertyName }] }, configurable: true });
   };
 
   afterEach(() => {
@@ -1315,13 +1422,13 @@ describe('a class with rules of class-validator and without decorators of this l
     [
       'the data of another version',
       cls => {
-        addShared(cls, { version: 3 });
+        addShared(cls, 'permissions', { version: 3 });
       },
     ],
     [
       'data without a Map of rules',
       cls => {
-        addShared(cls, { version: 2, validations: { has: () => true } });
+        addShared(cls, 'permissions', { validations: { has: () => true, get: () => [] } });
       },
     ],
     [
@@ -1343,5 +1450,36 @@ describe('a class with rules of class-validator and without decorators of this l
 
     expect(instanceToInstance({ user }).user).toBe(user);
     expect(instanceToPlain({ user })).toEqual({ user: 'toJSON' });
+  });
+
+  // The names of the properties that the rules check, which a field without a value may not show on an instance.
+  it.each([
+    ['on the global object', addShared],
+    ['on the class', addToClass],
+  ])('has the properties that the rules name, whatever else names their keys: rules %s', (_place, addRules) => {
+    const makeClass = (options: ExposeOptions, excluded = false): ClassConstructor<Record<string, unknown>> => {
+      // Its fields leave no trace on the instances, as without useDefineForClassFields.
+      class Item {}
+      Expose(options)(Item.prototype, 'a');
+      if (excluded) Exclude()(Item.prototype, 'a');
+      addRules(Item, 'b');
+      return Item as ClassConstructor<Record<string, unknown>>;
+    };
+
+    for (const [make, options] of [
+      [() => makeClass({ name: 'b' }, true), {}],
+      [() => makeClass({ name: 'b', groups: ['admin'] }), {}],
+      [() => makeClass({ name: 'b', until: 2 }), { version: 3 }],
+      [() => makeClass({ path: ['b', 'x'] }), {}],
+      [() => makeClass({ name: 'b' }), { direction: 'output' }],
+    ] as const) {
+      const cls = make();
+      expect(defaultMetadataStorage.findPlainPlace(cls, 'b', 0, options)?.path).toEqual(['b']);
+      expect(plainToInstance(cls, { b: 1 }, options).b).toBe(1);
+      class Sub extends cls {}
+      expect(plainToInstance(Sub, { b: 1 }, options).b).toBe(1);
+    }
+    // The name of an @Expose in use fills only the property that has it, in the input.
+    expect(plainToInstance(makeClass({ name: 'b' }), { b: 1 })).toEqual({ a: 1 });
   });
 });

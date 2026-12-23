@@ -4,7 +4,8 @@ import { getSubtypes } from '../metadata/subtypes.js';
 import { type AnyObject, classOf, isObject, isOrExtends, isPlainObject, isPromise } from '../utils/index.js';
 import { type AnyCollection, isBuiltInValue, isCollection, isDateOrURL } from './built-in-values.js';
 import { type ClassFinder, findInChain } from './class-finder.js';
-import { isCollectionSubclass } from './instances.js';
+import { isConversionTarget } from './conversions.js';
+import { isCollectionSubclass, namedClassOf } from './instances.js';
 import type { ValueType } from './value-types.js';
 
 /**
@@ -122,14 +123,14 @@ export class ForeignValues {
    *
    * @param value - The object, which is no plain object, no collection and no built-in value.
    * @param own - The class that it is an instance of, if any.
-   * @param named - The class that its place names, if any.
+   * @param type - The class that its place gives, if any.
    * @param place - What its place says of it.
    * @param isGiven - Whether it was given to the transformation, by itself or in an array.
    */
   treatmentOf(
     value: AnyObject,
     own: AnyClass | undefined,
-    named: AnyClass | undefined,
+    type: ValueType['type'],
     { discriminator }: ValueType,
     isGiven: boolean,
   ): Treatment {
@@ -139,11 +140,14 @@ export class ForeignValues {
     const isData = own === undefined && !isIterable(value);
     if (toClass && (isData || isGiven)) return 'walk';
 
+    const named = namedClassOf(type, toClass);
     const isListed = own !== undefined && discriminator !== undefined && this.#isListed(own, discriminator);
     const isNamed = own !== undefined && named !== undefined && isOrExtends(own, named);
     // Whether its place names a class, and another one than its own.
     const isOther = discriminator === undefined ? named !== undefined && !isNamed : !isListed;
-    const isList = isOther && isIterable(value);
+    // A class that converts values, such as Date, names those of a list, and says nothing of any other object.
+    const isOfConverted = discriminator === undefined && isConversionTarget(type);
+    const isList = (isOther || isOfConverted) && isIterable(value);
     if (this.#type === TransformationType.CLASS_TO_PLAIN) {
       if (isList) return 'list';
       if (discriminator !== undefined || !hasToJSON(value) || running.has(value)) return 'walk';
@@ -160,7 +164,7 @@ export class ForeignValues {
   }
 
   #isListed(cls: AnyClass, discriminator: NonNullable<ValueType['discriminator']>): boolean {
-    const { names } = getSubtypes(discriminator);
+    const { names } = getSubtypes(discriminator.options.discriminator, discriminator);
     return findInChain(cls, current => names.has(current)) !== undefined;
   }
 

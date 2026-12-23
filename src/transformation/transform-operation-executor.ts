@@ -1,7 +1,7 @@
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
 import type { ClassView, PlainPath } from '../metadata/class-view.js';
-import { type AnyObject, classOf, isObject, isPlainObject } from '../utils/index.js';
+import { type AnyObject, classOf, isObject, isPlainObject, toPropertyKey } from '../utils/index.js';
 import {
   addOnceSettled,
   addTo,
@@ -48,7 +48,7 @@ import {
   type WriteRules,
 } from './object-writes.js';
 import { PathWriter, readPath } from './path-writer.js';
-import { Pending, settled } from './pending.js';
+import { Pending, quiet, settled } from './pending.js';
 import { Position } from './position.js';
 import { getPropertyKeys, getStateKeys } from './property-keys.js';
 import { getElementType, getGivenType, getValueType, isRecordSource, NO_TYPE, type ValueType } from './value-types.js';
@@ -86,6 +86,8 @@ export class TransformOperationExecutor {
   readonly #call: TransformCall;
   /** Set once an async transformation has failed or aborted: the work still to come is then skipped. */
   #stopped = false;
+  /** The promises that the part of a sync transformation that is running has made. */
+  #made: Promise<unknown>[] = [];
   /** The values that the new objects go without. */
   readonly #rules: WriteRules;
   /** Finds what else chooses the keys of the instances of classes, when an option turns it on. */
@@ -146,9 +148,23 @@ export class TransformOperationExecutor {
    */
   run(): unknown {
     try {
-      return this.#transformItem(this.#given, this.#givenType);
+      return this.#runPart(() => this.#transformItem(this.#given, this.#givenType));
     } catch (error) {
       throw this.#position.locate(error);
+    }
+  }
+
+  /**
+   * Runs the transformation, or the part of it that waited for a promise. When it throws, nobody gets the promises that
+   * it has made: a rejection of one of them is no unhandled one, since the promise that it comes from is the caller's.
+   */
+  #runPart(run: () => unknown): unknown {
+    this.#made = [];
+    try {
+      return run();
+    } catch (error) {
+      for (const promise of this.#made) void quiet(promise);
+      throw error;
     }
   }
 
@@ -222,7 +238,7 @@ export class TransformOperationExecutor {
     }
     const own = isPlain ? undefined : ownClassOf(value);
     const named = namedClassOf(type, this.#toClass);
-    switch (isPlain ? 'walk' : this.#foreign.treatmentOf(value, own, named, place, this.#position.isGiven)) {
+    switch (isPlain ? 'walk' : this.#foreign.treatmentOf(value, own, type, place, this.#position.isGiven)) {
       case 'keep':
         return value;
       case 'json':
@@ -287,7 +303,7 @@ export class TransformOperationExecutor {
     const promise = Promise.resolve(settled(value)).then(
       data => {
         if (this.#stopped) return undefined;
-        const result = here(() => settled(then(data)));
+        const result = here(() => this.#runPart(() => settled(then(data))));
         return this.#async ? result : unlessSkipped(result);
       },
       (error: unknown) => {
@@ -298,7 +314,9 @@ export class TransformOperationExecutor {
         });
       },
     );
-    return this.#async ? new Pending(promise) : promise;
+    if (this.#async) return new Pending(promise);
+    this.#made.push(promise);
+    return promise;
   }
 
   /**
@@ -359,11 +377,13 @@ export class TransformOperationExecutor {
     const newValue = this.#toPlain ? {} : newCollection(this.#options, cls ?? Map, value);
     const walk = newWalk(value, newValue, NO_CLASS, this.#rules, !this.#toPlain);
     for (const key of map === undefined ? Object.keys(value) : [...map.keys()]) {
+      const newKey = this.#toPlain ? toPropertyKey(key) : key;
       // A key named __proto__ would set the prototype of the new object: only a Map keeps such an entry.
-      if (key === '__proto__' && this.#toPlain) continue;
-      this.#position.moveTo(Array.isArray(key) ? String(key) : key);
+      if (newKey === '__proto__' && this.#toPlain) continue;
+      // A list is the keys of a path: one that is a key is put in a list of its own.
+      this.#position.moveTo(Array.isArray(newKey) ? [newKey] : newKey);
       const item = map === undefined ? (value as AnyObject)[key as string] : map.get(key);
-      this.#write(walk, key, this.#transformItem(item, place));
+      this.#write(walk, newKey, this.#transformItem(item, place));
     }
     const filled = finishWalk(walk);
     const result = isCollectionSubclass(cls) ? this.#completeCollection(value, newValue, cls, filled) : filled;
@@ -459,11 +479,25 @@ export class TransformOperationExecutor {
       if (typeof path === 'string') continue;
       this.#position.moveTo(path);
       if (writer === undefined) {
-        if (takesKey(walk, property, false)) this.#transformProperty(walk, property, property, readPath(value, path));
+        if (takesKey(walk, property, false))
+          this.#write(walk, property, this.#valueAtPath(walk, property, value, path));
         continue;
       }
       writeAtPath(walk, writer, property, path, this.#propertyValue(walk, property, value[property]));
     }
+  }
+
+  /**
+   * The new value of a property whose value is at a path of an object. An async transformation waits for the promises
+   * on the way.
+   */
+  #valueAtPath(walk: Walk, property: string, object: AnyObject, path: readonly string[]): unknown {
+    const isAwaited = (value: unknown): value is PromiseLike<unknown> => this.#async && this.#foreign.isAwaited(value);
+    const { value, rest } = readPath(object, path, isAwaited);
+    if (rest.length === 0) return this.#propertyValue(walk, property, value);
+    return this.#later(value as PromiseLike<unknown>, data =>
+      this.#valueAtPath(walk, property, isPlainObject(data) ? data : {}, rest),
+    );
   }
 
   /** Transforms a property of an object, whose value is `rawValue`, and sets the result on the new object. */
@@ -530,12 +564,14 @@ export class TransformOperationExecutor {
   /**
    * The value of a property of a new instance that the plain object does not hold: what the custom transformations make
    * of the one that the instance has, its default. `SKIPPED` when they leave it as it is: the instance keeps it, and no
-   * setter receives it.
+   * setter receives it. Without custom transformations nothing reads it: its getter may need a value set before.
    */
   #defaultValue({ newValue, view, value: object }: Walk, property: string): unknown {
+    const isThere = property in newValue;
+    if (view?.transforms.has(property) !== true) return isThere ? SKIPPED : undefined;
     const value = (newValue as AnyObject)[property];
     const transformed = applyCustomTransforms(this.#call, value, view, property, object);
-    return transformed === value && property in newValue ? SKIPPED : transformed;
+    return transformed === value && isThere ? SKIPPED : transformed;
   }
 
   /**

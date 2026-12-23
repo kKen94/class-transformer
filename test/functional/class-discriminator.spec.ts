@@ -241,7 +241,8 @@ describe.each(transformations)('%s and @Discriminator() on a class', (_name, run
   });
 
   it('refuses a class of the hierarchy that is not listed, whatever the value', async () => {
-    const message = 'The discriminator "type" has no subtype for the class Wolf.';
+    const message =
+      'The discriminator "type" of @Discriminator() on Animal has no subtype for the class Wolf: add Wolf to its subTypes.';
     class Holder {
       @Type(() => Wolf)
       wolf: Wolf;
@@ -253,7 +254,7 @@ describe.each(transformations)('%s and @Discriminator() on a class', (_name, run
       await expect(run(Wolf, plain)).rejects.not.toBeInstanceOf(DiscriminatorError);
     }
     expect(await run(Holder, { wolf: null })).toStrictEqual(make(Holder, { wolf: null }));
-    await expect(run(Puppy, { type: 'dog' })).rejects.toThrow('has no subtype for the class Puppy.');
+    await expect(run(Puppy, { type: 'dog' })).rejects.toThrow('has no subtype for the class Puppy:');
   });
 
   it('leaves the property out of the instances, unless keepDiscriminatorProperty', async () => {
@@ -355,8 +356,8 @@ describe('the list of a discriminator', () => {
   class Circle {}
   class Square {}
 
-  /** The two ways to declare one: on a class, and on a property. */
-  const declarations: [string, (discriminator: DiscriminatorDescriptor) => () => unknown][] = [
+  /** The two ways to declare one, on a class and on a property, with how the errors tell where. */
+  const declarations: [string, (discriminator: DiscriminatorDescriptor) => () => unknown, string][] = [
     [
       '@Discriminator()',
       discriminator => {
@@ -364,6 +365,7 @@ describe('the list of a discriminator', () => {
         class Shape {}
         return () => plainToInstance(Shape, { kind: 'circle' });
       },
+      '@Discriminator() on Shape',
     ],
     [
       '@Type()',
@@ -374,10 +376,11 @@ describe('the list of a discriminator', () => {
         }
         return () => plainToInstance(Drawing, { shape: { kind: 'circle' } }).shape;
       },
+      'Drawing.shape',
     ],
   ];
 
-  describe.each(declarations)('of %s', (_name, declare) => {
+  describe.each(declarations)('of %s', (_name, declare, place) => {
     it('comes from its function at the first use, once', () => {
       const subTypes = jest.fn(() => [{ name: 'square', value: Square }]);
       const use = declare({ property: 'kind', subTypes, fallback: () => Circle });
@@ -405,48 +408,59 @@ describe('the list of a discriminator', () => {
       expect(subTypes).toHaveBeenCalledTimes(3);
     });
 
-    it.each<[string, unknown, string]>([
+    const missing = 'its subTypes function gives none for it, so check the import of the class.';
+
+    it.each<[string, unknown, string, string?]>([
       [
         'an item whose class is not defined yet',
         [{ name: 'circle', value: undefined }],
-        'The discriminator "kind" has a subtype without a class, "circle": with circular imports, give subTypes as a ' +
-          'function.',
+        'a subtype without a class, "circle": with circular imports, give subTypes as a function.',
+        `a subtype without a class, "circle": ${missing}`,
       ],
       [
         'an item without a class and without a name',
         [{ name: 'square', value: Square }, null],
-        'The discriminator "kind" has a subtype without a class, item 1: with circular imports, give subTypes as a ' +
-          'function.',
+        'a subtype without a class, item 1: with circular imports, give subTypes as a function.',
+        `a subtype without a class, item 1: ${missing}`,
       ],
       [
         'an item without a name',
         [{ value: Circle }],
-        'The discriminator "kind" has a subtype without a name, Circle: give it a string or a number.',
+        'a subtype without a name, Circle: give it a string or a number.',
       ],
       [
         'an item whose name is no string and no number',
         [{ name: null, value: Circle }],
-        'The discriminator "kind" has a subtype without a name, Circle: give it a string or a number.',
+        'a subtype without a name, Circle: give it a string or a number.',
       ],
-      [
-        'no list',
-        { circle: Circle },
-        'The discriminator "kind" takes a list of subtypes, or a function that returns one.',
-      ],
-    ])('is refused when it is read, with %s', (_case, list, message) => {
+    ])('is refused when it is read, with %s', (_case, list, found, foundByFunction = found) => {
       const given = list as DiscriminatorSubType[];
-      for (const subTypes of [given, () => given]) {
+      for (const [subTypes, what] of [
+        [given, found],
+        [() => given, foundByFunction],
+      ] as const) {
         const use = declare({ property: 'kind', subTypes });
+        const error = new TypeError(`The discriminator "kind" of ${place} has ${what}`);
 
-        expect(use).toThrow(new TypeError(message));
-        expect(use).toThrow(new TypeError(message));
+        expect(use).toThrow(error);
+        expect(use).toThrow(error);
+      }
+    });
+
+    it('is refused when it is read, when it is no list', () => {
+      const given = { circle: Circle } as unknown as DiscriminatorSubType[];
+      const message = `The discriminator "kind" of ${place} takes a list of subtypes, or a function that returns one.`;
+
+      for (const subTypes of [given, () => given]) {
+        expect(declare({ property: 'kind', subTypes })).toThrow(new TypeError(message));
       }
     });
 
     it('is refused when its fallback gives no class', () => {
       const use = declare({ property: 'kind', subTypes: [], fallback: () => undefined as never });
 
-      expect(use).toThrow(new TypeError('The fallback of the discriminator "kind" gives no class.'));
+      const message = `The discriminator "kind" of ${place} has a fallback that gives no class: check the import of the class.`;
+      expect(use).toThrow(new TypeError(message));
     });
 
     it.each(['', '__proto__', 1, undefined, null])('takes no property named %p, when it is applied', property => {
@@ -496,7 +510,9 @@ describe('the list of a discriminator', () => {
     }
 
     expect(() => plainToInstance(Drawing, { shape: {} })).toThrow(
-      new TypeError('The discriminator "kind" has no subtypes.'),
+      new TypeError(
+        'The discriminator "kind" of Drawing.shape has no subtypes: add the classes of its values to its subTypes.',
+      ),
     );
   });
 

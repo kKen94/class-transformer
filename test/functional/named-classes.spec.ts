@@ -404,3 +404,53 @@ describe('plainToInstance and the class of an instance in the plain object', () 
     }
   });
 });
+
+describe('what a subclass adds, where its place names the class that it extends', () => {
+  class User {
+    id = 1;
+  }
+  class Staff extends User {
+    team = 'a';
+
+    @Expose()
+    get salary(): number {
+      return 5000;
+    }
+
+    @Expose()
+    describe(): string {
+      return 'private';
+    }
+  }
+  class Post {
+    @Type(() => User)
+    author: User = new Staff();
+
+    @Type(() => Staff)
+    editor: User = new Staff();
+  }
+
+  it.each(toPlain)('goes out of %s when it is a field, never a getter or a method', async (_name, run) => {
+    expect(await run(new Post())).toEqual({
+      author: { id: 1, team: 'a' },
+      editor: { id: 1, team: 'a', salary: 5000, describe: 'private' },
+    });
+  });
+
+  it.each(toCopy)('comes along in the copy that %s makes, accessors included', async (_name, run) => {
+    class Account extends User {
+      #balance = 0;
+
+      @Expose()
+      get balance(): number {
+        return this.#balance;
+      }
+      set balance(value: number) {
+        this.#balance = value;
+      }
+    }
+    const post = make(Post, { author: make(Account, { balance: 7 }) });
+
+    expect((await run(post)) as Post).toMatchObject({ author: { id: 1, balance: 7 } });
+  });
+});

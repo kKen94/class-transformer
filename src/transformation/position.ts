@@ -6,6 +6,15 @@ import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error
 /** What stands for the key of an object being walked until the first of its values is transformed. */
 const NO_KEY = Symbol('no key');
 
+/** The text of a key of a `Map`: one that has none, such as an object without a prototype, is named by its kind. */
+function textOf(key: unknown): string {
+  try {
+    return String(key);
+  } catch {
+    return Object.prototype.toString.call(key);
+  }
+}
+
 /**
  * Where one transformation is in the value that it was given: how deep, inside which objects, and under which keys.
  */
@@ -126,6 +135,6 @@ export class Position {
       .slice(0, this.#depth)
       .flat()
       .filter(key => key !== NO_KEY)
-      .map(key => (typeof key === 'number' ? key : String(key)));
+      .map(key => (typeof key === 'number' ? key : textOf(key)));
   }
 }

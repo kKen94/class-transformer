@@ -6,6 +6,7 @@ import {
   MaxDepthExceededError,
   plainToInstance,
   Transform,
+  type TransformFnParams,
 } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 
@@ -202,4 +203,21 @@ describe('circular reference problem', () => {
       expect(() => instanceToPlain(folder())).toThrow(MaxDepthExceededError);
     });
   });
+});
+
+it('the functions of a property that the circular check leaves out do not run', () => {
+  const run = jest.fn(({ value }: TransformFnParams) => value);
+  class Node {
+    id: number;
+
+    @Transform(run)
+    parent: unknown;
+  }
+  const plain: Record<string, unknown> = { id: 1 };
+  plain.parent = plain;
+
+  expect(plainToInstance(Node, plain, { enableCircularCheck: true })).toStrictEqual(
+    Object.assign(new Node(), { id: 1 }),
+  );
+  expect(run).not.toHaveBeenCalled();
 });

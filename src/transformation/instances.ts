@@ -175,14 +175,14 @@ function getPropertyDescriptor(object: object, key: PropertyKey): PropertyDescri
 }
 
 /**
- * Tells whether a member of a new instance must be left as it is, when transforming to a class: a method, or an
- * accessor without a setter.
+ * Tells whether a member of a new instance must be left as it is, when transforming to a class: a method, an accessor
+ * without a setter, or a field that holds a function. No getter runs: one may need what its setter has yet to store.
  */
 function isProtectedMember(newValue: AnyObject, key: string): boolean {
   const prototype: unknown = Object.getPrototypeOf(newValue);
   // Most properties are fields, which the prototype chain does not have: only its members need their descriptor.
   if (isObject(prototype) && key in prototype && !getPropertyDescriptor(prototype, key).set) return true;
-  return newValue[key] instanceof Function;
+  return Object.getOwnPropertyDescriptor(newValue, key)?.value instanceof Function;
 }
 
 /**

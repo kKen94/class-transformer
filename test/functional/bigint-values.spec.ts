@@ -260,3 +260,13 @@ describe.each(toCopy)('a bigint in %s', (_name, run) => {
     expect(await run(id)).toBe(id);
   });
 });
+
+it('a typed array of bigints gives the list of their texts in a plain object, and a copy keeps its class', () => {
+  class Report {
+    ids = new BigInt64Array([1n, -2n]);
+    sizes = new BigUint64Array([3n]);
+  }
+
+  expect(JSON.stringify(instanceToPlain(new Report()))).toBe('{"ids":["1","-2"],"sizes":["3"]}');
+  expect(instanceToInstance(new Report())).toEqual(new Report());
+});

@@ -55,20 +55,22 @@ at the properties with `@Expose()` that have no `@Type`, or have `@Type(() => Ob
 - `plainToInstance` takes whatever object a client sends for them, such as `{ "$gt": "" }` in the place of a string.
   Give them a rule of class-validator, the `@Type` of a class or a `@Transform`.
 - `instanceToPlain` writes all that they hold. The model of a database library goes out as its `toJSON()` writes it, a
-  password hash included. Name with `@Type` a class that exposes only what may go out.
+  password hash included. Name with `@Type` a class that has `@Exclude()` and exposes what may go out: without the
+  `@Exclude()`, every property of the model goes out.
 
-**Defaults of exposed properties.** Search for the properties that have both `@Expose` and an initializer:
+**Defaults of exposed properties.** Search for the properties that have both `@Expose` and an initializer, and look at
+the constructors of the classes with `@Expose`, and at your `createInstance` function, for the values that they give:
 
 ```bash
 grep -rnA3 '@Expose(' src | grep ' = '
 ```
 
-`plainToInstance` keeps the initializer when the plain object lacks the property, or holds it as `undefined`. Before,
-the property became `undefined`, unless `exposeDefaultValues` was true: that option is gone, so remove it.
+`plainToInstance` keeps such a value when the plain object lacks the property, or holds it as `undefined`. Before, the
+property became `undefined`, unless `exposeDefaultValues` was true: that option is gone, so remove it.
 
 - A rule such as `@IsDefined()` now accepts an object without the property.
 - The body of a partial update now holds the defaults of what the client left out, and would write them over the values
-  that are stored: remove the initializers from such a class.
+  that are stored: remove the defaults from such a class.
 - The `@Transform` functions receive the default as `value`. One that looks for `undefined` there, to read another key,
   reads `obj` instead: `({ value, obj }) => obj.email ?? obj.mail ?? value`.
 
@@ -98,21 +100,23 @@ clean a value, such as one that masks the number of a card: `instanceToPlain` no
 
 ### The other changes
 
-| What you have                                            | What 2.0 does                                                                      | What to do                                                            |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| a property that holds a function, sent on purpose        | leaves it out; before, it sent what the function returns                           | give the property `@Expose()`                                         |
-| objects with an unknown discriminator name, or none      | throws a `DiscriminatorError`; before, it made an instance of the class of `@Type` | answer 400 Bad Request, or add a `fallback`                           |
-| a type function next to a `discriminator`                | never calls it                                                                     | to choose the class yourself, drop the discriminator and read `value` |
-| `subTypes` that are empty, or lack a class or a name     | throws a `TypeError`                                                               | complete the list                                                     |
-| an instance of a subclass under `@Type(() => Base)`      | follows the names and the types of the subclass, and keeps its class in a copy     | check the output, which never shows more than before                  |
-| several `@Expose` on one property                        | uses the top one of those that apply; before, only the top one counted             | check the names that the others give                                  |
-| `@Expose({ name })` on a class                           | throws a `TypeError`                                                               | remove the name, which had no effect                                  |
-| an instance of a class without decorators, in a property | keeps it in a copy and in `plainToInstance`; before, it made a new one             | give the class a decorator to have a new one                          |
-| `exposeUnsetFields: false`                               | leaves the fields that hold `undefined` out of the instances too                   | check the code that reads their keys                                  |
-| a `bigint` that `instanceToPlain` writes                 | gives its text; before, `JSON.stringify` threw an error, or ran your `toJSON`      | check the code and the clients that read a `bigint` or a number there |
-| `defaultMetadataStorage`                                 | has other methods                                                                  | see the next table                                                    |
-| code that writes the shared metadata                     | reads another key and another form                                                 | follow [the README](README.md#data-shared-with-other-libraries)       |
-| tests that call a `@Transform` or `@Type` function       | gives a `context` to both, and a `value` to that of `@Type`                        | add them to the parameter                                             |
+| What you have                                                    | What 2.0 does                                                                                      | What to do                                                                    |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| a property that holds a function, sent on purpose                | leaves it out; before, it sent what the function returns                                           | give the property `@Expose()`                                                 |
+| objects with an unknown discriminator name, or none              | throws a `DiscriminatorError`; before, it made an instance of the class of `@Type`                 | answer 400 Bad Request, or add a `fallback`                                   |
+| a type function next to a `discriminator`                        | never calls it                                                                                     | to choose the class yourself, drop the discriminator and read `value`         |
+| `subTypes` that are empty, or lack a class or a name             | throws a `TypeError`                                                                               | complete the list                                                             |
+| an instance of a subclass under `@Type(() => Base)`              | follows the names and the types of the subclass, and keeps its class in a copy                     | check the names in the output, which never shows more than before             |
+| a `@Transform` on a property with `@Expose({ path })`            | also runs when the path is missing, with the default or `undefined` as `value`; before, it did not | check the value before you use it, or the function throws an error            |
+| a property declared as `bigint`, with `enableImplicitConversion` | holds a `bigint`; before, it held the text or the number of the plain object                       | check the code that reads it: `JSON.stringify` throws an error for a `bigint` |
+| several `@Expose` on one property                                | uses the top one of those that apply; before, only the top one counted                             | check the names that the others give                                          |
+| `@Expose({ name })` on a class                                   | throws a `TypeError`                                                                               | remove the name, which had no effect                                          |
+| an instance of a class without decorators, in a property         | keeps it in a copy and in `plainToInstance`; before, it made a new one                             | give the class a decorator to have a new one                                  |
+| `exposeUnsetFields: false`                                       | leaves the fields that hold `undefined` out of the instances too                                   | check the code that reads their keys                                          |
+| a `bigint` that `instanceToPlain` writes                         | gives its text; before, `JSON.stringify` threw an error, or ran your `toJSON`                      | check the code and the clients that read a `bigint` or a number there         |
+| `defaultMetadataStorage`                                         | has other methods                                                                                  | see the next table                                                            |
+| code that writes the shared metadata                             | reads another key and another form                                                                 | follow [the README](README.md#data-shared-with-other-libraries)               |
+| tests that call a `@Transform` or `@Type` function               | gives a `context` to both, and a `value` to that of `@Type`                                        | add them to the parameter                                                     |
 
 `defaultMetadataStorage` tells what the decorators mean in a transformation, no longer how they were written:
 
@@ -197,8 +201,7 @@ None of these gives an error when you compile. In the values that come in:
 - **Dates need an offset.** A string becomes a `Date` when it is a date-time of RFC 3339, such as
   `2026-12-16T10:00:00Z`. To take one without a time, such as `2026-12-25`, convert it with a `@Transform`:
   [Converting date strings into Date objects](README.md#converting-date-strings-into-date-objects) has the function.
-- **`@Type(() => URL)` makes a `URL`, and `@Type(() => BigInt)` a `bigint`,** of a string that holds one. In 0.5 the
-  string stayed.
+- **`@Type(() => URL)` makes a `URL`** of a string that holds one. In 0.5 the string stayed.
 - **`@Expose({ name })` keeps to its options.** `plainToInstance` reads the property only in the `groups` and the
   versions of the decorator, and under its name only. With `toClassOnly` or `toPlainOnly`, the name holds in that
   direction only.

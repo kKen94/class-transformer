@@ -695,3 +695,14 @@ describe('the groups of the transformations of a class', () => {
     });
   });
 });
+
+it('each version gets its own properties, however many versions take turns', () => {
+  const versions = Array.from({ length: 12 }, (_item, index) => index);
+  class Release {}
+  for (const version of versions) Expose({ since: version, until: version + 1 })(Release.prototype, `in${version}`);
+  const plain = Object.fromEntries(versions.map(version => [`in${version}`, version]));
+
+  for (const version of [...versions, ...versions, 0, 1, 0, 1]) {
+    expect(plainToInstance(Release, plain, { version })).toEqual({ [`in${version}`]: version });
+  }
+});

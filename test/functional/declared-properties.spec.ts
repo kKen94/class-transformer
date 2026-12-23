@@ -175,3 +175,20 @@ describe('excludeExtraneousValues and the declared properties', () => {
     expect(instanceToPlain(new Strict('ada'), options)).toEqual({ id: 0 });
   });
 });
+
+it('the declared properties of an object are those of its own instance, which createInstance may make otherwise', () => {
+  class Item {}
+  const plain = [
+    { kind: 'book', pages: 1, legs: 1 },
+    { kind: 'chair', pages: 2, legs: 2 },
+  ];
+
+  const items = plainToInstance(Item, plain, {
+    excludeExtraneousValues: true,
+    strategy: 'exposeAll',
+    createInstance: (cls, source) =>
+      Object.assign(new cls(), (source as { kind: string }).kind === 'book' ? { pages: 0 } : { legs: 0 }),
+  });
+
+  expect(items.map(item => ({ ...item }))).toEqual([{ pages: 1 }, { legs: 2 }]);
+});

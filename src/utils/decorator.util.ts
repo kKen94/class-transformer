@@ -17,11 +17,15 @@ function rejectMember(decorator: string, member: string, name: string | symbol):
   );
 }
 
+function rejectClass(decorator: string): never {
+  throw new TypeError(`@${decorator}() cannot decorate a class: give it to its properties.`);
+}
+
 /**
  * The property a standard decorator applies to. Only public instance properties are transformed.
  */
 export function getPropertyName(decorator: string, context: DecoratorContext): string {
-  if (context.kind === 'class') throw new TypeError(`@${decorator}() cannot decorate a class.`);
+  if (context.kind === 'class') rejectClass(decorator);
   if (context.private) rejectMember(decorator, 'private', context.name);
   if (context.static) rejectMember(decorator, 'static', context.name);
   if (typeof context.name === 'symbol') rejectMember(decorator, 'symbol-named', context.name);
@@ -38,7 +42,10 @@ export function getLegacyMember(
   target: unknown,
   key: unknown,
 ): { target: AnyClass; propertyName: string } {
-  if (typeof target === 'function') rejectMember(decorator, 'static', key as string | symbol);
+  if (typeof target === 'function') {
+    if (key === undefined) rejectClass(decorator);
+    rejectMember(decorator, 'static', key as string | symbol);
+  }
   if (typeof key === 'symbol') rejectMember(decorator, 'symbol-named', key);
   return { target: (target as object).constructor as AnyClass, propertyName: String(key) };
 }

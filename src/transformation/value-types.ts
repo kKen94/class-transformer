@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
 import { TransformationType } from '../constants/transformation-type.constant.js';
-import type { AnyClass, ClassTransformOptions, DiscriminatorDescriptor, TypeMetadata } from '../interfaces/index.js';
+import type { AnyClass, ClassTransformOptions, TypeMetadata } from '../interfaces/index.js';
 import { type AnyObject, getDesignType, isObject, isPromise } from '../utils/index.js';
 import { isBuiltInValue, isCollection, isCollectionClass, isDateOrURL } from './built-in-values.js';
 import type { Walk } from './object-writes.js';
@@ -8,6 +8,15 @@ import { TypeHelp } from './type-help.js';
 
 /** A class that a place names for its values, or `BigInt`, which is no constructor, for the `bigint` values. */
 type NamedClass = AnyClass | BigIntConstructor;
+
+/** The `@Type` of a property that has a discriminator. */
+type DiscriminatedType = TypeMetadata & {
+  readonly options: { readonly discriminator: NonNullable<TypeMetadata['options']['discriminator']> };
+};
+
+function hasDiscriminator(metadata: TypeMetadata): metadata is DiscriminatedType {
+  return metadata.options.discriminator !== undefined;
+}
 
 /**
  * What the place of a value says of it: a property, or the elements of its collection, which all have one description.
@@ -17,8 +26,8 @@ export interface ValueType {
   readonly type: NamedClass | undefined;
   /** Asks the type function for the class of one value: set only when its first answer read the value. */
   readonly typeOf: ((value: unknown) => NamedClass | undefined) | undefined;
-  /** The discriminator of the `@Type` of the property, which comes before the one of a class. */
-  readonly discriminator: DiscriminatorDescriptor | undefined;
+  /** The `@Type` of the property when it has a discriminator, which comes before the one of a class. */
+  readonly discriminator: DiscriminatedType | undefined;
   /** The option of the `@Type` of the property, when given, which comes before the one of a class. */
   readonly keepDiscriminatorProperty: boolean | undefined;
   /** The class of the collection that an array or a `Set` becomes, if any. */
@@ -167,7 +176,8 @@ export function getValueType(
   const metadata = view.types.get(propertyName);
   if (metadata === undefined) return getUndecoratedType(type, options, view.target, propertyName);
 
-  const { collection: collectionOption, discriminator, keepDiscriminatorProperty } = metadata.options;
+  const { collection: collectionOption, keepDiscriminatorProperty } = metadata.options;
+  const discriminator = hasDiscriminator(metadata) ? metadata : undefined;
   const collection = metadata.reflectedType;
   const isMap = isMapHeld || collection === Map;
   // Only the option makes a record: TypeScript records Object as the type of interfaces and unions too.

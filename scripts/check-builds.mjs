@@ -29,8 +29,9 @@ const BUDGET = {
   // @Discriminator and its error, the types chosen by the value and the two lookups that tell the class of a value, to
   // 15212 bytes, the conditions of @Exclude, the context, the null and unset fields that instances go without and the
   // functions that plain objects go without, to 15636 bytes, and the defaults that instances keep and the conversions
-  // of bigints, to 15703 bytes (23 December 2026).
-  bundles: { '.': 15_720 },
+  // of bigints, to 15703 bytes, and the errors that say where a discriminator is declared and what to do, the promises
+  // on the way of a path and the views of a class kept for several groups, to 16256 bytes (23 December 2026).
+  bundles: { '.': 16_300 },
   // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
   // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, the subclasses of
   // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), the
@@ -39,9 +40,10 @@ const BUDGET = {
   // theirs, to 97700 bytes, the values of other libraries, @Discriminator and the types chosen by the value, with
   // theirs, to 124960 bytes, the conditions of @Exclude, the context and the null, unset and function values left out,
   // with theirs, to 131042 bytes, and the defaults that instances keep and the conversions of bigints, with theirs, to
-  // 132387 bytes (23 December 2026). The two builds of the executor sit side by side in the tarball: it grows by 2 KB
+  // 132387 bytes. The JavaScript without its comments, which build.mjs leaves to the declarations, brought it down to
+  // 110043 bytes (23 December 2026). The two builds of the executor sit side by side in the tarball: it grows by 2 KB
   // more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
-  tarball: 132_550,
+  tarball: 110_300,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

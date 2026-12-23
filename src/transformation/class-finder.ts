@@ -2,7 +2,7 @@ import { TransformationType } from '../constants/transformation-type.constant.js
 import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
 import { type ClassMetadata, type Discriminating, getClassMetadata } from '../metadata/class-metadata.js';
 import type { ClassView } from '../metadata/class-view.js';
-import { getSubtypes, type Subtypes } from '../metadata/subtypes.js';
+import { describeDiscriminator, getSubtypes } from '../metadata/subtypes.js';
 import { type AnyObject, isOrExtends } from '../utils/index.js';
 import { NO_CLASS, type ObjectClass, type SubtypeName } from './object-writes.js';
 import type { Position } from './position.js';
@@ -24,11 +24,12 @@ export function findInChain(cls: AnyClass, isFound: (cls: AnyClass) => boolean):
 }
 
 /** The error of a class that a discriminator should list: a mistake of the program, whatever the values. */
-function noSubtypeError(property: string, cls: AnyClass | undefined): TypeError {
+function noSubtypeError({ all, place }: Discriminating, cls: AnyClass | undefined): TypeError {
+  const discriminator = describeDiscriminator(all.property, place);
   return new TypeError(
     cls === undefined
-      ? `The discriminator "${property}" has no subtypes.`
-      : `The discriminator "${property}" has no subtype for the class ${cls.name}.`,
+      ? `${discriminator} has no subtypes: add the classes of its values to its subTypes.`
+      : `${discriminator} has no subtype for the class ${cls.name}: add ${cls.name} to its subTypes.`,
   );
 }
 
@@ -107,11 +108,12 @@ export class ClassFinder {
   /** The discriminator of the place of an object, or else the one of the class that applies to it. */
   #discriminatorOf(
     cls: AnyClass | undefined,
-    { discriminator: descriptor, keepDiscriminatorProperty }: ValueType,
+    { discriminator: type, keepDiscriminatorProperty }: ValueType,
   ): Discriminating | undefined {
-    if (descriptor !== undefined) {
-      const all = getSubtypes(descriptor);
-      return { holder: undefined, keepsProperty: keepDiscriminatorProperty === true, all, accepted: all };
+    if (type !== undefined) {
+      const all = getSubtypes(type.options.discriminator, type);
+      const keepsProperty = keepDiscriminatorProperty === true;
+      return { holder: undefined, place: type, keepsProperty, all, accepted: all };
     }
     const ofClass = cls === undefined ? undefined : this.#read(cls).metadata.discriminator;
     if (ofClass === undefined || keepDiscriminatorProperty === undefined) return ofClass;
@@ -127,7 +129,7 @@ export class ClassFinder {
   ): ObjectClass {
     // An instance at a place that asks for no class keeps its own.
     const isKept = named === undefined && discriminator.holder !== undefined;
-    const cls = isKept ? own : this.#findSubtype(value, own, named, discriminator.accepted);
+    const cls = isKept ? own : this.#findSubtype(value, own, named, discriminator);
     return { ...NO_CLASS, view: cls && this.viewOf(cls), omittedKey: this.#omittedKey(discriminator) };
   }
 
@@ -141,9 +143,10 @@ export class ClassFinder {
     value: AnyObject,
     own: AnyClass | undefined,
     named: AnyClass | undefined,
-    { property, list, fallback, classes, names }: Subtypes,
+    discriminator: Discriminating,
   ): AnyClass {
-    if (list.length === 0 && fallback === undefined) throw noSubtypeError(property, named);
+    const { property, list, fallback, classes, names } = discriminator.accepted;
+    if (list.length === 0 && fallback === undefined) throw noSubtypeError(discriminator, named);
     const name = value[property];
     const found = (own && findInChain(own, cls => names.has(cls))) ?? classes.get(name);
     if (found !== undefined) return found;
@@ -155,15 +158,17 @@ export class ClassFinder {
 
   /**
    * Transforming to a plain object, or copying, an instance keeps its class. A subclass that the discriminator does not
-   * list goes by the name of its nearest listed ancestor, and shows no more than an instance of it. A place that names
-   * a class above the hierarchy says nothing of its subtypes, which then show no more than an instance of that class.
+   * list goes by the name of its nearest listed ancestor and, where its place names a class of the hierarchy, leaves out
+   * what this ancestor does. A place that names a class above the hierarchy says nothing of its subtypes, which then
+   * leave out what that class does.
    */
-  #findForInstance(own: AnyClass, named: AnyClass | undefined, { all, holder }: Discriminating): ObjectClass {
+  #findForInstance(own: AnyClass, named: AnyClass | undefined, discriminator: Discriminating): ObjectClass {
+    const { all, holder } = discriminator;
     const { property, names, fallback } = all;
     const listed = findInChain(own, cls => names.has(cls) || cls === fallback);
     if (listed === undefined && this.#type === TransformationType.CLASS_TO_PLAIN) {
       // An instance of the base class itself comes back as the fallback.
-      if (own !== holder || fallback === undefined) throw noSubtypeError(property, own);
+      if (own !== holder || fallback === undefined) throw noSubtypeError(discriminator, own);
     }
     const isOfPlace = named === undefined ? holder === undefined : holder !== undefined && isOrExtends(named, holder);
     const isLower = listed !== undefined && isOfPlace && (named === undefined || isOrExtends(listed, named));

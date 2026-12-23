@@ -213,7 +213,9 @@ describe('standard decorators', () => {
       }).toThrow('@Transform() cannot decorate the symbol-named member Symbol(key)');
 
       const context = { kind: 'class', name: 'User', metadata: {} } as unknown as ClassFieldDecoratorContext;
-      expect(() => Type(() => String)(undefined, context)).toThrow('@Type() cannot decorate a class.');
+      expect(() => Type(() => String)(undefined, context)).toThrow(
+        '@Type() cannot decorate a class: give it to its properties.',
+      );
     });
 
     it('a compiler without decorator metadata', () => {
