@@ -5,22 +5,31 @@ import type { AnyClass } from './class-constructor.type.js';
  */
 export interface TypeHelpOptions {
   /**
-   * The object being built: the new instance that will hold the value, or, for the elements of an array, a `Set` or a
-   * record whose `@Type` has a discriminator, the new collection.
+   * The value to transform: that of the property, or one element of its collection, an array, a `Set`, a `Map` or a
+   * record. A function that reads it, by this name, is asked for each element; one that does not is asked once for the
+   * whole property. For a collection without elements it is undefined, and what the function then returns or throws
+   * after reading it is dropped. Transforming to a plain object, it is what the `@Transform` functions made of the
+   * value.
+   *
+   * It is an accessor of these options: a copy made by spreading them does not hold it. Transforming to a class it is
+   * input, which may be of any type: check it before you read a property of it.
+   */
+  value: unknown;
+
+  /**
+   * The object being built, the one that will hold the property.
    */
   newObject: unknown;
 
   /**
-   * The source object that holds the value, or, for the elements of a collection whose `@Type` has a discriminator,
-   * the element itself: the type function is then asked for the elements that are objects only.
+   * The source object that holds the property.
    */
   object: Record<string, unknown>;
 
   /**
-   * The name of the property being transformed; undefined for the elements of a collection whose `@Type` has a
-   * discriminator.
+   * The name of the property being transformed.
    */
-  property: string | undefined;
+  property: string;
 }
 
 /**

@@ -23,8 +23,8 @@ export interface ClassTransformerSharedData {
   revision: number;
 
   /**
-   * The entries of each class, in the order its decorators were applied: from the bottom one to the top one. The classes
-   * are held weakly. Forgetting all metadata puts a new map here, so read the field each time.
+   * The entries of each class, in the order its decorators were applied: from the bottom one to the top one. The
+   * classes are held weakly. Forgetting all metadata puts a new map here, so read the field each time.
    */
   entries: WeakMap<AnyClass, DecoratorEntry[]>;
 }

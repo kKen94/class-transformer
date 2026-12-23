@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance, plainToInstanceAsync } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
-import { Expose, Type } from '../../src/decorators';
+import { Discriminator, Expose, Type } from '../../src/decorators';
 
 describe('implicit type conversion', () => {
   it('should run only when enabled', () => {
@@ -190,6 +190,38 @@ describe('implicit conversion follows the rules of @Type', () => {
     expect(plainToInstance(Comment, { text: new Date(0) }, options).text).toEqual(new Date(0));
     expect(plainToInstance(Comment, { text: NaN }, options).text).toBe(NaN);
     expect(plainToInstance(Comment, { text: 12n }, options).text).toBe('12');
+  });
+
+  it('leaves every value of a property declared as a bigint or a symbol as it is', () => {
+    class Transfer {
+      @Expose()
+      readonly amount: bigint;
+
+      @Expose()
+      readonly kind: symbol;
+    }
+
+    for (const value of ['12', 12, {}, [{}], { id: 1 }]) {
+      const plain = { amount: value, kind: value };
+      expect(plainToInstance(Transfer, plain, { enableImplicitConversion: true })).toEqual(plain);
+    }
+  });
+
+  it('finds the subclass that a value names for a property declared as a class with @Discriminator()', () => {
+    @Discriminator({ property: 'type', subTypes: () => [{ name: 'dog', value: Dog }] })
+    class Animal {}
+    class Dog extends Animal {
+      barks: boolean;
+    }
+    class Owner {
+      @Expose()
+      readonly pet: Animal;
+    }
+    const plain = { pet: { type: 'dog', barks: true } };
+
+    const { pet } = plainToInstance(Owner, plain, { enableImplicitConversion: true });
+
+    expect(pet).toStrictEqual(Object.assign(new Dog(), { barks: true }));
   });
 
   it('converts a string that makes a URL to a property declared as a URL, and leaves the other values', () => {

@@ -1,0 +1,89 @@
+import type { AnyClass, DiscriminatorDescriptor, DiscriminatorSubType } from '../interfaces/index.js';
+import { type AnyObject, getOrCreate, isObject } from '../utils/index.js';
+
+/**
+ * The classes that a discriminator tells apart, once its functions have been called.
+ */
+export interface Subtypes {
+  /** The property of the plain objects that names the class. */
+  readonly property: string;
+  /** The classes with their names, in the order of the declaration. */
+  readonly list: readonly Readonly<DiscriminatorSubType>[];
+  /** The class of a value whose name is missing or unknown, if any. */
+  readonly fallback: AnyClass | undefined;
+  /** The class of each name, which comes from the input: the first one listed. */
+  readonly classes: ReadonlyMap<unknown, AnyClass>;
+  /** The names of each class, in the order of the list. */
+  readonly names: ReadonlyMap<AnyClass, readonly (string | number)[]>;
+}
+
+/** Indexes the classes of a discriminator by name, and their names by class. */
+function toSubtypes(property: string, list: Subtypes['list'], fallback: AnyClass | undefined): Subtypes {
+  const classes = new Map<unknown, AnyClass>();
+  const names = new Map<AnyClass, (string | number)[]>();
+  for (const { name, value } of list) {
+    if (!classes.has(name)) classes.set(name, value);
+    getOrCreate(names, value, () => []).push(name);
+  }
+  return { property, list, fallback, classes, names };
+}
+
+/** Checks the list of a discriminator, and copies it: a later change of it has no effect. */
+function readList(property: string, given: unknown): Subtypes['list'] {
+  const discriminator = `The discriminator "${property}"`;
+  if (!Array.isArray(given)) {
+    throw new TypeError(`${discriminator} takes a list of subtypes, or a function that returns one.`);
+  }
+  return given.map((item: unknown, index) => {
+    const { name, value }: AnyObject = isObject(item) ? item : {};
+    const isName = typeof name === 'string' || typeof name === 'number';
+    if (typeof value !== 'function') {
+      const shown = isName ? JSON.stringify(name) : `item ${String(index)}`;
+      throw new TypeError(
+        `${discriminator} has a subtype without a class, ${shown}: with circular imports, give subTypes as a function.`,
+      );
+    }
+    if (!isName) {
+      throw new TypeError(
+        `${discriminator} has a subtype without a name, ${value.name}: give it a string or a number.`,
+      );
+    }
+    return { name, value: value as DiscriminatorSubType['value'] };
+  });
+}
+
+/** What each discriminator said when it was first used, by the object that declares it. */
+const resolved = new WeakMap<DiscriminatorDescriptor, Subtypes>();
+
+/**
+ * The classes of a discriminator. Its functions are called at the first use, when the modules that import each other
+ * have loaded, and never again; when they throw or give no classes, nothing is kept.
+ *
+ * @param descriptor - The options of `@Discriminator`, or the discriminator of a `@Type`.
+ */
+export function getSubtypes(descriptor: DiscriminatorDescriptor): Subtypes {
+  let subtypes = resolved.get(descriptor);
+  if (subtypes === undefined) {
+    const { property, subTypes, fallback: getFallback } = descriptor;
+    const list = readList(property, typeof subTypes === 'function' ? subTypes() : subTypes);
+    const fallback: unknown = getFallback?.();
+    if (getFallback !== undefined && typeof fallback !== 'function') {
+      throw new TypeError(`The fallback of the discriminator "${property}" gives no class.`);
+    }
+    subtypes = toSubtypes(property, list, fallback as AnyClass | undefined);
+    resolved.set(descriptor, subtypes);
+  }
+  return subtypes;
+}
+
+/** The classes of a discriminator that pass a check, the fallback included. */
+export function filterSubtypes(
+  { property, list, fallback }: Subtypes,
+  isIncluded: (cls: AnyClass) => boolean,
+): Subtypes {
+  return toSubtypes(
+    property,
+    list.filter(({ value }) => isIncluded(value)),
+    fallback !== undefined && isIncluded(fallback) ? fallback : undefined,
+  );
+}

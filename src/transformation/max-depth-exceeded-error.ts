@@ -1,13 +1,27 @@
+import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js';
+
 /**
  * Thrown when a transformation meets a value nested deeper than its `maxDepth` option allows, 64 levels by default.
  * Each object, array, `Set` and `Map` that the transformation walks is a level, the value given to it included, and so
- * is an instance of a subclass of `Date` or `URL` whose own properties it copies. A circular reference nests without
- * end, so it also ends with this error unless `enableCircularCheck` is on.
+ * are an instance of a subclass of `Date` or `URL` whose own properties it copies, and a value whose `toJSON` it calls.
+ * A circular reference nests without end, so it also ends with this error unless `enableCircularCheck` is on.
  *
  * It extends `RangeError`, the class of the stack overflow that the limit prevents. Its message names the limit and
  * nothing of the value, so a server can send it to the client that sent the value.
  */
 export class MaxDepthExceededError extends RangeError {
+  static {
+    nameSharedClass(this, 'MaxDepthExceededError');
+  }
+
+  /**
+   * Also recognizes the errors of the other build of the library: an application may load both the ESM and the CommonJS
+   * build, and catch with the class of one the errors that the other throws.
+   */
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    return isSharedInstance(this, MaxDepthExceededError, 'MaxDepthExceededError', value);
+  }
+
   /**
    * The limit that the value went past: the `maxDepth` option of the transformation.
    */

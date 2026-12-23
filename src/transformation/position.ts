@@ -1,0 +1,131 @@
+import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
+import type { ClassTransformOptions } from '../interfaces/index.js';
+import { DiscriminatorError } from './discriminator-error.js';
+import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
+
+/** What stands for the key of an object being walked until the first of its values is transformed. */
+const NO_KEY = Symbol('no key');
+
+/**
+ * Where one transformation is in the value that it was given: how deep, inside which objects, and under which keys.
+ */
+export class Position {
+  readonly #maxDepth: number;
+  /** Whether the keys are those of the plain objects of a client, which the errors name: in `plainToInstance`. */
+  readonly #readsInput: boolean;
+  /** How many objects, arrays, Sets and Maps are being walked. */
+  #depth = 0;
+  /**
+   * How many of them hold values that were not given to the transformation: all but the arrays and Sets given to it.
+   */
+  #objectDepth = 0;
+  /**
+   * The objects, arrays, Sets and Maps being walked, for the `enableCircularCheck` option to find circular references.
+   */
+  #walked: Set<unknown> | undefined;
+  /**
+   * In each object being walked, the outermost first, the key of the value being transformed, or the keys of its path.
+   */
+  #keys: unknown[] = [];
+  /** The last error of `unknownName`, which holds the keys that lead to its value already. */
+  #unknownName: DiscriminatorError | undefined;
+
+  constructor({ maxDepth = DEFAULT_MAX_DEPTH, enableCircularCheck }: ClassTransformOptions, readsInput: boolean) {
+    this.#maxDepth = checkMaxDepth(maxDepth);
+    this.#walked = enableCircularCheck === true ? new Set() : undefined;
+    this.#readsInput = readsInput;
+  }
+
+  /** Whether the value being transformed is the one that the transformation was given. */
+  get isRoot(): boolean {
+    return this.#depth === 0;
+  }
+
+  /** Whether the value being transformed was given to the transformation: by itself, or in an array or a `Set`. */
+  get isGiven(): boolean {
+    return this.#objectDepth === 0;
+  }
+
+  /**
+   * Goes into an object, an array, a `Set` or a `Map`: one level deeper, within the `maxDepth` option. An error ends
+   * the transformation, or the part of it that waited for a promise: nothing leaves the object then, and `locate` finds
+   * the position where the error was thrown.
+   *
+   * @param value - The object.
+   * @param isObject - Whether what it holds was not given to the transformation.
+   */
+  enter(value: object, isObject: boolean): void {
+    if (this.#depth >= this.#maxDepth) throw new MaxDepthExceededError(this.#maxDepth);
+    this.#keys[this.#depth++] = NO_KEY;
+    if (isObject) this.#objectDepth++;
+    this.#walked?.add(value);
+  }
+
+  /** Comes back out of an object, given to `enter` with the same `isObject`. */
+  leave(value: object, isObject: boolean): void {
+    this.#depth--;
+    if (isObject) this.#objectDepth--;
+    this.#walked?.delete(value);
+  }
+
+  /** Goes to a value of the object being walked: under its key, or the keys of its path. */
+  moveTo(key: unknown): void {
+    this.#keys[this.#depth - 1] = key;
+  }
+
+  /** Tells a circular reference, which `enableCircularCheck` finds: an object being walked. */
+  isWalking(value: unknown): boolean {
+    return this.#walked?.has(value) === true;
+  }
+
+  /**
+   * The error of a value here whose discriminator names none of the classes that it can be.
+   *
+   * @param property - The property that names the class.
+   * @param names - The names accepted here.
+   */
+  unknownName(property: string, names: Iterable<string | number>): DiscriminatorError {
+    this.#unknownName = new DiscriminatorError([...this.#path(), property], [...names]);
+    return this.#unknownName;
+  }
+
+  /**
+   * The error to throw for one that was thrown here. A `DiscriminatorError` of another `plainToInstance`, which a
+   * function of the application called for the value, gets the keys that lead here: whoever sent the value then finds
+   * the name in what it sent.
+   */
+  locate(error: unknown): unknown {
+    const isOther = this.#readsInput && error instanceof DiscriminatorError && error !== this.#unknownName;
+    return isOther ? new DiscriminatorError([...this.#path(), ...error.path], error.names, { cause: error }) : error;
+  }
+
+  /**
+   * Keeps this position for a promise: the function that it returns runs another one here, once the promise settles.
+   * The transformation is nowhere then, since nothing else of it runs.
+   */
+  keep(): (run: () => unknown) => unknown {
+    const [depth, objectDepth] = [this.#depth, this.#objectDepth];
+    const walked = this.#walked && new Set(this.#walked);
+    const keys = this.#keys.slice(0, depth);
+    return run => {
+      this.#depth = depth;
+      this.#objectDepth = objectDepth;
+      this.#walked = walked;
+      this.#keys = keys;
+      try {
+        return run();
+      } catch (error) {
+        throw this.locate(error);
+      }
+    };
+  }
+
+  /** The keys that lead here from the value given: a key that is no number as text. */
+  #path(): (string | number)[] {
+    return this.#keys
+      .slice(0, this.#depth)
+      .flat()
+      .filter(key => key !== NO_KEY)
+      .map(key => (typeof key === 'number' ? key : String(key)));
+  }
+}

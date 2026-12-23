@@ -1,11 +1,11 @@
 import type { MemberDecorator, TypeFunction, TypeOptions } from '../interfaces/index.js';
 import { addDecoratorEntry } from '../metadata/decorator-entries.js';
-import { isDecoratorContext } from '../utils/decorator.util.js';
+import { checkDiscriminatorProperty, isDecoratorContext } from '../utils/decorator.util.js';
 import { getDesignType } from '../utils/index.js';
 
 /**
- * Gives the class of the values of a property: the type function returns it, and a discriminator in the options can
- * choose it from the value.
+ * Gives the class of the values of a property: the type function returns it, for the property or for each value, or a
+ * discriminator in the options chooses it from a name that each value holds.
  *
  * Without a type function, the class is the type that TypeScript emits with `emitDecoratorMetadata`, read through
  * reflect-metadata: this works with `experimentalDecorators` only.
@@ -15,6 +15,10 @@ import { getDesignType } from '../utils/index.js';
 export function Type(typeFunction?: TypeFunction, options: TypeOptions = {}): MemberDecorator {
   return (target: unknown, key: unknown): void => {
     addDecoratorEntry('Type', 'member', target, key, propertyName => {
+      const { discriminator, collection } = options;
+      if (discriminator !== undefined) {
+        checkDiscriminatorProperty(`The discriminator of @Type() on ${propertyName}`, discriminator);
+      }
       const isStandard = isDecoratorContext(key);
       const designType = isStandard ? undefined : getDesignType(target as object, propertyName);
       const resolvedTypeFunction = typeFunction ?? (designType && ((): typeof designType => designType));
@@ -27,7 +31,7 @@ export function Type(typeFunction?: TypeFunction, options: TypeOptions = {}): Me
                 'with reflect-metadata loaded.',
         );
       }
-      const reflectedType = options.collection ?? designType;
+      const reflectedType = collection ?? designType;
       return { kind: 'type', metadata: { propertyName, reflectedType, typeFunction: resolvedTypeFunction, options } };
     });
   };

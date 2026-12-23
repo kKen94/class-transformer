@@ -1,5 +1,6 @@
 import {
   defaultMetadataStorage,
+  Discriminator,
   Exclude,
   Expose,
   instanceToInstance,
@@ -7,8 +8,9 @@ import {
   plainToInstance,
   snakeCaseNaming,
   TransformationType,
+  Type,
 } from '../../src/index';
-import type { AnyClass, ClassConstructor } from '../../src/index';
+import type { AnyClass, ClassConstructor, DiscriminatorSubType, TypeFunction, TypeHelpOptions } from '../../src/index';
 import { filledInstance, plainPlaceCases, UNSET, valueOf } from './plain-place-cases';
 
 const { PLAIN_TO_CLASS, CLASS_TO_PLAIN, CLASS_TO_CLASS } = TransformationType;
@@ -181,6 +183,167 @@ describe('findPlainPlace', () => {
   });
 });
 
+describe('findDeclaredType', () => {
+  class Photo {}
+  class Text {}
+  class Image {}
+  const isImage = (value: unknown): boolean => typeof value === 'object' && value !== null && 'url' in value;
+
+  it.each<[string, TypeFunction, AnyClass | undefined]>([
+    ['() => Photo', () => Photo, Photo],
+    ['type => Photo', type => (type.property === '' ? Text : Photo), Photo],
+    ['type => Buffer', () => Buffer, Buffer],
+    ['({ property }) => Photo', ({ property }) => (property === 'item' ? Photo : Text), Photo],
+    ['({ value }) => ...', ({ value }) => (isImage(value) ? Image : Text), undefined],
+    [
+      'options => options.value.kind',
+      options => ((options.value as Image & { kind: 1 }).kind ? Image : Text),
+      undefined,
+    ],
+    ['(options = {}) => options.value', (options = {} as TypeHelpOptions) => (options.value ? Image : Text), undefined],
+    ['({ ...rest }) => rest.object', ({ ...rest }) => (rest.object.x ? Image : Text), undefined],
+    ['(...all) => all[0].object.x', (...all) => (all[0].object.x ? Image : Text), undefined],
+    ['({ newObject }) => ...', ({ newObject }) => (newObject === undefined ? Image : Text), undefined],
+    [
+      'a function that throws',
+      () => {
+        throw new Error('A cycle.');
+      },
+      undefined,
+    ],
+    ['() => undefined', () => undefined as never, undefined],
+    ['() => "Photo"', () => 'Photo' as never, undefined],
+  ])('gives the class that %s names whatever it receives', (_form, typeFunction, type) => {
+    class Holder {
+      @Type(typeFunction)
+      item: unknown;
+    }
+    class Child extends Holder {}
+
+    expect(defaultMetadataStorage.findDeclaredType(Holder, 'item')).toEqual({ type, collection: undefined });
+    expect(defaultMetadataStorage.findDeclaredType(Child, 'item')).toEqual({ type, collection: undefined });
+  });
+
+  it('gives the collection option, and nothing for a property without @Type', () => {
+    class Photos extends Array<Photo> {}
+    class Album {
+      @Type(() => Photo, { collection: Object })
+      record: Record<string, Photo>;
+
+      @Type(() => Photo, { collection: Map })
+      map: Map<string, Photo>;
+
+      @Type(() => Photo, { collection: Photos })
+      list: Photos;
+
+      @Expose()
+      name: string;
+    }
+    const collectionOf = (property: string): unknown =>
+      defaultMetadataStorage.findDeclaredType(Album, property)?.collection;
+
+    expect(['record', 'map', 'list'].map(collectionOf)).toEqual([Object, Map, Photos]);
+    expect(defaultMetadataStorage.findDeclaredType(Album, 'name')).toBeUndefined();
+    expect(defaultMetadataStorage.findDeclaredType(Album, 'constructor')).toBeUndefined();
+    expect(defaultMetadataStorage.findDeclaredType(undefined as unknown as AnyClass, 'name')).toBeUndefined();
+  });
+});
+
+describe('findDiscriminator', () => {
+  const subTypes = (): DiscriminatorSubType[] => [
+    { name: 'dog', value: Dog },
+    { name: 'puppy', value: Puppy },
+    { name: 2, value: Cat },
+  ];
+
+  @Discriminator({ property: 'type', subTypes, fallback: () => Stray, keepDiscriminatorProperty: true })
+  class Animal {}
+  class Dog extends Animal {}
+  class Puppy extends Dog {}
+  class Cat extends Animal {}
+  class Stray extends Cat {}
+  class Wolf extends Animal {}
+
+  it('gives that of the class or of the ancestor that has it, with what plainToInstance accepts for the class', () => {
+    const [dog, puppy, cat] = subTypes();
+    const common = { property: 'type', keepDiscriminatorProperty: true };
+
+    expect(defaultMetadataStorage.findDiscriminator(Animal)).toEqual({
+      ...common,
+      subTypes: [dog, puppy, cat],
+      fallback: Stray,
+    });
+    expect(defaultMetadataStorage.findDiscriminator(Dog)).toEqual({
+      ...common,
+      subTypes: [dog, puppy],
+      fallback: undefined,
+    });
+    expect(defaultMetadataStorage.findDiscriminator(Cat)).toEqual({ ...common, subTypes: [cat], fallback: Stray });
+    // An empty list without a fallback: plainToInstance throws a TypeError for the class.
+    expect(defaultMetadataStorage.findDiscriminator(Wolf)).toEqual({ ...common, subTypes: [], fallback: undefined });
+    expect(() => plainToInstance(Wolf, {})).toThrow(TypeError);
+    expect(defaultMetadataStorage.findDiscriminator(class Plant {})).toBeUndefined();
+    expect(defaultMetadataStorage.findDiscriminator(undefined as unknown as AnyClass)).toBeUndefined();
+  });
+
+  it('gives that of the @Type of a property, without a call to the type function', () => {
+    const typeFunction = jest.fn(() => Animal);
+    const discriminator = { property: 'kind', subTypes };
+    class Zoo {
+      @Type(typeFunction, { discriminator })
+      left: Animal;
+
+      @Type(typeFunction, { discriminator, keepDiscriminatorProperty: true })
+      kept: Animal;
+
+      @Type(() => Animal)
+      ofClass: Animal;
+
+      name: string;
+    }
+    class Child extends Zoo {}
+    const resolved = { property: 'kind', subTypes: subTypes(), fallback: undefined };
+
+    expect(defaultMetadataStorage.findDiscriminator(Zoo, 'left')).toEqual({
+      ...resolved,
+      keepDiscriminatorProperty: false,
+    });
+    expect(defaultMetadataStorage.findDiscriminator(Child, 'kept')).toEqual({
+      ...resolved,
+      keepDiscriminatorProperty: true,
+    });
+    expect(typeFunction).not.toHaveBeenCalled();
+    // A reader then asks for the class that the @Type names.
+    expect(defaultMetadataStorage.findDiscriminator(Zoo, 'ofClass')).toBeUndefined();
+    expect(defaultMetadataStorage.findDiscriminator(Zoo, 'name')).toBeUndefined();
+    expect(defaultMetadataStorage.findDiscriminator(Zoo, 'toString')).toBeUndefined();
+  });
+
+  it('calls the functions of a discriminator once, for the transformations too', () => {
+    const list = jest.fn(() => [{ name: 'circle', value: Circle }]);
+    const fallback = jest.fn(() => Circle);
+    @Discriminator({ property: 'kind', subTypes: list, fallback })
+    class Shape {}
+    class Circle extends Shape {}
+
+    defaultMetadataStorage.findDiscriminator(Shape);
+    defaultMetadataStorage.findDiscriminator(Circle);
+    plainToInstance(Shape, { kind: 'circle' });
+
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives copies: changing them changes no metadata', () => {
+    const found = defaultMetadataStorage.findDiscriminator(Animal);
+    const list = found?.subTypes as DiscriminatorSubType[];
+    (list[0] as DiscriminatorSubType).name = 'changed';
+    list.length = 1;
+
+    expect(defaultMetadataStorage.findDiscriminator(Animal)?.subTypes).toEqual(subTypes());
+  });
+});
+
 describe('getExposedMetadatas', () => {
   class Person {
     @Expose({ name: 'nom', groups: ['fr'] })
@@ -232,9 +395,16 @@ describe('getExposedMetadatas', () => {
 });
 
 describe('the storage', () => {
-  it('has no methods but the two lookups and clear()', () => {
+  it('has no methods but the four lookups and clear()', () => {
     const methods = Object.getOwnPropertyNames(Object.getPrototypeOf(defaultMetadataStorage));
 
-    expect(methods).toEqual(['constructor', 'findPlainPlace', 'getExposedMetadatas', 'clear']);
+    expect(methods).toEqual([
+      'constructor',
+      'findPlainPlace',
+      'findDeclaredType',
+      'findDiscriminator',
+      'getExposedMetadatas',
+      'clear',
+    ]);
   });
 });

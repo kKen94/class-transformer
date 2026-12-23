@@ -1,5 +1,12 @@
 import 'reflect-metadata';
-import { instanceToInstance, instanceToPlain, MaxDepthExceededError, plainToInstance } from '../../src/index';
+import {
+  instanceToInstance,
+  instanceToPlain,
+  instanceToPlainAsync,
+  MaxDepthExceededError,
+  plainToInstance,
+  Transform,
+} from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 
 describe('circular reference problem', () => {
@@ -125,6 +132,26 @@ describe('circular reference problem', () => {
 
     it('enableCircularCheck option is true: a circular reference is skipped', () => {
       expect(instanceToPlain(user, { enableCircularCheck: true })).toEqual({ firstName: 'Umed Khudoiberdiev' });
+    });
+
+    it('leaves out an object being transformed that a @Transform function returns', async () => {
+      class Leaf {
+        id = 1;
+
+        @Transform(({ obj }) => obj)
+        itself = true;
+
+        @Transform(({ obj }) => [obj, 'a'])
+        list = true;
+      }
+      class AsyncLeaf extends Leaf {
+        @Transform(({ obj }) => Promise.resolve(obj))
+        later = true;
+      }
+      const plain = { id: 1, list: ['a'] };
+
+      expect(instanceToPlain(new Leaf(), { enableCircularCheck: true })).toStrictEqual(plain);
+      expect(await instanceToPlainAsync(new AsyncLeaf(), { enableCircularCheck: true })).toStrictEqual(plain);
     });
   });
 

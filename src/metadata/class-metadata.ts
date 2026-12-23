@@ -2,6 +2,7 @@ import { TransformationType } from '../constants/transformation-type.constant.js
 import type {
   AnyClass,
   ClassTransformOptions,
+  DiscriminatorMetadata,
   ExcludeMetadata,
   ExposeMetadata,
   PropertyMetadata,
@@ -9,9 +10,12 @@ import type {
   TransformMetadata,
   TypeMetadata,
 } from '../interfaces/index.js';
+import { isOrExtends } from '../utils/index.js';
 import { type ClassDecorators, type ClassStrategy, type ClassView, createClassView, isInScope } from './class-view.js';
 import { getEntries, hasOwnMetadata } from './decorator-entries.js';
 import { sharedData } from './shared-data.js';
+import { filterSubtypes, getSubtypes, type Subtypes } from './subtypes.js';
+import { hasValidationRules } from './validation-rules.js';
 
 /** The decorators of a class itself, not of its ancestors, by kind, each list from the bottom one to the top one. */
 interface OwnDecorators {
@@ -19,11 +23,12 @@ interface OwnDecorators {
   readonly exposes: ExposeMetadata[];
   readonly excludes: ExcludeMetadata[];
   readonly transforms: TransformMetadata[];
+  readonly discriminators: DiscriminatorMetadata[];
 }
 
 /** Sorts out the entries of a class. */
 function getOwnDecorators(target: AnyClass): OwnDecorators {
-  const own: OwnDecorators = { types: [], exposes: [], excludes: [], transforms: [] };
+  const own: OwnDecorators = { types: [], exposes: [], excludes: [], transforms: [], discriminators: [] };
   for (const entry of getEntries(target)) {
     switch (entry.kind) {
       case 'type':
@@ -39,6 +44,7 @@ function getOwnDecorators(target: AnyClass): OwnDecorators {
         own.transforms.push({ ...entry.metadata, target });
         break;
       case 'discriminator':
+        own.discriminators.push({ ...entry.metadata, target });
         break;
     }
   }
@@ -59,9 +65,13 @@ function getStrategies({ exposes, excludes }: OwnDecorators): ClassStrategy[] {
   return [...onClass(exposes, 'exposeAll'), ...onClass(excludes, 'excludeAll')];
 }
 
-/** The decorators of a class and of its ancestors: the chain has the class first, then its ancestors, nearest first. */
-function getDecorators(target: AnyClass, chain: readonly AnyClass[]): ClassDecorators {
-  const classes = chain.map(getOwnDecorators);
+/**
+ * The decorators of a class and of its ancestors.
+ *
+ * @param target - The class.
+ * @param classes - The decorators of the class itself first, then those of its ancestors, the nearest first.
+ */
+function getDecorators(target: AnyClass, classes: readonly OwnDecorators[]): ClassDecorators {
   const ancestorsFirst = [...classes.slice(1), ...classes.slice(0, 1)];
   const exposes = ancestorsFirst.flatMap(own => own.exposes.filter(isOnProperty));
   const excludes = ancestorsFirst.flatMap(own => own.excludes.filter(isOnProperty));
@@ -80,6 +90,34 @@ function getDecorators(target: AnyClass, chain: readonly AnyClass[]): ClassDecor
   };
 }
 
+/**
+ * The `@Discriminator` of a class or of its ancestors. A hierarchy takes one: two would name two classes for a value.
+ */
+function getDiscriminator(classes: readonly OwnDecorators[]): DiscriminatorMetadata | undefined {
+  const [first, second] = classes.flatMap(own => own.discriminators);
+  if (first === undefined || second === undefined) return first;
+  const { name } = first.target;
+  const found =
+    first.target === second.target
+      ? `${name} has @Discriminator() twice`
+      : `${name} and ${second.target.name} both have @Discriminator()`;
+  throw new TypeError(`${found}: a class hierarchy takes one, on the class that the others extend.`);
+}
+
+/**
+ * A discriminator, as it applies to an object: that of a hierarchy of classes, or that of the `@Type` of a property.
+ */
+export interface Discriminating {
+  /** The class that has the `@Discriminator`; undefined for the discriminator of a `@Type`. */
+  readonly holder: AnyClass | undefined;
+  /** Whether the instances keep the property that names their class. */
+  readonly keepsProperty: boolean;
+  /** Every class that it lists. */
+  readonly all: Subtypes;
+  /** What `plainToInstance` accepts: of the hierarchy of a class, the class asked for and those that extend it. */
+  readonly accepted: Subtypes;
+}
+
 /** A view, with the decorators limited to groups or versions that applied when it was made. */
 interface KeptView {
   readonly applied: readonly boolean[];
@@ -96,7 +134,15 @@ export class ClassMetadata {
    * definition, and get it later.
    */
   readonly pending: readonly AnyClass[];
+  /**
+   * Whether the class or an ancestor has a decorator of this library, or a rule of class-validator: the classes with
+   * neither, such as those of other libraries, are not for the transformations to take apart.
+   */
+  readonly isDecorated: boolean;
   readonly #decorators: ClassDecorators;
+  /** The `@Discriminator` of the class or of the ancestor that has it. */
+  readonly #discriminatorMetadata: DiscriminatorMetadata | undefined;
+  #discriminator: Discriminating | undefined;
   /** The groups and versions of the decorators that have any. */
   readonly #scopes: readonly ScopeOptions[];
   /** The last view made for each pair of directions, without `ignoreDecorators` and with it. */
@@ -104,7 +150,11 @@ export class ClassMetadata {
 
   constructor(target: AnyClass, chain: readonly AnyClass[]) {
     this.pending = chain.filter(cls => !hasOwnMetadata(cls));
-    this.#decorators = getDecorators(target, chain);
+    const classes = chain.map(getOwnDecorators);
+    const hasDecorators = classes.some(own => Object.values(own).some((list: unknown[]) => list.length > 0));
+    this.isDecorated = hasDecorators || chain.some(hasValidationRules);
+    this.#decorators = getDecorators(target, classes);
+    this.#discriminatorMetadata = getDiscriminator(classes);
     const { exposes, excludes, transforms, strategies } = this.#decorators;
     this.#scopes = [...exposes, ...excludes, ...transforms, ...strategies]
       .map(({ options }) => options)
@@ -114,6 +164,29 @@ export class ClassMetadata {
   /** `@Expose` on the properties of the class and of its ancestors, those of the ancestors first. */
   get exposes(): readonly PropertyMetadata<ExposeMetadata>[] {
     return this.#decorators.exposes;
+  }
+
+  /** `@Type` by property: the top one of the class, or else of its nearest ancestor that has one. */
+  get types(): ReadonlyMap<string, TypeMetadata> {
+    return this.#decorators.types;
+  }
+
+  /**
+   * The discriminator of the class or of the ancestor that has it. The first use calls the functions of its options,
+   * and so does the next one when they failed.
+   */
+  get discriminator(): Discriminating | undefined {
+    if (this.#discriminator === undefined && this.#discriminatorMetadata !== undefined) {
+      const { target: holder, options } = this.#discriminatorMetadata;
+      const all = getSubtypes(options);
+      this.#discriminator = {
+        holder,
+        keepsProperty: options.keepDiscriminatorProperty === true,
+        all,
+        accepted: filterSubtypes(all, cls => isOrExtends(cls, this.#decorators.target)),
+      };
+    }
+    return this.#discriminator;
   }
 
   /**

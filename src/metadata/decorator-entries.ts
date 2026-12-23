@@ -111,7 +111,7 @@ export function hasOwnMetadata(target: AnyClass): boolean {
 }
 
 /** What the decorator metadata of a class itself, not of its parents, holds under a key; undefined for nothing. */
-function getOwnMetadata(target: AnyClass, key: symbol): unknown {
+export function getOwnMetadata(target: AnyClass, key: symbol): unknown {
   const metadata: unknown = hasOwnMetadata(target) ? Reflect.get(target, METADATA) : undefined;
   return isObject(metadata) && Object.hasOwn(metadata, key) ? metadata[key] : undefined;
 }

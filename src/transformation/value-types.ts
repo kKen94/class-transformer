@@ -1,18 +1,67 @@
+import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
 import { TransformationType } from '../constants/transformation-type.constant.js';
-import type { AnyClass, ClassTransformOptions, TypeHelpOptions } from '../interfaces/index.js';
+import type { AnyClass, ClassTransformOptions, DiscriminatorDescriptor, TypeMetadata } from '../interfaces/index.js';
 import { type AnyObject, getDesignType, isObject, isPromise } from '../utils/index.js';
-import { copyBuiltInValue, isCollectionClass, isDateOrURL } from './built-in-values.js';
-import { type Discriminated, discriminate, hasDiscriminator } from './discriminators.js';
+import { isBuiltInValue, isCollection, isCollectionClass, isDateOrURL } from './built-in-values.js';
 import type { Walk } from './object-writes.js';
+import { TypeHelp } from './type-help.js';
 
 /**
- * How to transform the value of a property: its class or discriminator, the class of the collection that holds it
- * (an array or a `Set`), whether it is a `Map`, and whether it is a record, whose values all have the class.
+ * What the place of a value says of it: a property, or the elements of its collection, which all have one description.
  */
-export interface ValueType extends Discriminated {
+export interface ValueType {
+  /** The class that the place names for every value; undefined when it names none. */
+  readonly type: AnyClass | undefined;
+  /** Asks the type function for the class of one value: set only when its first answer read the value. */
+  readonly typeOf: ((value: unknown) => AnyClass | undefined) | undefined;
+  /** The discriminator of the `@Type` of the property, which comes before the one of a class. */
+  readonly discriminator: DiscriminatorDescriptor | undefined;
+  /** The option of the `@Type` of the property, when given, which comes before the one of a class. */
+  readonly keepDiscriminatorProperty: boolean | undefined;
+  /** The class of the collection that an array or a `Set` becomes, if any. */
   readonly collection: AnyClass | undefined;
+  /** Whether a plain object holds the entries of a `Map`. */
   readonly isMap: boolean;
+  /** Whether a plain object is a record, whose values all have the type. */
   readonly isRecord: boolean;
+}
+
+/** What a place says that names one class for every value, or none, and no discriminator. */
+function typeOnly(type: AnyClass | undefined, collection?: AnyClass, isMap = false): ValueType {
+  return {
+    type,
+    typeOf: undefined,
+    discriminator: undefined,
+    keepDiscriminatorProperty: undefined,
+    collection,
+    isMap,
+    isRecord: false,
+  };
+}
+
+/** What a place that names no class says of a value. */
+export const NO_TYPE: ValueType = typeOnly(undefined);
+
+/**
+ * The class that a place names. `Object`, the class of data without a class, names none, and neither do `BigInt` and
+ * `Symbol`, which are no constructors: TypeScript records them as the declared types of a `bigint` and of a `symbol`.
+ */
+function namedClass(type: unknown): AnyClass | undefined {
+  const isClass = typeof type === 'function' && type !== Object && type !== BigInt && type !== Symbol;
+  return isClass ? (type as AnyClass) : undefined;
+}
+
+/** What the place of a value given to the transformation says of it: the class given with it, if any. */
+export function getGivenType(cls: AnyClass | undefined): ValueType {
+  const type = namedClass(cls);
+  return type === undefined ? NO_TYPE : typeOnly(type);
+}
+
+/** What a place says of the elements of its collection: the same, but for the collection. */
+export function getElementType(valueType: ValueType): ValueType {
+  const { collection, isMap, isRecord } = valueType;
+  if (collection === undefined && !isMap && !isRecord) return valueType;
+  return { ...valueType, collection: undefined, isMap: false, isRecord: false };
 }
 
 /**
@@ -20,21 +69,20 @@ export interface ValueType extends Discriminated {
  * another built-in value, which are transformed as values without a type, for the validation to reject.
  */
 export function isRecordSource(value: unknown): value is AnyObject {
-  if (!isObject(value) || Array.isArray(value) || value instanceof Set || value instanceof Map) return false;
-  return !isDateOrURL(value) && !isPromise(value) && copyBuiltInValue(value) === undefined;
+  if (!isObject(value) || isCollection(value)) return false;
+  return !isDateOrURL(value) && !isPromise(value) && !isBuiltInValue(value);
 }
 
 /**
- * How to transform the value of a property without `@Type`: into the class that the target maps of the options give,
- * or with implicit conversion the declared type of the property. A declared `Array`, `Set` or `Map`, or a subclass
- * of `Array` or `Set`, gives the collection and leaves its elements as they are, since it does not say their class.
+ * What a property without `@Type` says of its value: the class that the target maps of the options give, or with
+ * implicit conversion the declared type of the property. A declared `Array`, `Set` or `Map`, or a subclass of `Array`
+ * or `Set`, gives the collection and leaves its elements as they are, since it does not say their class.
  */
 function getUndecoratedType(
   type: TransformationType,
   options: ClassTransformOptions,
   cls: AnyClass,
   propertyName: string,
-  isMap: boolean,
 ): ValueType {
   if (options.targetMaps) {
     let target: AnyClass | undefined;
@@ -43,50 +91,84 @@ function getUndecoratedType(
       const named = map.target === cls && Object.hasOwn(map.properties, propertyName);
       if (named && map.properties[propertyName]) target = map.properties[propertyName];
     }
-    return { type: target, collection: undefined, isMap, isRecord: false };
+    return getGivenType(target);
   }
   if (options.enableImplicitConversion && type === TransformationType.PLAIN_TO_CLASS) {
-    // Metadata defined by hand can hold null, which the array path would take for the metadata of @Type.
-    const designType = getDesignType(cls.prototype as object, propertyName) ?? undefined;
-    if (designType === Map) return { type: undefined, collection: undefined, isMap: true, isRecord: false };
-    if (isCollectionClass(designType)) return { type: undefined, collection: designType, isMap, isRecord: false };
-    return { type: designType, collection: undefined, isMap, isRecord: false };
+    const designType = getDesignType(cls.prototype as object, propertyName);
+    if (designType === Map) return typeOnly(undefined, undefined, true);
+    if (isCollectionClass(designType)) return typeOnly(undefined, designType);
+    return getGivenType(designType);
   }
-  return { type: undefined, collection: undefined, isMap, isRecord: false };
+  return NO_TYPE;
+}
+
+/** Asks a type function that read the value that it was shown for the class of any other value. */
+function askForEach(
+  typeFunction: TypeMetadata['typeFunction'],
+  { value: shown, newObject, object, property }: TypeHelp,
+  type: AnyClass | undefined,
+): (value: unknown) => AnyClass | undefined {
+  return value =>
+    Object.is(value, shown) ? type : namedClass(typeFunction(new TypeHelp(value, 0, newObject, object, property)));
 }
 
 /**
- * How to transform the value of a property.
+ * Asks the type function of a property for its value. When it answers without reading the value, the answer holds for
+ * the whole property; else for the element that it was shown, and it is asked again for the others. A collection
+ * without an element to show is asked about too, since the class may be the one of the collection, such as `Buffer`;
+ * but what the function makes of an undefined value then says nothing.
+ *
+ * @param value - The value of the property.
+ * @param levels - How many levels of collections to look into for the element to show; 0 to show the value itself.
+ */
+function askType(
+  { typeFunction, propertyName }: TypeMetadata,
+  { value: object, newValue }: Walk,
+  value: unknown,
+  levels: number,
+): Pick<ValueType, 'type' | 'typeOf'> {
+  const help = new TypeHelp(value, levels, newValue, object, propertyName);
+  let type: AnyClass | undefined;
+  try {
+    type = namedClass(typeFunction(help));
+  } catch (error) {
+    if (!TypeHelp.isValueRead(help) || help.value !== undefined) throw error;
+  }
+  if (!TypeHelp.isValueRead(help)) return { type, typeOf: undefined };
+  return { type: undefined, typeOf: askForEach(typeFunction, help, type) };
+}
+
+/**
+ * What a property says of its value.
  *
  * @param type - The direction of the transformation.
  * @param options - The options of the transformation.
  * @param walk - The object that holds the property.
  * @param propertyName - The name of the property in the class.
- * @param subValue - The value of the property.
+ * @param value - The value of the property; transforming to a plain object, what the `@Transform` functions made of it.
+ * @param isMapHeld - Whether the object holds a `Map`, which a `@Transform` function may have turned into an object.
  */
 export function getValueType(
   type: TransformationType,
   options: ClassTransformOptions,
-  { value, newValue, view }: Walk,
+  walk: Walk,
   propertyName: string,
-  subValue: unknown,
+  value: unknown,
+  isMapHeld: boolean,
 ): ValueType {
-  const valueIsMap = subValue instanceof Map;
-  if (view === undefined) return { type: undefined, collection: undefined, isMap: valueIsMap, isRecord: false };
-  const typeMetadata = view.types.get(propertyName);
-  if (!typeMetadata) return getUndecoratedType(type, options, view.target, propertyName, valueIsMap);
+  const { view } = walk;
+  if (view === undefined || value == null) return NO_TYPE;
+  const metadata = view.types.get(propertyName);
+  if (metadata === undefined) return getUndecoratedType(type, options, view.target, propertyName);
 
-  const typeHelp: TypeHelpOptions = { newObject: newValue, object: value, property: propertyName };
-  const newType = typeMetadata.typeFunction(typeHelp);
-  const collection = typeMetadata.reflectedType;
+  const { collection: collectionOption, discriminator, keepDiscriminatorProperty } = metadata.options;
+  const collection = metadata.reflectedType;
+  const isMap = isMapHeld || collection === Map;
   // Only the option makes a record: TypeScript records Object as the type of interfaces and unions too.
-  const isRecord = typeMetadata.options.collection === Object;
-  const mapValue = valueIsMap || collection === Map;
-  if (!hasDiscriminator(typeMetadata)) return { type: newType, collection, isMap: mapValue, isRecord };
-  // An array, a Set, a Map or a record takes the metadata, which gives the class of each element or value; so does a
-  // promise, whose value is discriminated once it resolves.
-  if (isRecord || mapValue || Array.isArray(subValue) || subValue instanceof Set || isPromise(subValue)) {
-    return { type: typeMetadata, collection, isMap: mapValue, isRecord };
-  }
-  return { ...discriminate(type, typeMetadata, subValue, newType), collection, isMap: mapValue, isRecord };
+  const isRecord = collectionOption === Object;
+  // A discriminator names the classes: the type function is not asked.
+  const holdsElements = isCollection(value) || ((isMap || isRecord) && isObject(value));
+  const levels = holdsElements ? (options.maxDepth ?? DEFAULT_MAX_DEPTH) : 0;
+  const { type: named, typeOf } = discriminator === undefined ? askType(metadata, walk, value, levels) : NO_TYPE;
+  return { type: named, typeOf, discriminator, keepDiscriminatorProperty, collection, isMap, isRecord };
 }

@@ -1052,7 +1052,7 @@ describe('the copy of a date or a URL', () => {
     }
   });
 
-  it('leaves the discriminator property out of the copy of an instance of a subclass', async () => {
+  it('leaves the discriminator property out of the copy of an instance of a subclass, in plainToInstance', async () => {
     class Entry {
       @Type(() => Date, { discriminator: { property: 'kind', subTypes: [{ value: Moment, name: 'moment' }] } })
       at: unknown;
@@ -1072,6 +1072,11 @@ describe('the copy of a date or a URL', () => {
       expect(Object.hasOwn(entry.at as object, 'kind')).toBe(false);
     }
     expect(plainToInstance(KeptEntry, { at }).at).toMatchObject({ kind: 'moment', label: 'FIRST' });
+    // instanceToInstance leaves out no property for its name.
+    const entry = Object.assign(new Entry(), { at });
+    for (const copy of [instanceToInstance(entry), await instanceToInstanceAsync(entry)]) {
+      expect(copy.at).toMatchObject({ kind: 'moment', label: 'FIRST' });
+    }
   });
 
   it('counts an instance of a subclass as a level of the maxDepth option, where it gets its own properties', async () => {

@@ -74,12 +74,12 @@ describe('edge cases', () => {
     });
   });
 
-  it('chooses the keys of an object without a prototype by the strategy and the excluded prefixes', () => {
+  it('chooses the keys of an object without a prototype by the excluded prefixes, and never by the strategy', () => {
     const data = Object.assign(Object.create(null) as object, { id: 1, _rev: 2 });
 
     expect(instanceToPlain(data)).toEqual({ id: 1, _rev: 2 });
     expect(instanceToPlain(data, { excludePrefixes: ['_'] })).toEqual({ id: 1 });
-    expect(instanceToPlain(data, { strategy: 'excludeAll' })).toEqual({});
+    expect(instanceToPlain(data, { strategy: 'excludeAll' })).toEqual({ id: 1, _rev: 2 });
   });
 
   // The class of an object is the one of its prototype: data under the name constructor, which JSON can give an

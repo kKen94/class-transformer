@@ -5,12 +5,15 @@ import type { DiscriminatorDescriptor } from './type-discriminator-descriptor.in
  */
 export interface TypeOptions {
   /**
-   * Chooses the class of the value from one of its properties.
+   * Chooses the class of the value from one of its properties. No transformation then calls the type function, which
+   * only gives the decorator its first argument. For a hierarchy of classes, `@Discriminator` on the class that the
+   * others extend says the same once, for every property that holds one of them; this option comes before it.
    */
   discriminator?: DiscriminatorDescriptor;
 
   /**
-   * Keeps the discriminator property on the transformed value.
+   * Whether the instances keep the discriminator property. It holds for the discriminator above, and for the one of
+   * the class that the type function names, whose own option of this name it comes before.
    *
    * @default false
    */

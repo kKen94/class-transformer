@@ -190,7 +190,7 @@ describe('strict conversions', () => {
       expect(convert('name', value)).toBe(value);
     });
 
-    it('copies a class instance as an instance of its class, never as text', () => {
+    it('keeps an instance of a class without decorators as it is, never as text', () => {
       class Person {
         name = 'Ada';
 
@@ -199,11 +199,8 @@ describe('strict conversions', () => {
         }
       }
       const person = new Person();
-      const copy = convert('name', person);
 
-      expect(copy).toBeInstanceOf(Person);
-      expect(copy).toEqual(person);
-      expect(copy).not.toBe(person);
+      expect(convert('name', person)).toBe(person);
     });
 
     it.each([['{"toString":null}'], ['{"toString":"x","valueOf":1}'], ['{"toString":{},"valueOf":[]}']])(

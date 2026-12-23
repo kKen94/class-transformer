@@ -18,6 +18,7 @@ export const defaultOptions: ClassTransformOptions = {
   exposeUnsetFields: true,
   groups: undefined,
   ignoreDecorators: false,
+  keepInstancesOf: undefined,
   maxDepth: DEFAULT_MAX_DEPTH,
   strategy: undefined,
   targetMaps: undefined,

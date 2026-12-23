@@ -25,16 +25,19 @@ const BUDGET = {
   // (17 December 2026); the copies of the subclasses of Array, Set, Map, Date and URL that keep their class and their
   // own properties, the check of the copies of dates and URLs, and the conversions of the subclasses of Date, to 11428
   // bytes (22 December 2026); several @Expose on a property, the groups and versions of @Exclude, the direction option,
-  // findPlainPlace and the refusal of the classes that 1.x decorated, to 11602 bytes (23 December 2026).
-  bundles: { '.': 11_620 },
+  // findPlainPlace and the refusal of the classes that 1.x decorated, to 11602 bytes, and the values of other
+  // libraries, @Discriminator and its error, the types chosen by the value and the two lookups that tell the class of a
+  // value, to 15212 bytes (23 December 2026).
+  bundles: { '.': 15_230 },
   // The tarball that npm publish uploads. The same features, with their modules, declarations and README sections,
   // raised it from 52048 to 81270 bytes, the later ones, with their documentation, to 84691 bytes, the subclasses of
   // URL and the checks of plainToInstance and createInstance, with theirs, to 86260 bytes (17 December 2026), the
   // copies of the subclasses of the built-in classes and the conversions of the subclasses of Date, with theirs, to
-  // 93595 bytes (22 December 2026), and several @Expose on a property, the direction option and findPlainPlace, with
-  // theirs, to 97700 bytes (23 December 2026). The two builds of the executor sit side by side in the tarball: it grows
-  // by 2 KB more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
-  tarball: 97_900,
+  // 93595 bytes (22 December 2026), several @Expose on a property, the direction option and findPlainPlace, with
+  // theirs, to 97700 bytes, and the values of other libraries, @Discriminator and the types chosen by the value, with
+  // theirs, to 124960 bytes (23 December 2026). The two builds of the executor sit side by side in the tarball: it
+  // grows by 2 KB more when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
+  tarball: 125_200,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -123,6 +126,36 @@ for (const build of [esm, cjs, esm]) {
 }
 
 /**
+ * Runs a transformation that must fail.
+ *
+ * @param {() => unknown} run - The transformation.
+ * @returns {unknown} What it throws; undefined when it throws nothing.
+ */
+function errorOf(run) {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+// A class that one build gives a discriminator names its subclasses in the other, whose errors are instances of the
+// classes of both: an application may load both builds, and catch with the class of either.
+class Animal {}
+class Dog extends Animal {}
+esm.Discriminator({ property: 'type', subTypes: () => [{ name: 'dog', value: Dog }] })(Animal);
+check(
+  cjs.plainToInstance(Animal, { type: 'dog' }) instanceof Dog && cjs.instanceToPlain(new Dog()).type === 'dog',
+  'The CommonJS build does not see the @Discriminator of the ESM build.',
+);
+const unknownName = errorOf(() => cjs.plainToInstance(Animal, { type: 'cat' }));
+check(
+  unknownName instanceof cjs.DiscriminatorError && unknownName instanceof esm.DiscriminatorError,
+  'The DiscriminatorError of the CommonJS build is no instance of the one of the ESM build.',
+);
+
+/**
  * An object nested `levels` levels deep.
  *
  * @param {number} levels - How many objects nest in each other.
@@ -134,21 +167,15 @@ function nested(levels) {
   return value;
 }
 // Each build takes a value nested as deep as the default of the maxDepth option, and stops one nested a level deeper
-// with its own MaxDepthExceededError.
+// with a MaxDepthExceededError, which the class of the other build recognizes too.
 for (const [name, build] of /** @type {const} */ ([
   ['ESM', esm],
   ['CommonJS', /** @type {typeof esm} */ (cjs)],
 ])) {
   build.instanceToPlain(nested(64));
-  /** @type {unknown} */
-  let error;
-  try {
-    build.instanceToPlain(nested(65));
-  } catch (thrown) {
-    error = thrown;
-  }
-  if (!(error instanceof build.MaxDepthExceededError)) {
-    throw new Error(`The ${name} build does not stop a value nested 65 levels deep with its MaxDepthExceededError.`, {
+  const error = errorOf(() => build.instanceToPlain(nested(65)));
+  if (!(error instanceof esm.MaxDepthExceededError && error instanceof cjs.MaxDepthExceededError)) {
+    throw new Error(`The ${name} build does not stop a value nested 65 levels deep with a MaxDepthExceededError.`, {
       cause: error,
     });
   }

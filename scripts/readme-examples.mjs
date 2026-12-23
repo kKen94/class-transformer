@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 /**
  * The names the examples use without declaring them: the plain objects and the instances that an application would
  * have, and the classes that other examples declare. Each example is a module of its own, in which what it declares
- * hides these.
+ * hides these. The packages that an example imports and this repository does not install are declared here too, with
+ * only the members that the examples use.
  */
 export const PRELUDE = `declare class User {
   id: number;
@@ -31,6 +32,20 @@ declare const userJson: object;
 declare const usersJson: object[];
 declare const albumJson: object;
 declare const fromPlainUser: object;
+declare const order: object;
+declare const orders: import('mongodb').Collection;
+declare module 'mongodb' {
+  export class ObjectId {
+    constructor(text?: string);
+    static isValid(text: string): boolean;
+  }
+  export interface Collection {
+    insertOne(document: Record<string, unknown>): Promise<unknown>;
+  }
+}
+declare module '@kken94/class-validator' {
+  export function IsInstance(type: abstract new (...args: any[]) => unknown): (target: any, context: any) => void;
+}
 `;
 
 /** The settings of the two compilations, as in a tsconfig.json: standard decorators, and experimentalDecorators. */

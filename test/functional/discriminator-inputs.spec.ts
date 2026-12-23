@@ -139,27 +139,18 @@ describe('a discriminator and the values given to the transformation', () => {
     expect(value.main).not.toHaveProperty('kind');
   });
 
-  it('asks the type function for the elements that are objects only, and leaves the others as they are', () => {
-    const asked: unknown[] = [];
+  it('never asks the type function, whatever the elements and the direction', () => {
+    const typeFunction = jest.fn(() => Shape);
     class Board {
-      @Type(
-        options => {
-          asked.push(options.object);
-          return Shape;
-        },
-        { discriminator },
-      )
+      @Type(typeFunction, { discriminator })
       shapes: unknown[];
     }
-    const square = { kind: 'square', label: 'box', side: 3 };
 
-    const plain = { shapes: [square, 'circle', 7, null] };
+    const board = plainToInstance(Board, { shapes: [{ kind: 'square', label: 'box', side: 3 }, 'circle', 7, null] });
 
-    const board = plainToInstance(Board, plain);
-
-    // Once for the property, with the object that holds it, then once for each element that is an object.
-    expect(asked).toEqual([plain, square]);
     expect(board.shapes[0]).toBeInstanceOf(Square);
-    expect(board.shapes.slice(1)).toEqual(['circle', 7, null]);
+    expect(instanceToPlain(board)).toEqual({ shapes: [{ kind: 'square', label: 'box', side: 3 }, 'circle', 7, null] });
+    expect(instanceToInstance(board)).toEqual(board);
+    expect(typeFunction).not.toHaveBeenCalled();
   });
 });

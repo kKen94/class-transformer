@@ -12,23 +12,38 @@ export function isObject(value: unknown): value is AnyObject {
 }
 
 /**
- * Tells a plain object: one whose prototype is `Object.prototype`, as `JSON.parse` and object literals make, or
- * `null`.
+ * Tells whether a prototype is that of the plain objects: `null`, or the `Object.prototype` of a realm. Each realm,
+ * such as a context of `node:vm` or a frame of a page, has one of its own, the only prototype that owns
+ * `isPrototypeOf`. It has no prototype itself, which tells it at once from that of nearly every class.
  */
-export function isPlainObject(value: unknown): value is AnyObject {
-  if (!isObject(value)) return false;
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+function isPlainPrototype(prototype: object | null): boolean {
+  if (prototype === null || prototype === Object.prototype) return true;
+  return Object.getPrototypeOf(prototype) === null && Object.hasOwn(prototype, 'isPrototypeOf');
 }
 
 /**
- * The class of an object: the `constructor` of its prototype. An own property named `constructor`, which the data of
- * a plain object or of an instance may hold, never changes it.
+ * Tells a plain object: one whose prototype is the `Object.prototype` of any realm, as `JSON.parse`, object literals
+ * and `structuredClone` make, or `null`.
+ */
+export function isPlainObject(value: unknown): value is AnyObject {
+  return isObject(value) && isPlainPrototype(Object.getPrototypeOf(value) as object | null);
+}
+
+/**
+ * The class of an object: the `constructor` of its prototype. An own property named `constructor`, which the data of a
+ * plain object or of an instance may hold, never changes it. A plain object has none, and neither has one that only
+ * inherits from a plain object.
  */
 export function classOf(value: object): AnyClass | undefined {
   const prototype = Object.getPrototypeOf(value) as { constructor?: unknown } | null;
-  const constructor = prototype?.constructor;
-  return typeof constructor === 'function' ? (constructor as AnyClass) : undefined;
+  if (prototype === null || isPlainPrototype(prototype)) return undefined;
+  const { constructor } = prototype;
+  return typeof constructor === 'function' && constructor !== Object ? (constructor as AnyClass) : undefined;
+}
+
+/** Tells whether a class is another one, or extends it, whatever `instanceof` answers for the other one. */
+export function isOrExtends(cls: AnyClass, base: AnyClass): boolean {
+  return cls === base || Object.prototype.isPrototypeOf.call(base.prototype as object, cls.prototype as object);
 }
 
 /** Tells the key of an element of an array: an integer from 0 to 2 ** 32 - 2, as `String` writes it. */

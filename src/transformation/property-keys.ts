@@ -3,6 +3,7 @@ import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
 import { getClassMetadata } from '../metadata/class-metadata.js';
 import type { ClassView, PlainPath } from '../metadata/class-view.js';
 import { isArrayIndex } from '../utils/index.js';
+import type { KeyExtrasFinder } from './key-extras-finder.js';
 import type { Walk } from './object-writes.js';
 import {
   groupByName,
@@ -34,12 +35,10 @@ function ownKeysOf(object: object): string[] {
   return keys[length - 1] === String(length - 1) ? keys.slice(length) : keys.filter(key => !isArrayIndex(key));
 }
 
-/** The own keys of an object without a class: its data, which keeps its names. */
+/** The own keys of an object without a class: its data, which keeps its names, and which no strategy leaves out. */
 function getDataKeys(object: object, options: ClassTransformOptions): Map<string, PlainPath> {
   const keys = new Map<string, PlainPath>();
-  for (const key of options.strategy === 'excludeAll' ? [] : ownKeysOf(object)) {
-    if (!hasExcludedPrefix(key, options)) keys.set(key, key);
-  }
+  for (const key of ownKeysOf(object)) if (!hasExcludedPrefix(key, options)) keys.set(key, key);
   return keys;
 }
 
@@ -97,6 +96,26 @@ function getFilledProperties(
 }
 
 /**
+ * Removes the properties of an instance of a subclass that the class named by its place leaves out.
+ *
+ * @param keys - The properties of the instance.
+ * @param bound - What the decorators of the named class say.
+ * @param options - The options of the transformation.
+ * @param declared - The properties that `excludeExtraneousValues` keeps in the named class.
+ */
+function keepWithin(
+  keys: Map<string, PlainPath>,
+  bound: ClassView,
+  options: ClassTransformOptions,
+  declared: ReadonlySet<string> | undefined,
+): void {
+  for (const property of keys.keys()) {
+    const isExtraneous = declared?.has(property) === false && !bound.exposed.has(property);
+    if (isExtraneous || plainPathOf(bound, property, options) === undefined) keys.delete(property);
+  }
+}
+
+/**
  * The properties of an object to transform, in order, each with its place in plain objects: its name there, or the keys
  * of its path. The strategy, `@Expose`, `@Exclude`, groups, versions, prefixes and the naming policy choose them. First
  * come those that the object has, then the other exposed ones, and those at a path. The indices of an array are its
@@ -105,15 +124,17 @@ function getFilledProperties(
  * @param walk - The object being transformed, the new object, and what the decorators of its class say.
  * @param type - The direction of the transformation.
  * @param options - The options of the transformation.
- * @param extras - What else chooses the keys of an instance of a class, when anything does.
+ * @param finder - Finds what else chooses the keys of the instances of a class, when an option turns it on.
  */
 export function getPropertyKeys(
-  { value, newValue, view }: Pick<Walk, 'value' | 'newValue' | 'view'>,
+  { value, newValue, view, bound }: Pick<Walk, 'value' | 'newValue' | 'view' | 'bound'>,
   type: TransformationType,
   options: ClassTransformOptions,
-  extras?: KeyExtras,
+  finder?: KeyExtrasFinder,
 ): Map<string, PlainPath> {
   if (view === undefined) return getDataKeys(value, options);
+  const toPlain = type === TransformationType.CLASS_TO_PLAIN;
+  const extras = finder?.find(view, toPlain ? undefined : newValue);
   let keys: Map<string, PlainPath>;
   if (!takesUnexposed(view, options)) keys = new Map();
   else if (type !== TransformationType.PLAIN_TO_CLASS) keys = getOwnProperties(view, value, options, extras?.declared);
@@ -123,10 +144,9 @@ export function getPropertyKeys(
     const path = keys.has(property) ? undefined : plainPathOf(view, property, options);
     if (path !== undefined) keys.set(property, path);
   }
+  if (bound !== undefined) keepWithin(keys, bound, options, finder?.find(bound, undefined).declared);
   // Under a naming policy, two properties of the object may not take one name.
-  if (type === TransformationType.CLASS_TO_PLAIN && options.namingPolicy !== undefined) {
-    groupByName(view, keys, options.namingPolicy);
-  }
+  if (toPlain && options.namingPolicy !== undefined) groupByName(view, keys, options.namingPolicy);
   // An index that @Expose() names, in a subclass of Array.
   if (Array.isArray(value)) for (const key of keys.keys()) if (isArrayIndex(key)) keys.delete(key);
   return keys;
@@ -149,5 +169,6 @@ export function getStateKeys(
   // A decorator applies to both transformations that make instances, or to none: the names are those of the class here.
   const type = TransformationType.CLASS_TO_CLASS;
   const options = { groups, version, ignoreDecorators };
-  return getPropertyKeys({ value, newValue, view: getClassMetadata(cls).view(type, options) }, type, options);
+  const view = getClassMetadata(cls).view(type, options);
+  return getPropertyKeys({ value, newValue, view, bound: undefined }, type, options);
 }

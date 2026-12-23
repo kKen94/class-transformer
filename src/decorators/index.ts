@@ -1,3 +1,4 @@
+export * from './discriminator.decorator.js';
 export * from './exclude.decorator.js';
 export * from './expose.decorator.js';
 export * from './transform-instance-to-instance.decorator.js';

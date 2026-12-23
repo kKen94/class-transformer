@@ -13,8 +13,8 @@ import {
 } from '../../src/index';
 import type { AnyClass, ClassTransformerSharedData, DecoratorEntry, TransformFnParams } from '../../src/index';
 
-// The metadata that class-transformer shares with its other copies and with other libraries, such as the mapped types of
-// @kken94/class-validator, and the rules by which a class reads it, as the README documents them.
+// The metadata that class-transformer shares with its other copies and with other libraries, such as the mapped types
+// of @kken94/class-validator, and the rules by which a class reads it, as the README documents them.
 const KEY = Symbol.for('@kken94/class-transformer.metadata-storage.v2');
 const ENTRIES = Symbol.for('@kken94/class-transformer.decorator-entries.v2');
 /** Where release 1.x keeps its own. */
@@ -319,14 +319,18 @@ describe('decorator entries written by another library', () => {
     expect(plainToInstance(Reading, { shared: '1', own: '2' })).toEqual({ value: 'number>shared' });
   });
 
-  it('may give a class a discriminator', () => {
-    class Shape {
-      kind: string;
+  it.each(places)('may give a class a discriminator, in %s', (_place, write) => {
+    class Shape {}
+    class Circle extends Shape {
+      radius: number;
     }
-    const options = { property: 'kind', subTypes: [] };
-    shareEntries(Shape, [{ kind: 'discriminator', metadata: { propertyName: undefined, options } }]);
+    const options = { property: 'kind', subTypes: [{ name: 'circle', value: Circle }] };
+    write(Shape, [{ kind: 'discriminator', metadata: { propertyName: undefined, options } }]);
 
-    expect(plainToInstance(Shape, { kind: 'circle' })).toEqual(Object.assign(new Shape(), { kind: 'circle' }));
+    const shape = plainToInstance(Shape, { kind: 'circle', radius: 1 });
+
+    expect(shape).toStrictEqual(Object.assign(new Circle(), { radius: 1 }));
+    expect(instanceToPlain(shape)).toEqual({ kind: 'circle', radius: 1 });
   });
 });
 

@@ -69,7 +69,7 @@ describe('built-in values', () => {
   it('walks an object that inherits from Number without holding a number, as any other object', () => {
     const at = Object.assign(Object.create(Number.prototype) as object, { digits: 3 });
 
-    expect(instanceToPlain(Object.assign(new Bookmark(), { at }))).toEqual({ at: { digits: 3 } });
+    expect(instanceToPlain(Object.assign(new Bookmark(), { at })).at).toStrictEqual({ digits: 3 });
   });
 
   it.each(transforms)('%s keeps a value tagged as one of Temporal, as a polyfill makes', (_name, transform) => {

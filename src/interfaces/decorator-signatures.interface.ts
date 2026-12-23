@@ -1,12 +1,20 @@
+import type { AnyClass } from './class-constructor.type.js';
+
 /** A method, getter or setter, as a standard decorator receives it, whatever its class, parameters and result. */
 type AnyMethod = (this: never, ...args: never[]) => unknown;
+
+/**
+ * A decorator for classes only, such as `@Discriminator`. It works with `experimentalDecorators` and with the standard
+ * decorators of TypeScript 5.2 and later.
+ */
+export type ClassOnlyDecorator = (value: AnyClass, context?: ClassDecoratorContext) => void;
 
 /**
  * A decorator for a class and its members, such as `@Expose` and `@Exclude`. It works with `experimentalDecorators`
  * and with the standard decorators of TypeScript 5.2 and later.
  */
 export interface ClassOrMemberDecorator {
-  (value: abstract new (...args: never[]) => unknown, context?: ClassDecoratorContext): void;
+  (value: AnyClass, context?: ClassDecoratorContext): void;
   (value: undefined, context: ClassFieldDecoratorContext): void;
   (value: ClassAccessorDecoratorTarget<unknown, unknown>, context: ClassAccessorDecoratorContext): void;
   (

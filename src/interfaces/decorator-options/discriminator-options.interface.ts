@@ -1,11 +1,13 @@
 import type { DiscriminatorDescriptor } from './type-discriminator-descriptor.interface.js';
 
 /**
- * The options of the discriminator of a class: how one of the properties of a value names the subtype to make.
+ * The options of the `@Discriminator` decorator: how one of the properties of a plain object names the subclass to
+ * make.
  */
 export interface DiscriminatorOptions extends DiscriminatorDescriptor {
   /**
-   * Keeps the discriminator property on the new instance.
+   * Whether the instances keep the property that names their class. The option of the same name of `@Type`, on the
+   * property that holds the value, comes before this one.
    *
    * @default false
    */

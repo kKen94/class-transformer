@@ -1,15 +1,14 @@
 import { TransformationType } from '../constants/transformation-type.constant.js';
-import type {
-  AsyncTransformOptions,
-  ClassConstructor,
-  ClassTransformOptions,
-  ConversionTarget,
-} from '../interfaces/index.js';
+import type { AnyClass, AsyncTransformOptions, ClassTransformOptions, ConversionTarget } from '../interfaces/index.js';
 import { runTransformation, runTransformationAsync } from './run-transformation.js';
 
 /**
  * Converts a class instance to a plain object, or an array of instances, mutable or read-only, to an array of plain
  * objects.
+ *
+ * An instance of a class without decorators that has a `toJSON` method gives what `toJSON()` returns, transformed in
+ * turn, as `JSON.stringify` writes it: given such a value, as the `ObjectId` of a database driver, the function returns
+ * what that is, a string here, although its type says a plain object, and given a date it returns a date.
  *
  * A promise in the value becomes a promise of its transformed value, and a `@Transform` function that returns a promise
  * of its own throws a `TypeError`: {@link instanceToPlainAsync} waits for them.
@@ -22,7 +21,8 @@ export function instanceToPlain(object: unknown, options?: ClassTransformOptions
 
 /**
  * Converts a plain object to an instance of the given class, or an array of plain objects, mutable or read-only, to an
- * array of instances.
+ * array of instances. A class with `@Discriminator`, which may be abstract, gives an instance of the subclass that the
+ * plain object names, or throws a {@link DiscriminatorError}.
  *
  * A class whose instances are objects is made from objects: given anything else, or an array with anything else, the
  * function throws a `TypeError`, and its types accept objects, arrays, `null` and `undefined` only. `null` and
@@ -39,37 +39,31 @@ export function instanceToPlain(object: unknown, options?: ClassTransformOptions
  * of its own throws a `TypeError`: {@link plainToInstanceAsync} waits for them.
  */
 export function plainToInstance(
-  cls: ClassConstructor<unknown> & ConversionTarget,
+  cls: AnyClass & ConversionTarget,
   plain: readonly unknown[],
   options?: ClassTransformOptions,
 ): unknown[];
 export function plainToInstance(
-  cls: ClassConstructor<unknown> & ConversionTarget,
+  cls: AnyClass & ConversionTarget,
   plain: unknown,
   options?: ClassTransformOptions,
 ): unknown;
-export function plainToInstance<T>(
-  cls: ClassConstructor<T>,
-  plain: readonly unknown[],
-  options?: ClassTransformOptions,
-): T[];
+export function plainToInstance<T>(cls: AnyClass<T>, plain: readonly unknown[], options?: ClassTransformOptions): T[];
 export function plainToInstance<T, V extends object | null | undefined>(
-  cls: ClassConstructor<T>,
+  cls: AnyClass<T>,
   plain: V,
   options?: ClassTransformOptions,
 ): T | Extract<V, null | undefined>;
-export function plainToInstance(
-  cls: ClassConstructor<unknown>,
-  plain: unknown,
-  options?: ClassTransformOptions,
-): unknown {
+export function plainToInstance(cls: AnyClass, plain: unknown, options?: ClassTransformOptions): unknown {
   return runTransformation(TransformationType.PLAIN_TO_CLASS, plain, cls, options);
 }
 
 /**
  * Converts a class instance to a new instance of its class, or an array of instances, mutable or read-only, to a new
- * array of instances. An array, a `Set` or a `Map`, or an instance of a subclass of them, becomes a new collection of
- * the same class that holds the copies of its elements or entries: those that the constructor of a subclass adds are
+ * array of instances. The instances of classes without decorators that it holds are kept as they are, the same in the
+ * copy, unless they are of the class of a value given to the function, a `@Type` names their class, or they hold
+ * something to transform. An array, a `Set` or a `Map`, or an instance of a subclass of them, becomes a new collection
+ * of the same class that holds the copies of its elements or entries: those that the constructor of a subclass adds are
  * removed first. The copy of an instance of a subclass then gets the other own properties of the instance, transformed
  * with the decorators of the subclass as those of any other instance are: the indices of an array are its elements,
  * never its properties. A date or a URL keeps its class too: the copy of an instance of a subclass of `Date` or `URL`
@@ -110,30 +104,26 @@ export function instanceToPlainAsync(object: unknown, options?: AsyncTransformOp
  * `@Transform` function returns, gives the value it resolves to. The `signal` option aborts the work.
  */
 export function plainToInstanceAsync(
-  cls: ClassConstructor<unknown> & ConversionTarget,
+  cls: AnyClass & ConversionTarget,
   plain: readonly unknown[],
   options?: AsyncTransformOptions,
 ): Promise<unknown[]>;
 export function plainToInstanceAsync(
-  cls: ClassConstructor<unknown> & ConversionTarget,
+  cls: AnyClass & ConversionTarget,
   plain: unknown,
   options?: AsyncTransformOptions,
 ): Promise<unknown>;
 export function plainToInstanceAsync<T>(
-  cls: ClassConstructor<T>,
+  cls: AnyClass<T>,
   plain: readonly unknown[],
   options?: AsyncTransformOptions,
 ): Promise<T[]>;
 export function plainToInstanceAsync<T, V extends object | null | undefined>(
-  cls: ClassConstructor<T>,
+  cls: AnyClass<T>,
   plain: V,
   options?: AsyncTransformOptions,
 ): Promise<T | Extract<V, null | undefined>>;
-export function plainToInstanceAsync(
-  cls: ClassConstructor<unknown>,
-  plain: unknown,
-  options?: AsyncTransformOptions,
-): Promise<unknown> {
+export function plainToInstanceAsync(cls: AnyClass, plain: unknown, options?: AsyncTransformOptions): Promise<unknown> {
   return runTransformationAsync(TransformationType.PLAIN_TO_CLASS, plain, cls, options);
 }
 

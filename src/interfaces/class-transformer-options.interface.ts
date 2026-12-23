@@ -1,4 +1,4 @@
-import type { ClassConstructor } from './class-constructor.type.js';
+import type { AnyClass, ClassConstructor } from './class-constructor.type.js';
 import type { NamingPolicy } from './naming-policy.interface.js';
 import type { TargetMap } from './target-map.interface.js';
 
@@ -7,11 +7,12 @@ import type { TargetMap } from './target-map.interface.js';
  */
 export interface ClassTransformOptions {
   /**
-   * Which properties are transformed by default: `'exposeAll'` transforms every property of the value, as when the
-   * option is left out; `'excludeAll'` transforms only the properties with `@Expose`. `@Expose()` or `@Exclude()` on a
-   * class sets the strategy of that class and of its subclasses that have neither, which wins over this option. Given
-   * here, `'exposeAll'` also makes `excludeExtraneousValues` keep the properties that the classes declare, which the
-   * default does not.
+   * Which properties of the instances of classes are transformed by default: `'exposeAll'` transforms every property of
+   * the value, as when the option is left out; `'excludeAll'` transforms only the properties with `@Expose`.
+   * `@Expose()` or `@Exclude()` on a class sets the strategy of that class and of its subclasses that have neither,
+   * which wins over this option. Given here, `'exposeAll'` also makes `excludeExtraneousValues` keep the properties
+   * that the classes declare, which the default does not. An object without a class is data: it keeps all its keys,
+   * whatever this option and `excludeExtraneousValues` say.
    */
   strategy?: 'excludeAll' | 'exposeAll';
 
@@ -51,10 +52,17 @@ export interface ClassTransformOptions {
   excludePrefixes?: string[];
 
   /**
-   * Ignores `@Expose` and `@Exclude`, on the properties and on the classes, to copy every property of the value whatever
-   * they say. `excludeExtraneousValues` still keeps only the properties that they decorate.
+   * Ignores `@Expose` and `@Exclude`, on the properties and on the classes, to copy every property of the value
+   * whatever they say. `excludeExtraneousValues` still keeps only the properties that they decorate.
    */
   ignoreDecorators?: boolean;
+
+  /**
+   * The classes whose instances every transformation leaves as they are, such as the `ObjectId` of a database driver
+   * that takes the plain object. It comes before anything else that the transformation does with a value, promises,
+   * dates and collections included, but for the `@Transform` functions of the property that holds it, which still run.
+   */
+  keepInstancesOf?: readonly AnyClass[];
 
   /**
    * Gives the classes of the properties of a class without `@Type`, for classes that you cannot decorate. When more
@@ -99,10 +107,10 @@ export interface ClassTransformOptions {
 
   /**
    * The deepest nesting the value may have. Each object, array, `Set` and `Map` that the transformation walks is a
-   * level, the value itself included, and so is an instance of a subclass of `Date` or `URL` whose own properties the
-   * transformation copies. A deeper value makes the transformation throw a {@link MaxDepthExceededError} instead of
-   * overflowing the stack, and so does a circular reference without `enableCircularCheck`. A positive integer, or
-   * `Infinity` for no limit; any other value throws a `RangeError`.
+   * level, the value itself included, and so are an instance of a subclass of `Date` or `URL` whose own properties the
+   * transformation copies, and a value whose `toJSON` it calls. A deeper value makes the transformation throw a
+   * {@link MaxDepthExceededError} instead of overflowing the stack, and so does a circular reference without
+   * `enableCircularCheck`. A positive integer, or `Infinity` for no limit; any other value throws a `RangeError`.
    *
    * DEFAULT: `64`
    */

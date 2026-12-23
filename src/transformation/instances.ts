@@ -1,7 +1,7 @@
 import type { AnyClass, ClassConstructor, ClassTransformOptions } from '../interfaces/index.js';
 import { type AnyObject, classOf, isObject } from '../utils/index.js';
-import { isCollectionClass } from './built-in-values.js';
-import type { Target } from './discriminators.js';
+import { type AnyCollection, isCollectionClass } from './built-in-values.js';
+import { isConversionTarget } from './conversions.js';
 import type { Walk } from './object-writes.js';
 
 /** A collection that the transformation fills: an array, a `Set` or a `Map`. */
@@ -55,20 +55,26 @@ export function newInstance(options: ClassTransformOptions, cls: AnyClass, sourc
 }
 
 /**
- * The class of the new object that an object becomes: the target, or else the class of the value. Only an array or a
- * `Set` fills a collection: any other object, even one that inherits from Array such as
- * `{ '100000000': 'x', __proto__: [] }`, becomes a plain object, which cannot turn into a huge sparse array
- * (prevent-array-bomb.spec.ts).
+ * The class that a place names for an object that is no collection, date, URL or other built-in value. The classes that
+ * convert other values, such as `String` and `Date`, name none, and neither do those that only a collection fills.
+ * `Map` and its subclasses name one for `plainToInstance`, which makes entries of the properties of a plain object.
  *
- * @param value - The object.
- * @param targetType - The class, or the `@Type` metadata with a discriminator, that the place of the object gives.
+ * @param type - The class that the place gives, if any.
+ * @param toClass - Whether the transformation makes instances of plain objects: `plainToInstance`.
  */
-export function objectClassOf(value: AnyObject, targetType: Target): AnyClass | undefined {
-  let cls = typeof targetType === 'function' ? targetType : undefined;
-  // From the prototype: a property named constructor, which a plain object or an instance may hold, is data.
-  const valueClass = classOf(value);
-  if (!cls && valueClass !== Object) cls = valueClass;
-  return isCollectionClass(cls) ? undefined : cls;
+export function namedClassOf(type: AnyClass | undefined, toClass: boolean): AnyClass | undefined {
+  if (type === undefined || isConversionTarget(type) || isCollectionClass(type)) return undefined;
+  return !toClass && isMapClass(type) ? undefined : type;
+}
+
+/**
+ * The class of an object that is no collection. Only an array or a `Set` fills a collection: an object that inherits
+ * from `Array` without being one, such as `{ '100000000': 'x', __proto__: [] }`, has no class, and becomes a plain
+ * object, which cannot turn into a huge sparse array (prevent-array-bomb.spec.ts).
+ */
+export function ownClassOf(value: object): AnyClass | undefined {
+  const cls = classOf(value);
+  return cls !== undefined && value instanceof Array ? undefined : cls;
 }
 
 /**
@@ -107,7 +113,7 @@ function sizeOf(collection: Collection): number {
  * The class of the copy that `instanceToInstance` makes of a collection: its own, or `Array`, `Set` or `Map` for one
  * that no subclass of them made, such as an array of another realm.
  */
-export function copyClassOf(value: Collection): AnyClass {
+export function copyClassOf(value: AnyCollection): AnyClass {
   const base = Array.isArray(value) ? Array : value instanceof Set ? Set : Map;
   const cls = classOf(value);
   return cls !== undefined && cls.prototype instanceof base ? cls : base;
@@ -190,6 +196,5 @@ function isProtectedMember(newValue: AnyObject, key: string): boolean {
 export function takesKey({ newValue, view, entries }: Walk, key: string, toPlain: boolean): boolean {
   if (entries) return true;
   if (key === '__proto__') return false;
-  const isInstance = !toPlain && view !== undefined && view.target !== Object;
-  return !isInstance || !isProtectedMember(newValue as AnyObject, key);
+  return toPlain || view === undefined || !isProtectedMember(newValue as AnyObject, key);
 }

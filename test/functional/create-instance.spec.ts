@@ -135,13 +135,14 @@ describe('the createInstance option', () => {
 
     expect(copy.lines).toBeInstanceOf(Lines);
     expect(copy.lines.currency).toBe('EUR');
-    expect(copy.lines[0]).toEqual(new Money('EUR'));
+    // An instance of a class without decorators is kept, and needs no new one.
+    expect(copy.lines[0]).toBe(lines[0]);
     expect(copy.tags).toBeInstanceOf(Tags);
     expect([...copy.tags]).toEqual(['paid']);
     expect(copy.ledger).toBeInstanceOf(Ledger);
-    expect(copy.ledger.get('vat')?.currency).toBe('CHF');
+    expect(copy.ledger.get('vat')).toBe(ledger.get('vat'));
     // Array, Set and Map themselves, and plain objects, never call it.
-    expect(sources).toEqual([lines, lines[0], tags, ledger, ledger.get('vat')]);
+    expect(sources).toEqual([lines, tags, ledger]);
   });
 
   it.each<[string, string, new () => object, object[]]>([
@@ -214,9 +215,9 @@ describe('the createInstance option', () => {
     }
 
     /**
-     * Makes plainToInstance fill a new instance of the subclass from an array, a Set or a Map of the same kind, with the
-     * function given for the subclass: any other class, such as the one whose property holds the array, is built with
-     * new.
+     * Makes plainToInstance fill a new instance of the subclass from an array, a Set or a Map of the same kind, with
+     * the function given for the subclass: any other class, such as the one whose property holds the array, is built
+     * with new.
      */
     const fill = (cls: new () => object, source: object, createInstance: CreateInstance): object => {
       const options: ClassTransformOptions = {

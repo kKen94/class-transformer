@@ -617,6 +617,30 @@ describe('collections given with the collection option', () => {
     }
   });
 
+  it('plainToInstance makes the outer collection of nested ones only with the collection option', () => {
+    class Photo {
+      id: number;
+    }
+    class Album {
+      @Type(() => Photo, { collection: Set })
+      groups: Set<Photo[]>;
+
+      @Type(() => Photo, { collection: Map })
+      byName: Map<string, Photo | Photo[]>;
+    }
+    const photo = Object.assign(new Photo(), { id: 1 });
+
+    const album = plainToInstance(Album, { groups: [[{ id: 1 }], []], byName: { a: { id: 1 }, b: [{ id: 1 }] } });
+
+    expect(album.groups).toStrictEqual(new Set([[photo], []]));
+    expect(album.byName).toStrictEqual(
+      new Map<string, unknown>([
+        ['a', photo],
+        ['b', [photo]],
+      ]),
+    );
+  });
+
   it('instanceToPlain still makes arrays of every collection, and a plain object of a Map', () => {
     class Tags extends Set<string> {}
     class Registry extends Map<string, number> {}

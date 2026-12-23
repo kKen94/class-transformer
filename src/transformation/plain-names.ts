@@ -44,12 +44,6 @@ function takesProperty(view: ClassView, property: string, options: ClassTransfor
   return takesUnexposed(view, options);
 }
 
-/** The name in plain objects of a property whose `@Expose` gives it none: that of the naming policy, or its own. */
-function defaultName({ target }: ClassView, property: string, { namingPolicy }: ClassTransformOptions): string {
-  // The policy names the properties of classes: the keys of plain data keep their names.
-  return namingPolicy === undefined || target === Object ? property : namingPolicy.toPlain(property);
-}
-
 /**
  * Where the plain objects of a transformation have a property of a class: at the name or the path that its `@Expose`
  * gives, at the name that the naming policy makes, or at its own name, which `instanceToInstance` always keeps.
@@ -64,7 +58,7 @@ export function plainPathOf(view: ClassView, property: string, options: ClassTra
   const given = view.exposed.get(property);
   if (given === undefined && !takesProperty(view, property, options)) return undefined;
   const isCopy = names === TransformationType.CLASS_TO_CLASS;
-  const path = isCopy ? property : (given ?? defaultName(view, property, options));
+  const path = isCopy ? property : (given ?? options.namingPolicy?.toPlain(property) ?? property);
   // The excluded prefixes are those of the keys that the transformation reads.
   const readKey = names !== TransformationType.PLAIN_TO_CLASS ? property : typeof path === 'string' ? path : path[0];
   return hasExcludedPrefix(readKey, options) ? undefined : path;
@@ -130,8 +124,8 @@ export function getPlainNames(view: ClassView, ownKeys: readonly string[], optio
 
 /**
  * The property that a key of a plain object fills when no known property has that name: the one that the naming policy
- * makes of the key, or else the key itself. Undefined when that is a known property, which only its own name fills, or a
- * name that is taken.
+ * makes of the key, or else the key itself. Undefined when that is a known property, which only its own name fills, or
+ * a name that is taken.
  */
 export function unknownProperty(key: string, { taken, policy }: PlainNames): string | undefined {
   if (taken.has(key)) return undefined;

@@ -4,6 +4,6 @@
 export type ClassConstructor<T> = new (...args: never[]) => T;
 
 /**
- * Any class, abstract classes and built-in constructors such as `Date` included.
+ * Any class, abstract classes and built-in constructors such as `Date` included, with the type of its instances.
  */
-export type AnyClass = abstract new (...args: never[]) => unknown;
+export type AnyClass<T = unknown> = abstract new (...args: never[]) => T;

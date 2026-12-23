@@ -694,7 +694,7 @@ describe('custom transformation decorator', () => {
     }).not.toThrow();
   });
 
-  it('should serialize json into model instance of class Person with different possibilities for type of one property AND uses default as fallback (polymorphism)', () => {
+  it('should serialize json into model instance of class Person with different possibilities for type of one property AND uses the fallback class (polymorphism)', () => {
     defaultMetadataStorage.clear();
     expect(() => {
       const json = {
@@ -702,7 +702,7 @@ describe('custom transformation decorator', () => {
         hobby: { __type: 'program', name: 'typescript coding', specialAbility: 'testing' },
       };
 
-      abstract class Hobby {
+      class Hobby {
         public name: string;
       }
 
@@ -713,6 +713,7 @@ describe('custom transformation decorator', () => {
           discriminator: {
             property: '__type',
             subTypes: [],
+            fallback: () => Hobby,
           },
         })
         public hobby: any;
@@ -726,7 +727,7 @@ describe('custom transformation decorator', () => {
     }).not.toThrow();
   });
 
-  it('should serialize json into model instance of class Person with different types in array AND uses default as fallback (polymorphism)', () => {
+  it('should serialize json into model instance of class Person with different types in array AND uses the fallback class (polymorphism)', () => {
     defaultMetadataStorage.clear();
     expect(() => {
       const json = {
@@ -737,7 +738,7 @@ describe('custom transformation decorator', () => {
         ],
       };
 
-      abstract class Hobby {
+      class Hobby {
         public name: string;
       }
 
@@ -748,6 +749,7 @@ describe('custom transformation decorator', () => {
           discriminator: {
             property: '__type',
             subTypes: [],
+            fallback: () => Hobby,
           },
         })
         public hobbies: any[];

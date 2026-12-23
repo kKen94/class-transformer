@@ -1,27 +1,40 @@
 import type { ClassConstructor } from '../class-constructor.type.js';
 
 /**
- * Chooses the class of a value from one of its properties, for properties that can hold instances of several classes.
+ * One of the classes that a discriminator tells apart, with its name.
+ */
+export interface DiscriminatorSubType {
+  /**
+   * The name of the class, as the discriminator property holds it. A class may have several, each in an item of its
+   * own.
+   */
+  name: string | number;
+
+  /**
+   * The class.
+   */
+  value: ClassConstructor<unknown>;
+}
+
+/**
+ * How one of the properties of a plain object names the class of the value, among several.
  */
 export interface DiscriminatorDescriptor {
   /**
-   * The name of the property of the value that holds the name of its type.
+   * The property of the plain object that names the class: a non-empty string other than `__proto__`. It is the key as
+   * the plain object has it, whatever the names that `@Expose` and the naming policy give.
    */
   property: string;
 
   /**
-   * The possible types. The transformer creates an instance of the class whose name matches the discriminator
-   * property of the value.
+   * The classes with their names, or a function that gives them, for classes that are defined later or in modules that
+   * import each other. The function is called once, at the first use.
    */
-  subTypes: {
-    /**
-     * The name of the type, as the discriminator property holds it.
-     */
-    name: string | number;
+  subTypes: readonly DiscriminatorSubType[] | (() => readonly DiscriminatorSubType[]);
 
-    /**
-     * The class of the type.
-     */
-    value: ClassConstructor<unknown>;
-  }[];
+  /**
+   * Gives the class of a value whose name is missing or unknown. Without it, `plainToInstance` refuses such a value
+   * with a {@link DiscriminatorError}.
+   */
+  fallback?: () => ClassConstructor<unknown>;
 }

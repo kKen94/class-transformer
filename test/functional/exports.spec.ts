@@ -4,6 +4,8 @@ describe('package exports', () => {
   it('exports the public API', () => {
     expect(Object.keys(api).sort()).toEqual([
       'ClassTransformer',
+      'Discriminator',
+      'DiscriminatorError',
       'Exclude',
       'Expose',
       'MaxDepthExceededError',

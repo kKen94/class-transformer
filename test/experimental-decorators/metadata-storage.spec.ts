@@ -35,4 +35,23 @@ describe('metadata storage with experimentalDecorators', () => {
     expect(plainToInstance(User, plainUser)).toEqual(plainUser);
     expect(plainToInstance(User, plainUser).photo).not.toBeInstanceOf(Photo);
   });
+
+  it('gives as the declared type the class that TypeScript records for a @Type without a function', () => {
+    class Photo {}
+    class Album {
+      @Type()
+      cover: Photo;
+
+      // TypeScript records Array here, which is not what the decorator says.
+      @Type(() => Photo)
+      photos: Photo[];
+    }
+
+    for (const property of ['cover', 'photos']) {
+      expect(defaultMetadataStorage.findDeclaredType(Album, property)).toStrictEqual({
+        type: Photo,
+        collection: undefined,
+      });
+    }
+  });
 });

@@ -1,4 +1,4 @@
-import type { AnyClass, MethodOrGetterDecorator } from '../interfaces/index.js';
+import type { AnyClass, DiscriminatorDescriptor, MethodOrGetterDecorator } from '../interfaces/index.js';
 import { isPromise } from './is-promise.util.js';
 
 type AnyFunction = (this: unknown, ...args: unknown[]) => unknown;
@@ -54,6 +54,18 @@ export function getLegacyTarget(
   return key === undefined
     ? { target: target as AnyClass, propertyName: undefined }
     : getLegacyMember(decorator, target, key);
+}
+
+/**
+ * Checks the property of a discriminator given to a decorator, which plain objects must be able to have.
+ *
+ * @param given - What the error is about, such as `@Discriminator() on Animal`.
+ * @param descriptor - The discriminator.
+ */
+export function checkDiscriminatorProperty(given: string, descriptor: DiscriminatorDescriptor): void {
+  const property: unknown = descriptor.property;
+  if (typeof property === 'string' && property !== '' && property !== '__proto__') return;
+  throw new TypeError(`${given} needs the property that names the class: a non-empty string other than __proto__.`);
 }
 
 /**

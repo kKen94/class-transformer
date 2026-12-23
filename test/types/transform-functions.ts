@@ -9,7 +9,7 @@ import {
   plainToInstance,
   plainToInstanceAsync,
 } from '../../src/index.js';
-import type { ClassConstructor, PlatformAbortSignal } from '../../src/index.js';
+import type { AnyClass, ClassConstructor, PlatformAbortSignal } from '../../src/index.js';
 import type { Equal } from './equal.js';
 
 class User {
@@ -141,12 +141,22 @@ export const slugs = plainToInstance(Slug, plains);
 export const emailIsEmail: Equal<typeof email, Email> = true;
 export const slugsAreSlugs: Equal<typeof slugs, Slug[]> = true;
 
-// A class whose constructor takes parameters is a class too; an abstract class cannot be instantiated.
+// A class whose constructor takes parameters is a class too, and so is an abstract one: with @Discriminator, the plain
+// object names the subclass to make.
 export const admin = plainToInstance(Admin, plain);
 export const adminIsAdmin: Equal<typeof admin, Admin> = true;
 export const adminClass: ClassConstructor<Admin> = Admin;
-// @ts-expect-error: plainToInstance creates instances with new.
-plainToInstance(Person, plain);
+export const person = plainToInstance(Person, plain);
+export const people = plainToInstance(Person, readonlyPlains);
+export const maybePerson = plainToInstance(Person, maybePlain);
+export const personIsPerson: Equal<typeof person, Person> = true;
+export const peopleArePeople: Equal<typeof people, Person[]> = true;
+export const maybePersonMayBeNull: Equal<typeof maybePerson, Person | null> = true;
+export const personClass: AnyClass<Person> = Person;
+// @ts-expect-error: only a class that new instantiates is a ClassConstructor.
+export const personConstructor: ClassConstructor<Person> = Person;
+// @ts-expect-error: an abstract class takes no string either.
+plainToInstance(Person, 'Umed');
 
 // instanceToPlain gives plain objects, whose values have no known type.
 declare const user: User;
@@ -188,6 +198,8 @@ export const methodCopy = transformer.instanceToInstance(users);
 export const methodManyAreUsers: Equal<typeof methodMany, User[]> = true;
 export const methodPlainsAreRecords: Equal<typeof methodPlain, Record<string, unknown>[]> = true;
 export const methodCopiesAreUsers: Equal<typeof methodCopy, User[]> = true;
+export const methodPerson = transformer.plainToInstance(Person, plain);
+export const methodPersonIsPerson: Equal<typeof methodPerson, Person> = true;
 export const methodPageCopy = transformer.instanceToInstance(page);
 export const methodPageCopyIsPage: Equal<typeof methodPageCopy, Page> = true;
 // @ts-expect-error: the method takes no value of type unknown either.
@@ -212,6 +224,10 @@ export const asyncCopyIsUser: Equal<typeof asyncCopy, Promise<User>> = true;
 export const asyncCopiesAreUsers: Equal<typeof asyncCopies, Promise<User[]>> = true;
 export const asyncPageCopy = instanceToInstanceAsync(page);
 export const asyncPageCopyIsPage: Equal<typeof asyncPageCopy, Promise<Page>> = true;
+export const asyncPerson = plainToInstanceAsync(Person, plain);
+export const asyncMethodPeople = transformer.plainToInstanceAsync(Person, plains);
+export const asyncPersonIsPerson: Equal<typeof asyncPerson, Promise<Person>> = true;
+export const asyncMethodPeopleArePeople: Equal<typeof asyncMethodPeople, Promise<Person[]>> = true;
 export const asyncMethodMany = transformer.plainToInstanceAsync(User, readonlyPlains);
 export const asyncMethodPlain = transformer.instanceToPlainAsync(users);
 export const asyncMethodCopy = transformer.instanceToInstanceAsync(user);

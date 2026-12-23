@@ -1,6 +1,7 @@
 import { defaultOptions } from '../constants/default-options.constant.js';
 import type { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
+import { unlessSkipped } from './object-writes.js';
 import { settled, untilAborted } from './pending.js';
 import { TransformOperationExecutor } from './transform-operation-executor.js';
 
@@ -19,10 +20,8 @@ export function runTransformation(
   cls: AnyClass | undefined,
   options: ClassTransformOptions | undefined,
 ): unknown {
-  return new TransformOperationExecutor(transformationType, { ...defaultOptions, ...options }, cls, false).transform(
-    value,
-    cls,
-  );
+  const allOptions = { ...defaultOptions, ...options };
+  return unlessSkipped(new TransformOperationExecutor(transformationType, allOptions, value, cls, false).run());
 }
 
 /**
@@ -43,17 +42,18 @@ export async function runTransformationAsync(
 ): Promise<unknown> {
   const signal = options?.signal;
   if (signal?.aborted) throw signal.reason;
-  const executor = new TransformOperationExecutor(transformationType, { ...defaultOptions, ...options }, cls, true);
+  const allOptions = { ...defaultOptions, ...options };
+  const executor = new TransformOperationExecutor(transformationType, allOptions, value, cls, true);
   const stop = (): void => {
     executor.stop();
   };
   let result: unknown;
   try {
-    result = executor.transform(value, cls);
+    result = executor.run();
   } catch (error) {
     stop();
     throw error;
   }
   // The promise of the transformed value, once every promise in it has resolved.
-  return untilAborted(Promise.resolve(settled(result)), signal, stop);
+  return unlessSkipped(await untilAborted(Promise.resolve(settled(result)), signal, stop));
 }

@@ -40,7 +40,8 @@ npm as `@kken94/class-transformer`. Everyone who takes part follows the [code of
 
 - **README examples.** `npm run check:package` compiles every `typescript` code block of the README against the build,
   with both decorator implementations. `scripts/readme-examples.mjs` declares the names the examples share, such as
-  `User` and `userJson`. A block that cannot compile on its own, such as a fragment, gets the comment
+  `User` and `userJson`, and the packages that an example imports but this repository does not install, such as
+  `mongodb`. A block that cannot compile on its own, such as a fragment, gets the comment
   `<!-- not compiled: <reason> -->` on the line before it.
 - **Size budgets.** `scripts/check-builds.mjs` bundles each entry of the package for the browser with esbuild, fails if
   a module of Node.js reaches the bundle, and holds the budgets of the bundle and of the tarball. A change that needs

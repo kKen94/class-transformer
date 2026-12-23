@@ -96,21 +96,6 @@ const streamClasses: AnyConstructor[] = [
 const sliceTypedArray = (Object.getPrototypeOf(Uint8Array.prototype) as { slice: (this: ArrayBufferView) => object })
   .slice;
 
-/**
- * Copies binary data: an `ArrayBuffer`, a `DataView` or a typed array, which keeps its class. A `SharedArrayBuffer`
- * exists to be shared, so it is kept as it is. Anything else gives undefined.
- */
-function copyBinary(value: object): object | undefined {
-  if (ArrayBuffer.isView(value)) {
-    return value instanceof DataView
-      ? new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))
-      : sliceTypedArray.call(value);
-  }
-  if (value instanceof ArrayBuffer) return value.slice(0);
-  if (typeof SharedArrayBuffer === 'function' && value instanceof SharedArrayBuffer) return value;
-  return undefined;
-}
-
 /** The classes of the objects that wrap a primitive, such as `new Number(5)`. */
 const wrapperClasses = [Boolean, Number, String, BigInt, Symbol] as const;
 
@@ -139,21 +124,44 @@ function isTemporal(value: object): boolean {
 }
 
 /**
- * The copy of a built-in value that the transformation must not walk like an object, or the value itself when it is
- * kept: binary data, `RegExp` objects and the objects that wrap a primitive are copied, streams and the immutable
- * values of Temporal are kept. Undefined for any other object, dates and URLs included, which the transformation
- * copies into a class of their kind.
+ * Tells a built-in value that every transformation keeps as it is: a stream, an immutable value of Temporal, or a
+ * `SharedArrayBuffer`, which exists to be shared.
  */
-export function copyBuiltInValue(value: object): object | undefined {
-  // Most values are plain objects, none of the classes below.
-  if (Object.getPrototypeOf(value) === Object.prototype) return undefined;
-  const binary = copyBinary(value);
-  if (binary !== undefined) return binary;
-  if (streamClasses.some(type => value instanceof type)) return value;
+function isShared(value: object): boolean {
+  if (streamClasses.some(type => value instanceof type) || isTemporal(value)) return true;
+  return typeof SharedArrayBuffer === 'function' && value instanceof SharedArrayBuffer;
+}
+
+/** The prototypes of the objects met so far that are of none of the classes below: no object with them is. */
+const otherPrototypes = new WeakSet([Object.prototype]);
+
+/**
+ * Tells a built-in value that the transformation must not walk like an object: binary data, a `RegExp`, an object that
+ * wraps a primitive, a stream or a value of Temporal. Dates and URLs, which have classes of their own, are none here.
+ */
+export function isBuiltInValue(value: object): boolean {
+  if (ArrayBuffer.isView(value)) return true;
+  const prototype = Object.getPrototypeOf(value) as object | null;
+  if (prototype === null || otherPrototypes.has(prototype)) return false;
+  if (value instanceof ArrayBuffer || value instanceof RegExp || isShared(value)) return true;
+  if (wrapperClasses.some(type => value instanceof type)) return copyWrapper(value) !== undefined;
+  otherPrototypes.add(prototype);
+  return false;
+}
+
+/**
+ * The copy of a value that `isBuiltInValue` tells, or the value itself when every transformation keeps it. Binary data
+ * keeps its class.
+ */
+export function copyBuiltInValue(value: object): object {
+  if (value instanceof DataView) {
+    return new DataView(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+  }
+  if (ArrayBuffer.isView(value)) return sliceTypedArray.call(value);
+  if (value instanceof ArrayBuffer) return value.slice(0);
   // A copy starts its matching from the start, as structuredClone does: lastIndex is not copied.
   if (value instanceof RegExp) return new RegExp(value.source, value.flags);
-  if (isTemporal(value)) return value;
-  return copyWrapper(value);
+  return copyWrapper(value) ?? value;
 }
 
 /**
@@ -218,16 +226,26 @@ export function isCollectionClass(cls: unknown): cls is AnyClass {
   return cls === Array || cls === Set || prototype instanceof Array || prototype instanceof Set;
 }
 
+/** An array or a `Set`. */
+export type AnyList = readonly unknown[] | ReadonlySet<unknown>;
+
+/** An array, a `Set` or a `Map`. */
+export type AnyCollection = AnyList | Map<unknown, unknown>;
+
+/** Tells an array, a `Set` or a `Map`. */
+export function isCollection(value: unknown): value is AnyCollection {
+  return Array.isArray(value) || value instanceof Set || value instanceof Map;
+}
+
 /**
- * Calls a function with each element of an array, in order, or with each value of a `Set`. Only the elements that an
- * array has are visited: a sparse array whose one element sits at index 4294967294 takes one call, not four billion.
+ * Calls a function with each element of an array, or each value of a `Set`, and its position, in order, until it
+ * returns true. Only the elements that an array has are visited: a sparse array whose one element sits at index
+ * 4294967294 takes one call, not four billion.
  */
-export function forEachElement(
-  collection: readonly unknown[] | ReadonlySet<unknown>,
-  callback: (element: unknown) => void,
-): void {
+export function forEachElement(collection: AnyList, callback: (element: unknown, position: number) => unknown): void {
   if (!Array.isArray(collection)) {
-    for (const element of collection as ReadonlySet<unknown>) callback(element);
+    let position = 0;
+    for (const element of collection as ReadonlySet<unknown>) if (callback(element, position++) === true) return;
     return;
   }
   const array: readonly unknown[] = collection;
@@ -237,11 +255,12 @@ export function forEachElement(
       // A hole: from here on, visit the indices that the array has, which Object.keys lists first and in order.
       for (const key of Object.keys(array)) {
         const position = Number(key);
-        if (position > index && position < length && isArrayIndex(key)) callback(array[position]);
+        const isElement = position > index && position < length && isArrayIndex(key);
+        if (isElement && callback(array[position], position) === true) return;
       }
       return;
     }
-    callback(array[index]);
+    if (callback(array[index], index) === true) return;
   }
 }
 

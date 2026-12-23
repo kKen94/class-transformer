@@ -2,13 +2,22 @@ import type { TransformationType } from '../constants/transformation-type.consta
 import type {
   AnyClass,
   ClassTransformOptions,
+  DeclaredType,
   ExposeMetadata,
   PlainPlace,
   PropertyMetadata,
+  ResolvedDiscriminator,
 } from '../interfaces/index.js';
 import { getPlainNames, plainPathOf } from '../transformation/plain-names.js';
+import { getDeclaredClass } from '../transformation/type-help.js';
 import { getClassMetadata } from './class-metadata.js';
 import { sharedData } from './shared-data.js';
+import { getSubtypes, type Subtypes } from './subtypes.js';
+
+/** A discriminator for a reader, whose changes to it reach no metadata. */
+function toResolved({ property, list, fallback }: Subtypes, keepDiscriminatorProperty: boolean): ResolvedDiscriminator {
+  return { property, subTypes: list.map(subtype => ({ ...subtype })), fallback, keepDiscriminatorProperty };
+}
 
 /**
  * Answers what the decorators of the classes say, for libraries that describe or check the same plain objects as the
@@ -44,6 +53,43 @@ export class MetadataStorage {
     const path = plainPathOf(view, propertyName, options);
     if (path === undefined) return undefined;
     return { path: typeof path === 'string' ? [path] : [...path] };
+  }
+
+  /**
+   * What `@Type` says of a property before any value is there. Ask it instead of calling a type function: one that
+   * chooses the class from the value would answer with the class of its last branch.
+   *
+   * @param target - The class.
+   * @param propertyName - The name of the property in the class.
+   * @returns What `@Type` says, or undefined for a property without one. Its `type` is undefined when only the value
+   * can tell the class.
+   */
+  findDeclaredType(target: AnyClass, propertyName: string): DeclaredType | undefined {
+    const metadata = getClassMetadata(target).types.get(propertyName);
+    return metadata && { type: getDeclaredClass(metadata), collection: metadata.options.collection };
+  }
+
+  /**
+   * How the values of a property, or the plain objects of a class, name their class. A reader asks first for the
+   * property, which finds the `discriminator` option of its `@Type`, then for the class that `findDeclaredType` names,
+   * which finds the `@Discriminator` of the class or of the ancestor that has it. The answer lists what
+   * `plainToInstance` accepts there: for a class, only the subtypes that are the class or extend it. The first call may
+   * be the one that calls the functions of the discriminator.
+   *
+   * @param target - The class.
+   * @param propertyName - The name of the property in the class; leave it out to ask for the class itself.
+   * @throws TypeError when the declaration is wrong, as in a subtype without a class or two `@Discriminator` in one
+   * hierarchy.
+   */
+  findDiscriminator(target: AnyClass, propertyName?: string): ResolvedDiscriminator | undefined {
+    const metadata = getClassMetadata(target);
+    if (propertyName === undefined) {
+      const { discriminator } = metadata;
+      return discriminator && toResolved(discriminator.accepted, discriminator.keepsProperty);
+    }
+    const options = metadata.types.get(propertyName)?.options;
+    const keepsProperty = options?.keepDiscriminatorProperty === true;
+    return options?.discriminator && toResolved(getSubtypes(options.discriminator), keepsProperty);
   }
 
   /**

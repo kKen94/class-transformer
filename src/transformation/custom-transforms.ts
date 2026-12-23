@@ -1,7 +1,8 @@
 import type { TransformationType } from '../constants/transformation-type.constant.js';
 import type { ClassTransformOptions, PlatformAbortSignal, TransformMetadata } from '../interfaces/index.js';
 import type { ClassView } from '../metadata/class-view.js';
-import { type AnyObject, isPromise } from '../utils/index.js';
+import type { AnyObject } from '../utils/index.js';
+import type { ForeignValues } from './foreign-values.js';
 
 /** What the `@Transform` functions of a property need from the transformation that calls them. */
 export interface TransformCall {
@@ -11,6 +12,8 @@ export interface TransformCall {
   readonly options: ClassTransformOptions;
   /** The `signal` option of an async transformation. */
   readonly signal: PlatformAbortSignal | undefined;
+  /** Tells the promises that the transformation reads. */
+  readonly foreign: ForeignValues;
   /**
    * Calls a function with the value of a promise once it resolves, in an async transformation, which waits for the
    * promises that the functions return; undefined in a sync one, which cannot.
@@ -31,22 +34,22 @@ function runTransforms(
   key: string,
   obj: AnyObject,
 ): unknown {
-  const { later } = call;
+  const { foreign, later } = call;
   for (const [index, { target, transformFn }] of transforms.entries()) {
     if (index < start) continue;
-    if (later !== undefined && isPromise(value)) {
+    if (later !== undefined && foreign.isAwaited(value)) {
       return later(value, data => runTransforms(call, transforms, index, data, key, obj));
     }
     const received = value;
     value = transformFn({ value, key, obj, type: call.type, options: call.options, signal: call.signal });
-    if (later === undefined && value !== received && isPromise(value)) {
+    if (later === undefined && value !== received && foreign.isAwaited(value)) {
       throw new TypeError(
         `@Transform() of ${target.name}.${key} returned a promise: use plainToInstanceAsync, instanceToPlainAsync ` +
           'or instanceToInstanceAsync.',
       );
     }
   }
-  return later !== undefined && isPromise(value) ? later(value, data => data) : value;
+  return later !== undefined && foreign.isAwaited(value) ? later(value, data => data) : value;
 }
 
 /**
