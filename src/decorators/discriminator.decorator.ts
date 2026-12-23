@@ -1,6 +1,6 @@
 import type { AnyClass, ClassOnlyDecorator, DiscriminatorOptions } from '../interfaces/index.js';
 import { addDecoratorEntry } from '../metadata/decorator-entries.js';
-import { checkDiscriminatorProperty, isDecoratorContext } from '../utils/decorator.util.js';
+import { checkDiscriminator, isDecoratorContext } from '../utils/decorator.util.js';
 
 /**
  * Says how the subclasses of a class are told apart: by the name that one of the properties of their plain objects
@@ -17,7 +17,7 @@ export function Discriminator(options: DiscriminatorOptions): ClassOnlyDecorator
       throw new TypeError('@Discriminator() is for classes: give the discriminator of a property to @Type().');
     }
     addDecoratorEntry('Discriminator', 'any', target, key, () => {
-      checkDiscriminatorProperty(`@Discriminator() on ${(target as AnyClass).name}`, options);
+      checkDiscriminator(`@Discriminator() on ${(target as AnyClass).name}`, options);
       return { kind: 'discriminator', metadata: { propertyName: undefined, options } };
     });
   };

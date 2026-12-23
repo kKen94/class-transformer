@@ -187,6 +187,37 @@ describe('what a type function is asked', () => {
     reading: jest.fn(({ value }: TypeHelpOptions) => (isImage(value) ? Image : Text)),
   });
 
+  it.each<[string, unknown, string]>([
+    ['a class', Image, 'Image'],
+    ['a class without a name', (() => class {})(), 'Photo'],
+    ['a constructor of the language', Number, 'Number'],
+  ])('is no function when it is %s, which the decorator refuses', (_name, given, name) => {
+    const apply = (): unknown => {
+      class Page {
+        @Type(given as TypeFunction)
+        block: unknown;
+      }
+      return Page;
+    };
+
+    expect(apply).toThrow(
+      new TypeError(
+        `@Type() on block takes a function that returns the class, not the class itself: @Type(() => ${name}).`,
+      ),
+    );
+  });
+
+  it('may be a function of any kind', () => {
+    class Page {
+      @Type(function () {
+        return Image;
+      })
+      block: Image;
+    }
+
+    expect(plainToInstance(Page, { block: { ...image } }).block).toBeInstanceOf(Image);
+  });
+
   it('is asked once for the property when it does not read the value, else for each element', () => {
     const { naming, reading } = makeFunctions();
     class Page {

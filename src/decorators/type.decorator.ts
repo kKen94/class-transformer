@@ -1,6 +1,6 @@
 import type { MemberDecorator, TypeFunction, TypeOptions } from '../interfaces/index.js';
 import { addDecoratorEntry } from '../metadata/decorator-entries.js';
-import { checkDiscriminatorProperty, isDecoratorContext } from '../utils/decorator.util.js';
+import { checkDiscriminator, checkReturnsClass, isDecoratorContext } from '../utils/decorator.util.js';
 import { getDesignType } from '../utils/index.js';
 
 /**
@@ -22,8 +22,9 @@ export function Type<V = unknown, C = unknown>(
   return (target: unknown, key: unknown): void => {
     addDecoratorEntry('Type', 'member', target, key, propertyName => {
       const { discriminator, collection } = options;
+      checkReturnsClass(`@Type() on ${propertyName}`, typeFunction, code => `@Type(${code})`);
       if (discriminator !== undefined) {
-        checkDiscriminatorProperty(`The discriminator of @Type() on ${propertyName}`, discriminator);
+        checkDiscriminator(`The discriminator of @Type() on ${propertyName}`, discriminator);
       }
       const isStandard = isDecoratorContext(key);
       const designType = isStandard ? undefined : getDesignType(target as object, propertyName);

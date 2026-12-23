@@ -463,6 +463,14 @@ describe('the list of a discriminator', () => {
       expect(use).toThrow(new TypeError(message));
     });
 
+    it('is refused when it is applied, when its fallback is the class itself', () => {
+      const fallback = Circle as unknown as () => typeof Circle;
+
+      expect(() => declare({ property: 'kind', subTypes: [], fallback })).toThrow(
+        /takes a function that returns the class, not the class itself: \{ fallback: \(\) => Circle \}\.$/,
+      );
+    });
+
     it.each(['', '__proto__', 1, undefined, null])('takes no property named %p, when it is applied', property => {
       expect(() => declare({ property: property as string, subTypes: [] })).toThrow(TypeError);
     });

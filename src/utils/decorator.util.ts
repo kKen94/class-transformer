@@ -64,15 +64,32 @@ export function getLegacyTarget(
 }
 
 /**
- * Checks the property of a discriminator given to a decorator, which plain objects must be able to have.
+ * Checks an option that is a function which returns a class. The types refuse the class itself in its place, but many
+ * compilers do not check them, and calling a class says nothing of the option.
+ *
+ * @param given - What the error is about, such as `@Type() on photo`.
+ * @param option - The option, if any.
+ * @param write - Writes the right form of the option, with the function in it.
+ */
+export function checkReturnsClass(given: string, option: unknown, write: (code: string) => string): void {
+  // Only a class, and a constructor of the language such as Number, has a prototype property that cannot be replaced.
+  if (typeof option !== 'function' || Object.getOwnPropertyDescriptor(option, 'prototype')?.writable !== false) return;
+  const example = write(`() => ${option.name || 'Photo'}`);
+  throw new TypeError(`${given} takes a function that returns the class, not the class itself: ${example}.`);
+}
+
+/**
+ * Checks a discriminator given to a decorator: its property, which plain objects must be able to have, and its
+ * fallback.
  *
  * @param given - What the error is about, such as `@Discriminator() on Animal`.
  * @param descriptor - The discriminator.
  */
-export function checkDiscriminatorProperty(given: string, descriptor: DiscriminatorDescriptor): void {
-  const property: unknown = descriptor.property;
-  if (typeof property === 'string' && property !== '' && property !== '__proto__') return;
-  throw new TypeError(`${given} needs the property that names the class: a non-empty string other than __proto__.`);
+export function checkDiscriminator(given: string, { property, fallback }: DiscriminatorDescriptor): void {
+  if (typeof (property as unknown) !== 'string' || property === '' || property === '__proto__') {
+    throw new TypeError(`${given} needs the property that names the class: a non-empty string other than __proto__.`);
+  }
+  checkReturnsClass(given, fallback, code => `{ fallback: ${code} }`);
 }
 
 /**
