@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
+import { DEFAULT_MAX_DEPTH } from '../constants/default-max-depth.constant.js';
 import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, ClassTransformOptions, TypeMetadata } from '../interfaces/index.js';
 import { type AnyObject, getDesignType, isObject, isPromise } from '../utils/index.js';
@@ -64,14 +64,11 @@ function namedClass(type: unknown): NamedClass | undefined {
 
 /** What the place of a value given to the transformation says of it: the class given with it, if any. */
 export function getGivenType(cls: NamedClass | undefined): ValueType {
-  const type = namedClass(cls);
-  return type === undefined ? NO_TYPE : typeOnly(type);
+  return typeOnly(namedClass(cls));
 }
 
 /** What a place says of the elements of its collection: the same, but for the collection. */
 export function getElementType(valueType: ValueType): ValueType {
-  const { collection, isMap, isRecord } = valueType;
-  if (collection === undefined && !isMap && !isRecord) return valueType;
   return { ...valueType, collection: undefined, isMap: false, isRecord: false };
 }
 

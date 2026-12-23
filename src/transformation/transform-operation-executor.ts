@@ -41,7 +41,6 @@ import {
   isLeftOut,
   newWalk,
   NO_CLASS,
-  put,
   refuse,
   SKIPPED,
   unlessSkipped,
@@ -133,7 +132,7 @@ export class TransformOperationExecutor {
       later: isAsync ? this.#later.bind(this) : undefined,
     };
     this.#rules = writeRulesOf(this.#toPlain, options);
-    this.#keyExtras = getKeyExtrasFinder(type, options);
+    this.#keyExtras = getKeyExtrasFinder(options);
     this.#droppedKeys = this.#toClass ? getDroppedKeys() : undefined;
   }
 
@@ -204,7 +203,7 @@ export class TransformOperationExecutor {
 
   /** Converts a value that is no object to the class of its place, when that class makes instances of such values. */
   #convert(value: unknown, place: ValueType): unknown {
-    if (value == null || place === NO_TYPE || place.isMap || place.isRecord) return value;
+    if (value == null || place.isMap || place.isRecord) return value;
     const type = place.typeOf === undefined ? place.type : place.typeOf(value);
     if (NodeBuffer !== undefined && type === NodeBuffer) return toBuffer(value, NodeBuffer);
     return isStrictTarget(type, this.#toPlain) ? completed(convertValue(type, value), this.#rules) : value;
@@ -267,10 +266,10 @@ export class TransformOperationExecutor {
       }
       return this.#position.isWalking(json) ? SKIPPED : this.#transformValue(json, NO_TYPE);
     };
-    this.#position.enter(value, true);
+    this.#position.enter(value);
     const json = callToJSON(value);
     const result = this.#foreign.isAwaited(json) ? this.#later(json, transform) : transform(json);
-    this.#position.leave(value, true);
+    this.#position.leave(value);
     return result;
   }
 
@@ -281,10 +280,10 @@ export class TransformOperationExecutor {
   #copyOwnState(value: AnyObject, copy: object, place: ValueType): unknown {
     const cls = this.#toPlain || !hasOwnState(copy) || !hasOwnState(value) ? undefined : classOf(copy);
     if (cls === undefined) return completed(copy, this.#rules);
-    this.#position.enter(value, true);
+    this.#position.enter(value);
     const walk = newWalk(value, copy, this.#classes.ofCopy(cls, place), this.#rules);
     this.#transformKeys(walk, getStateKeys(cls, walk, this.#options));
-    this.#position.leave(value, true);
+    this.#position.leave(value);
     return completed(finishWalk(walk), this.#rules);
   }
 
@@ -338,7 +337,7 @@ export class TransformOperationExecutor {
     });
     const filled = waiting.length > 0 ? addOnceSettled(newValue, waiting) : newValue;
     const result = isCollectionSubclass(cls) ? this.#completeCollection(value, newValue, cls, filled) : filled;
-    this.#position.leave(value, isInstance);
+    this.#position.leave(value);
     return result;
   }
 
@@ -381,7 +380,7 @@ export class TransformOperationExecutor {
     }
     const filled = finishWalk(walk);
     const result = isCollectionSubclass(cls) ? this.#completeCollection(value, newValue, cls, filled) : filled;
-    this.#position.leave(value, !isGiven);
+    this.#position.leave(value);
     return result;
   }
 
@@ -392,7 +391,7 @@ export class TransformOperationExecutor {
    * @param place - What the place says of each value.
    */
   #transformRecord(value: AnyObject, place: ValueType): unknown {
-    this.#position.enter(value, true);
+    this.#position.enter(value);
     const walk = newWalk(value, {}, NO_CLASS, { ...this.#rules, skipsNull: false, skipsUndefined: false });
     for (const key of Object.keys(value)) {
       // A key named __proto__ would set the prototype of an object: it is left out, as in objects without a class.
@@ -400,7 +399,7 @@ export class TransformOperationExecutor {
       this.#position.moveTo(key);
       this.#write(walk, key, this.#transformItem(value[key], place));
     }
-    this.#position.leave(value, true);
+    this.#position.leave(value);
     return finishWalk(walk);
   }
 
@@ -414,12 +413,12 @@ export class TransformOperationExecutor {
    * @param made - The new instance, when there is one already.
    */
   #transformOwn(value: AnyObject, place: ValueType, own?: AnyClass, named?: AnyClass, made?: AnyObject): unknown {
-    this.#position.enter(value, true);
+    this.#position.enter(value);
     const found = this.#classes.find(value, own, named, place);
     const cls = this.#toPlain ? undefined : found.view?.target;
     const newValue = made ?? (cls === undefined ? {} : newInstance(this.#options, cls, value));
     const result = this.#transformProperties(newWalk(value, newValue, found, this.#rules, newValue instanceof Map));
-    this.#position.leave(value, true);
+    this.#position.leave(value);
     return cls === undefined ? result : completed(result, this.#rules);
   }
 
@@ -506,10 +505,7 @@ export class TransformOperationExecutor {
    * it.
    */
   #write(walk: Walk, newKey: unknown, finalValue: unknown): void {
-    if (isLeftOut(finalValue, walk.rules)) return;
-    // The sync transformations, which never wait for a value, write it at once.
-    if (this.#async) writeProperty(walk, newKey, finalValue);
-    else put(walk, newKey, finalValue);
+    if (!isLeftOut(finalValue, walk.rules)) writeProperty(walk, newKey, finalValue);
   }
 
   /**

@@ -220,20 +220,20 @@ function resolveExposure(
     const expose = hidden.has(property) ? undefined : list.filter(isUsable).at(-1);
     if (expose === undefined) continue;
     const place = placeOf(expose);
+    const name = place ?? property;
     used.add(expose);
     exposed.set(property, place);
-    if (place === null || typeof place === 'string') {
-      getOrCreate(propertiesByName, place ?? property, () => []).push(property);
-    }
+    if (typeof name === 'string') getOrCreate(propertiesByName, name, () => []).push(property);
   }
 
   const roots = applying.map(({ options: { path } }) => path?.[0]).filter(root => root !== undefined);
   const reserved = new Set(roots);
   // What instanceToPlain wrote holds a name that is not used only for a property of that name.
   const isInput = names === TransformationType.PLAIN_TO_CLASS;
-  const unused = isInput ? applying.filter(expose => !used.has(expose)) : [];
-  const unnamed = new Set(isInput ? hidden : []);
-  for (const expose of unused) {
+  const unnamed = new Set<string>();
+  if (isInput) for (const property of hidden) unnamed.add(property);
+  for (const expose of applying) {
+    if (!isInput || used.has(expose)) continue;
     const place = placeOf(expose);
     if (place === null) unnamed.add(expose.propertyName);
     else if (typeof place === 'string') reserved.add(place);

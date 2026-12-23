@@ -14,11 +14,10 @@ export function isObject(value: unknown): value is AnyObject {
 /**
  * Tells whether a prototype is that of the plain objects: `null`, or the `Object.prototype` of a realm. Each realm,
  * such as a context of `node:vm` or a frame of a page, has one of its own, the only prototype that owns
- * `isPrototypeOf`. It has no prototype itself, which tells it at once from that of nearly every class.
+ * `isPrototypeOf`.
  */
 function isPlainPrototype(prototype: object | null): boolean {
-  if (prototype === null || prototype === Object.prototype) return true;
-  return Object.getPrototypeOf(prototype) === null && Object.hasOwn(prototype, 'isPrototypeOf');
+  return prototype === null || Object.hasOwn(prototype, 'isPrototypeOf');
 }
 
 /**
@@ -61,8 +60,8 @@ export function isOrExtends(cls: AnyClass, base: AnyClass): boolean {
 
 /** Tells the key of an element of an array: an integer from 0 to 2 ** 32 - 2, as `String` writes it. */
 export function isArrayIndex(key: string): boolean {
-  const index = Number(key);
-  return Number.isInteger(index) && index >= 0 && index < 2 ** 32 - 1 && String(index) === key;
+  const index = Number(key) >>> 0;
+  return String(index) === key && index !== 2 ** 32 - 1;
 }
 
 /**
@@ -80,7 +79,7 @@ export function ownKeysOf(object: object): string[] {
 
 /** The key a value names on an object, as the `[]` operator reads it. */
 export function toPropertyKey(key: unknown): PropertyKey {
-  return typeof key === 'string' || typeof key === 'number' || typeof key === 'symbol' ? key : String(key);
+  return typeof key === 'symbol' ? key : String(key);
 }
 
 /**

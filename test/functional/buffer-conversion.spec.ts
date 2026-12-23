@@ -86,4 +86,25 @@ describe('@Type(() => Buffer)', () => {
 
     expect(upload.files).toEqual([Buffer.from('a'), Buffer.from([1, 2]), Buffer.from([3])]);
   });
+
+  it('leaves an object with bytes as its data and another type as it is', () => {
+    for (const data of [{ type: 'Blob', data: [1, 2] }, { data: [1, 2] }]) expect(dataOf(data)).toEqual(data);
+  });
+
+  it('converts the values of a Map, never the object that holds its entries', () => {
+    class Folder {
+      @Type(() => Buffer, { collection: Map })
+      files: Map<string, Buffer>;
+    }
+
+    const { files } = plainToInstance(Folder, { files: { a: 'x', type: 'Buffer', data: [1, 2] } });
+
+    expect(files).toEqual(
+      new Map([
+        ['a', Buffer.from('x')],
+        ['type', Buffer.from('Buffer')],
+        ['data', Buffer.from([1, 2])],
+      ]),
+    );
+  });
 });

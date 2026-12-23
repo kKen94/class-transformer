@@ -56,6 +56,14 @@ describe('the value given to plainToInstance', () => {
     expect(plainToInstance(User, [null, undefined, { name: 'Ana' }])).toEqual([null, undefined, user('Ana')]);
   });
 
+  it('makes an array of instances of the elements of a Set', () => {
+    expect(plainToInstance(User, new Set([{ name: 'Ada' }]))).toStrictEqual([user('Ada')]);
+  });
+
+  it('reads no entry of a Map as a property of the instance', () => {
+    expect(plainToInstance(User, new Map([['name', 'Ada']]))).toStrictEqual(new User());
+  });
+
   it('copies a built-in value as it copies one held by a property, whatever the class', () => {
     class Order {
       @Type(() => User)

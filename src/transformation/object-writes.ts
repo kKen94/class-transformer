@@ -140,7 +140,7 @@ export function isLeftOut(value: unknown, { skipsFunctions, skipsNull, skipsUnde
 }
 
 /** Sets a property of the new object of a walk, or an entry of its new `Map`. */
-export function put({ newValue, entries }: Walk, key: unknown, value: unknown): void {
+function put({ newValue, entries }: Walk, key: unknown, value: unknown): void {
   if (entries) (newValue as Map<unknown, unknown>).set(key, value);
   else (newValue as AnyObject)[toPropertyKey(key)] = value;
 }

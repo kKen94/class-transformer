@@ -60,10 +60,12 @@ describe('the maxDepth option', () => {
   it.each(transforms)('%s counts the depth of each value, never the number of values', (_name, transform) => {
     // Six levels: the root, its child, the array, and a thousand elements three levels deep each.
     const wide = { child: { list: Array.from({ length: 1000 }, () => nested(3)) } };
+    const maps = Array.from({ length: 1000 }, () => new Map([['key', nested(1)]]));
 
     expect(() => transform(wide)).not.toThrow();
     expect(() => transform(wide, 6)).not.toThrow();
     expect(() => transform(wide, 5)).toThrow(MaxDepthExceededError);
+    expect(() => transform({ maps }, 4)).not.toThrow();
   });
 
   it('counts the depth of each value, never the number of values, waiting for promises', async () => {
@@ -105,6 +107,10 @@ describe('the maxDepth option', () => {
       maxDepth: 2,
       message: 'The value is nested more than 2 levels deep, the limit of the maxDepth option.',
     });
+  });
+
+  it('has an error that an application can make, which says nothing of a place without its path', () => {
+    expect(new MaxDepthExceededError(3).path).toEqual([]);
   });
 
   it('counts the levels of the value of a promise from where the promise is', async () => {

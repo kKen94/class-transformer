@@ -325,4 +325,35 @@ describe('the path option of @Expose', () => {
       }).toThrow(new TypeError('@Expose() on a class takes no path: give it to properties.'));
     });
   });
+
+  it('goes through no array and no instance of a class past the first key, whatever they hold', () => {
+    class Place {
+      city = 'Rome';
+    }
+    class Order {
+      @Expose({ path: ['places', '0'] })
+      first = 'none';
+
+      @Expose({ path: ['place', 'city'] })
+      city = 'none';
+    }
+
+    const order = plainToInstance(Order, { places: ['Rome'], place: new Place() });
+
+    expect(order).toMatchObject({ first: 'none', city: 'none' });
+  });
+
+  it('reads the plain objects that an instance of a class holds', () => {
+    class Row {
+      customer = { fullName: 'Ada' };
+    }
+
+    expect(plainToInstance(Order, new Row()).customerName).toBe('Ada');
+  });
+
+  it('writes properties that can be changed and deleted, as JSON.parse does', () => {
+    const plain = instanceToPlain(plainToInstance(Order, plainOrder()));
+
+    expect(Object.getOwnPropertyDescriptor(plain, 'customer')).toMatchObject({ writable: true, configurable: true });
+  });
 });

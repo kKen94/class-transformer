@@ -209,4 +209,17 @@ describe('@Exclude() and @Expose() on a class', () => {
 
     expect(settings).toStrictEqual(Object.assign(new UserSettings(), { theme: 'dark', language: 'it' }));
   });
+
+  it('an @Expose() of the other direction never hides what an ancestor exposes', () => {
+    class Contact {
+      @Expose({ toPlainOnly: true })
+      email = 'ada@example.com';
+    }
+    class User extends Contact {
+      @Expose({ toClassOnly: true, groups: ['admin'] })
+      override email = 'ada@example.com';
+    }
+
+    expect(instanceToPlain(new User())).toEqual({ email: 'ada@example.com' });
+  });
 });

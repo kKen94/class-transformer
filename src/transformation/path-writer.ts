@@ -20,7 +20,7 @@ export function readPath(
 ): { value: unknown; rest: readonly string[] } {
   let value: unknown = object;
   for (const [index, key] of path.entries()) {
-    if (index > 0 && isAwaited(value)) return { value, rest: path.slice(index) };
+    if (isAwaited(value)) return { value, rest: path.slice(index) };
     const holder = index === 0 || isPlainObject(value) ? value : undefined;
     if (!isObject(holder) || !Object.hasOwn(holder, key)) return { value: undefined, rest: [] };
     value = holder[key];

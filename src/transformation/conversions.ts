@@ -133,49 +133,37 @@ export function copyDateOrURL(value: object, target: unknown, toPlain: boolean):
 }
 
 /**
- * The date of a date-time of RFC 3339 with an offset whose fields are a real date and time: a month from 01 to 12, a
- * day that the month has, an hour up to 23 and minutes and seconds up to 59, which leaves leap seconds out. The
- * fraction keeps its milliseconds. Undefined for any other string.
+ * The time value of a date-time of RFC 3339 with an offset whose fields are a real date and time: a month from 01 to 12,
+ * a day that the month has, an hour up to 23 and minutes and seconds up to 59, which leaves leap seconds out. The
+ * fraction keeps its milliseconds. `NaN` for any other string.
  */
-function parseDateTime(text: string): Date | undefined {
+function parseDateTime(text: string): number {
   const match = DATE_TIME.exec(text);
-  if (match === null) return undefined;
+  if (match === null) return NaN;
   const field = (index: number): number => Number(match[index] ?? 0);
-  const [year, month, day, hour, minute, second] = [
-    field(1),
-    field(2),
-    field(3),
-    field(4),
-    field(5),
-    field(6),
-  ] as const;
+  const [month, day, hour, second] = [field(2), field(3), field(4), field(6)];
   const milliseconds = Number(`${match[7] ?? ''}000`.slice(0, 3));
   const date = new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  date.setUTCHours(hour, minute, second, milliseconds);
-  // A field out of its range, such as February 30 or 24:00, moves the date: its fields then differ from the text.
-  const fieldsRoundTrip =
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day &&
-    date.getUTCHours() === hour &&
-    date.getUTCMinutes() === minute &&
-    date.getUTCSeconds() === second;
-  if (!fieldsRoundTrip || field(9) > 23 || field(10) > 59) return undefined;
+  date.setUTCFullYear(field(1), month - 1, day);
+  date.setUTCHours(hour, field(5), second, milliseconds);
+  // A field out of its range, such as February 30 or 24:00, moves the date: a month or a day the month, an hour or the
+  // minutes the hour.
+  const isReal = date.getUTCMonth() === month - 1 && date.getUTCHours() === hour && date.getUTCSeconds() === second;
+  if (!isReal || field(9) > 23 || field(10) > 59) return NaN;
   const offsetMinutes = (match[8] === '-' ? -1 : 1) * (field(9) * 60 + field(10));
-  return new Date(date.getTime() - offsetMinutes * 60_000);
+  return date.getTime() - offsetMinutes * 60_000;
 }
 
 /**
- * The date of a date-time of RFC 3339, or of a finite number of milliseconds since 1970, which the class, `Date` or a
- * subclass of it, makes from its time value; else, or when the class makes an invalid date of it, the value itself.
+ * The date of a date-time of RFC 3339, or of a number of milliseconds since 1970 within the range of dates, which the
+ * class, `Date` or a subclass of it, makes from its time value; else, or when the class makes an invalid date of it, the
+ * value itself.
  */
 function toDate(date: DateClass, value: unknown): unknown {
-  let parsed: Date | undefined;
-  if (typeof value === 'string') parsed = parseDateTime(value);
-  else if (typeof value === 'number' && Number.isFinite(value)) parsed = new Date(value);
-  if (parsed === undefined || Number.isNaN(parsed.getTime())) return value;
-  return date === Date ? parsed : (makeDate(date, parsed.getTime()) ?? value);
+  let time = NaN;
+  if (typeof value === 'string') time = parseDateTime(value);
+  else if (typeof value === 'number') time = new Date(value).getTime();
+  return Number.isNaN(time) ? value : (makeDate(date, time) ?? value);
 }
 
 /**
@@ -226,12 +214,12 @@ function toBigInt(value: unknown): unknown {
  */
 export function convertValue(type: StrictTarget, value: unknown): unknown {
   if (type === String) {
-    const primitive = ['string', 'bigint', 'boolean'].includes(typeof value) || Number.isFinite(value);
+    const primitive = ['bigint', 'boolean'].includes(typeof value) || Number.isFinite(value);
     return primitive ? String(value) : value;
   }
   if (type === Boolean) {
-    if (value === true || value === 1 || value === 'true' || value === '1') return true;
-    if (value === false || value === 0 || value === 'false' || value === '0') return false;
+    if (value === 1 || value === 'true' || value === '1') return true;
+    if (value === 0 || value === 'false' || value === '0') return false;
     return value;
   }
   if (type === Number) {

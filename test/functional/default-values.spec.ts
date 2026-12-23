@@ -146,6 +146,16 @@ describe.each(toInstance)('the initial value of a property, in %s', (_name, run)
       set nick(value: string) {
         received.push(value);
       }
+
+      @Expose()
+      @Transform(({ value }) => value)
+      get city(): string {
+        return 'Rome';
+      }
+
+      set city(value: string) {
+        received.push(value);
+      }
     }
     Expose()(Account.prototype, 'id');
 

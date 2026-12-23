@@ -330,4 +330,42 @@ describe('the keys that an instance did not take', () => {
 
     expect(plainToInstance(User, { password: 'p' })).toEqual({});
   });
+
+  it('are those that hold null too', () => {
+    class User {
+      name: string;
+
+      @Exclude()
+      role: string;
+    }
+    withRules(User, 'name');
+
+    expect(droppedOf(User, { name: 'Ana', role: null })).toEqual(['role']);
+  });
+
+  it('are the properties that the class does not expose, of what instanceToPlain wrote', () => {
+    class User {
+      name = 'Ana';
+
+      get initial(): string {
+        return this.name.charAt(0);
+      }
+    }
+    withRules(User, 'name');
+
+    expect(droppedOf(User, { name: 'Ana', initial: 'A' }, { direction: 'output' })).toEqual(['initial']);
+  });
+
+  it('are none for the property that names the class, of a class that exposes only some properties', () => {
+    @Discriminator({ property: 'kind', subTypes: () => [{ name: 'circle', value: Circle }] })
+    abstract class Shape {}
+    @Exclude()
+    class Circle extends Shape {
+      @Expose()
+      radius: number;
+    }
+    withRules(Circle, 'radius');
+
+    expect(droppedOf(Circle, { kind: 'circle', radius: 1, color: 'red' })).toEqual(['color']);
+  });
 });

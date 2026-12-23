@@ -10,7 +10,7 @@ export interface AbortSignalLike {
   readonly reason: unknown;
 
   /** Calls the listener when the signal aborts. */
-  addEventListener(type: 'abort', listener: () => void, options?: { once?: boolean }): void;
+  addEventListener(type: 'abort', listener: () => void): void;
 
   /** Stops calling a listener that `addEventListener` added. */
   removeEventListener(type: 'abort', listener: () => void): void;

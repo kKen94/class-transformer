@@ -1,4 +1,4 @@
-import { instanceToInstance, instanceToPlain, plainToInstance } from '../../src/index';
+import { instanceToInstance, instanceToPlain, plainToInstance, Type } from '../../src/index';
 
 class Sheet {
   cells: unknown[];
@@ -42,5 +42,22 @@ describe('sparse arrays', () => {
 
     expect(transform(counted)).toEqual(['a', 'b']);
     expect(reads).toBeLessThan(100);
+  });
+
+  it('shows a type function the first element that is neither null nor undefined, past the holes too', () => {
+    const shown: unknown[] = [];
+    class Board {
+      @Type(({ value }) => {
+        shown.push(value);
+        return Object;
+      })
+      cells: unknown[];
+    }
+    // eslint-disable-next-line no-sparse-arrays -- The holes are what the test is about.
+    const cells = [, null, 'first', 'second'];
+
+    plainToInstance(Board, { cells });
+
+    expect(shown[0]).toBe('first');
   });
 });

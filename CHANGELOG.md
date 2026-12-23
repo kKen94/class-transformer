@@ -58,6 +58,8 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
   took the place of the others. [#378], [#1192], [#121], [#1259]
 - `plainToInstance` drops a key that is the name of an `@Expose` that it does not use, unless a property has that name.
 - `@Expose({ path })`: the `@Transform` functions of the property run when the path is missing too.
+- The `options` that a `@Transform` function receives hold only those that you give. In 1.x they held the default of
+  each other option too, such as `exposeNullFields: true`.
 - `@Expose({ name })` on a class throws a `TypeError`. The name had no effect.
 - `@Type(() => Base)` with an instance of a subclass follows the decorators of the subclass too, and a copy keeps its
   class. It never shows what `Base` leaves out.

@@ -577,4 +577,31 @@ describe('the declaration of @Discriminator()', () => {
       Discriminator({ ...options, property })(Shape);
     }).toThrow('@Discriminator() on Shape');
   });
+
+  it.each(['', '__proto__'])('names the property whose @Type() has a discriminator with the property %p', property => {
+    class Drawing {
+      shape: unknown;
+    }
+    const context = { kind: 'field', name: 'shape', metadata: {} } as unknown as ClassFieldDecoratorContext;
+    const decorator = Type(() => Object, { discriminator: { ...options, property } });
+
+    expect(() => {
+      decorator(undefined, context);
+    }).toThrow('The discriminator of @Type() on shape needs the property that names the class');
+    expect(() => {
+      decorator(Drawing.prototype, 'shape');
+    }).toThrow('The discriminator of @Type() on shape needs the property that names the class');
+  });
+
+  it('writes no name for an instance of the fallback, which has none', () => {
+    class Unknown {}
+    class Shape {}
+    Discriminator({ property: 'kind', subTypes: [], fallback: () => Unknown })(Shape);
+    class Drawing {
+      @Type(() => Object, { discriminator: { property: 'kind', subTypes: [], fallback: () => Unknown } })
+      shape = new Unknown();
+    }
+
+    expect(instanceToPlain(new Drawing())).toStrictEqual({ shape: {} });
+  });
 });

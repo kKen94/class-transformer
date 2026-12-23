@@ -63,4 +63,17 @@ describe('implicit conversion of a property declared as a collection', () => {
     expect(value).not.toBeInstanceOf(Set);
     expect(value).toEqual(evil);
   });
+
+  it('takes the entries of a Map for data, which no option that chooses the properties of classes leaves out', () => {
+    for (const option of [{ excludeExtraneousValues: true }, { excludePrefixes: ['_'] }]) {
+      const post = plainToInstance(Post, { counts: { _a: 1, b: 2 } }, { ...options, ...option });
+
+      expect(post.counts).toEqual(
+        new Map([
+          ['_a', 1],
+          ['b', 2],
+        ]),
+      );
+    }
+  });
 });

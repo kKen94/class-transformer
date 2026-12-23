@@ -258,6 +258,8 @@ it called the function and sent what it returned. Give the property `@Expose()` 
   excludes.
 - **`instanceToPlain` writes a `bigint` as its text**, from 1.x too. Before, `JSON.stringify` threw an error for it, or
   ran your `toJSON`.
+- **The `options` that a `@Transform` function receives** hold only those that you give, from 1.x too. Before, they held
+  the default of each other option, such as `exposeNullFields: true`.
 - **A type function next to a `discriminator`** is never called, from 1.x too. To choose the class yourself, drop the
   discriminator and [read the `value`](docs/nested-objects.md#choosing-the-class-from-the-value).
 

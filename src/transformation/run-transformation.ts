@@ -1,4 +1,3 @@
-import { defaultOptions } from '../constants/default-options.constant.js';
 import type { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, AsyncTransformOptions, ClassTransformOptions } from '../interfaces/index.js';
 import { unlessSkipped } from './object-writes.js';
@@ -6,7 +5,7 @@ import { settled, untilAborted } from './pending.js';
 import { TransformOperationExecutor } from './transform-operation-executor.js';
 
 /**
- * Runs one transformation of a value into a class, with the given options over the default ones.
+ * Runs one transformation of a value into a class, with the given options.
  *
  * @param transformationType - The direction of the transformation.
  * @param value - The value to transform.
@@ -20,13 +19,12 @@ export function runTransformation(
   cls: AnyClass | BigIntConstructor | undefined,
   options: ClassTransformOptions | undefined,
 ): unknown {
-  const allOptions = { ...defaultOptions, ...options };
-  return unlessSkipped(new TransformOperationExecutor(transformationType, allOptions, value, cls, false).run());
+  return unlessSkipped(new TransformOperationExecutor(transformationType, { ...options }, value, cls, false).run());
 }
 
 /**
- * Runs one async transformation of a value into a class, with the given options over the default ones: it waits for
- * every promise it meets. A signal that has aborted rejects it before any work.
+ * Runs one async transformation of a value into a class, with the given options: it waits for every promise it
+ * meets. A signal that has aborted rejects it before any work.
  *
  * @param transformationType - The direction of the transformation.
  * @param value - The value to transform.
@@ -42,8 +40,7 @@ export async function runTransformationAsync(
 ): Promise<unknown> {
   const signal = options?.signal;
   if (signal?.aborted) throw signal.reason;
-  const allOptions = { ...defaultOptions, ...options };
-  const executor = new TransformOperationExecutor(transformationType, allOptions, value, cls, true);
+  const executor = new TransformOperationExecutor(transformationType, { ...options }, value, cls, true);
   const stop = (): void => {
     executor.stop();
   };

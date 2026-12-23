@@ -194,19 +194,6 @@ export function isBufferSource(value: unknown, arrayType: unknown): boolean {
 }
 
 /**
- * Tells the JSON form of a `Buffer`, which `JSON.stringify` writes: `{ type: 'Buffer', data: [...] }`, with bytes as
- * its data.
- */
-function isBufferJson(value: unknown): value is { data: number[] } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { type?: unknown }).type === 'Buffer' &&
-    isByteArray((value as { data?: unknown }).data)
-  );
-}
-
-/**
  * Converts a value to a `Buffer`, for `@Type(() => Buffer)`. A `Buffer`, a typed array, a `DataView` or an
  * `ArrayBuffer` gives a copy of its bytes; a string, its bytes in UTF-8; an array of integers from 0 to 255, those
  * bytes; and the JSON form of a `Buffer`, `{ type: 'Buffer', data: [...] }`, the bytes of its data. Any other value
@@ -218,8 +205,8 @@ export function toBuffer(value: unknown, buffer: BufferClass): unknown {
   if (ArrayBuffer.isView(value)) return buffer.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
   if (value instanceof ArrayBuffer) return buffer.from(new Uint8Array(value));
   if (isByteArray(value)) return buffer.from(value);
-  if (isBufferJson(value)) return buffer.from(value.data);
-  return value;
+  const { type, data } = value as { type?: unknown; data?: unknown };
+  return type === 'Buffer' && isByteArray(data) ? buffer.from(data) : value;
 }
 
 /**
@@ -261,7 +248,7 @@ export function forEachElement(collection: AnyList, callback: (element: unknown,
       // A hole: from here on, visit the indices that the array has, which Object.keys lists first and in order.
       for (const key of Object.keys(array)) {
         const position = Number(key);
-        const isElement = position > index && position < length && isArrayIndex(key);
+        const isElement = position > index && isArrayIndex(key);
         if (isElement && callback(array[position], position) === true) return;
       }
       return;

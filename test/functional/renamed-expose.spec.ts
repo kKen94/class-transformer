@@ -2,6 +2,18 @@ import { Exclude, Expose, instanceToInstance, instanceToPlain, plainToInstance }
 
 // A property that @Expose renames keeps its groups, versions and direction: the plain object names it by its exposed
 // name, and that name must not open it to everyone (typestack/class-transformer#1832).
+it('a key fills the property of its name and those that @Expose() gives that name', () => {
+  class User {
+    @Expose()
+    name: string;
+
+    @Expose({ name: 'name' })
+    label: string;
+  }
+
+  expect(plainToInstance(User, { name: 'Ada' })).toEqual({ name: 'Ada', label: 'Ada' });
+});
+
 describe('a property renamed by @Expose', () => {
   class Note {
     @Expose()

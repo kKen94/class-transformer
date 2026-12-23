@@ -11,7 +11,7 @@ import { forEachElement, isCollection } from './built-in-values.js';
  * @param seen - The collections already looked into, which may hold one another.
  */
 function findElement(collection: object, levels: number, seen: Set<object>): unknown {
-  if (levels <= 0 || seen.has(collection)) return undefined;
+  if (levels === 0 || seen.has(collection)) return undefined;
   seen.add(collection);
   let found: unknown;
   const isFound = (element: unknown): boolean => {
@@ -93,7 +93,7 @@ export function getDeclaredClass({ typeFunction, propertyName }: TypeMetadata): 
   try {
     type = typeFunction(help);
   } catch {
-    return undefined;
+    // It needs what it was not given.
   }
   const isDeclared = reads === 0 && !TypeHelp.isValueRead(help) && typeof type === 'function';
   return isDeclared ? (type as DeclaredType['type']) : undefined;

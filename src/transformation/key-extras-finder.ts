@@ -1,4 +1,3 @@
-import { TransformationType } from '../constants/transformation-type.constant.js';
 import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
 import type { ClassView } from '../metadata/class-view.js';
 import { getOrCreate } from '../utils/index.js';
@@ -7,13 +6,10 @@ import { getPlainNames, type PlainNames, takesUnexposed } from './plain-names.js
 import type { KeyExtras } from './property-keys.js';
 
 /** The finder of a transformation, when an option makes the keys depend on more than the decorators. */
-export function getKeyExtrasFinder(
-  type: TransformationType,
-  options: ClassTransformOptions,
-): KeyExtrasFinder | undefined {
+export function getKeyExtrasFinder(options: ClassTransformOptions): KeyExtrasFinder | undefined {
   const { namingPolicy, excludeExtraneousValues, direction } = options;
   const isNeeded = namingPolicy !== undefined || excludeExtraneousValues === true || direction === 'output';
-  return isNeeded ? new KeyExtrasFinder(type, options) : undefined;
+  return isNeeded ? new KeyExtrasFinder(options) : undefined;
 }
 
 /**
@@ -24,18 +20,16 @@ export function getKeyExtrasFinder(
  */
 export class KeyExtrasFinder {
   readonly #options: ClassTransformOptions;
-  /** Whether the decorators alone do not tell what the keys of plain objects fill, transforming to a class. */
+  /** Whether the decorators alone do not tell what the keys of plain objects fill. */
   readonly #readsNames: boolean;
   /** The properties that a new instance of each class has, when the transformation does not build one. */
   #probes: Map<AnyClass, ReadonlySet<string>> | undefined;
   /** What the keys of the plain objects of each class fill, transforming to the class. */
   #names: Map<AnyClass, PlainNames> | undefined;
 
-  constructor(type: TransformationType, options: ClassTransformOptions) {
+  constructor(options: ClassTransformOptions) {
     this.#options = options;
-    this.#readsNames =
-      type === TransformationType.PLAIN_TO_CLASS &&
-      (options.namingPolicy !== undefined || options.direction === 'output');
+    this.#readsNames = options.namingPolicy !== undefined || options.direction === 'output';
   }
 
   /**

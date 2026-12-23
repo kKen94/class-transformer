@@ -58,6 +58,19 @@ describe('binary data and streams', () => {
     expect((instanceToPlain(Object.assign(new Attachment(), { shared })) as Attachment).shared).toBe(shared);
   });
 
+  it('needs no SharedArrayBuffer, which a page has only when it is isolated from the other origins', () => {
+    class File {
+      name = 'a.txt';
+    }
+    const original = globalThis.SharedArrayBuffer;
+    Reflect.deleteProperty(globalThis, 'SharedArrayBuffer');
+    try {
+      expect(instanceToPlain({ file: new File() })).toEqual({ file: { name: 'a.txt' } });
+    } finally {
+      globalThis.SharedArrayBuffer = original;
+    }
+  });
+
   it('keeps a Node.js stream as it is, and the stream still works', async () => {
     const content = Readable.from(['hello']);
 

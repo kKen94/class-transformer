@@ -226,12 +226,12 @@ export class ClassMetadata {
   }
 }
 
-/** The class and its ancestors, the nearest first. */
+/** The class and its ancestors, the nearest first: up to `Function.prototype`, which has no decorators. */
 function getChain(target: AnyClass): readonly AnyClass[] {
   const chain = [target];
   for (
     let base: unknown = Object.getPrototypeOf(target);
-    typeof base === 'function' && base.prototype !== undefined;
+    typeof base === 'function';
     base = Object.getPrototypeOf(base)
   ) {
     chain.push(base);
@@ -240,7 +240,7 @@ function getChain(target: AnyClass): readonly AnyClass[] {
 }
 
 /** What this copy has found so far, which it forgets when the shared data changes. */
-let revision = -1;
+let revision = 0;
 let found = new WeakMap<AnyClass, ClassMetadata>();
 
 /** What a value that is not a class has: no metadata. */

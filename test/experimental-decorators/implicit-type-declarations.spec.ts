@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { plainToInstance, plainToInstanceAsync } from '../../src/index';
+import { instanceToInstance, instanceToPlain, plainToInstance, plainToInstanceAsync } from '../../src/index';
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import { Discriminator, Expose, Type } from '../../src/decorators';
 
@@ -163,6 +163,17 @@ describe('implicit conversion follows the rules of @Type', () => {
     );
 
     expect(form).toEqual({ count: 12, agreed: false, at: new Date('2026-12-16T10:00:00Z') });
+  });
+
+  it('converts nothing in the transformations of an instance, whose values are those of the program', () => {
+    class Item {
+      @Expose()
+      count: number;
+    }
+    const item = Object.assign(new Item(), { count: '3' });
+
+    expect(instanceToPlain(item, { enableImplicitConversion: true })).toEqual({ count: '3' });
+    expect(instanceToInstance(item, { enableImplicitConversion: true })).toEqual({ count: '3' });
   });
 
   it('leaves the other values as they are, for the validation to reject', () => {

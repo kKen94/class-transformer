@@ -93,6 +93,20 @@ describe('ignoreDecorators with @Exclude() on a class', () => {
   );
 });
 
+it('ignoreDecorators keeps, with excludeExtraneousValues, the properties decorated for the direction only', () => {
+  class User {
+    @Expose()
+    id = 1;
+
+    @Expose({ toClassOnly: true })
+    token = 'secret';
+  }
+  const options = { ignoreDecorators: true, excludeExtraneousValues: true };
+
+  expect(instanceToPlain(new User(), options)).toEqual({ id: 1 });
+  expect(plainToInstance(User, { id: 2, token: 'new' }, options)).toEqual({ id: 2, token: 'new' });
+});
+
 /** Transforms an object with the properties given: into an instance, or out of one, or both. */
 type Run = (cls: new () => object, properties: object, options?: ClassTransformOptions) => unknown;
 

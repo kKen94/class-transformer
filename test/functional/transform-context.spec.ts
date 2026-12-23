@@ -193,4 +193,21 @@ describe('the context', () => {
 
     expect(plainToInstance(Card, { label: { text: 'a' } }, { context: 'it' }).label).toEqual({ text: 'a-it' });
   });
+
+  it('comes with the options given to the transformation, and only those', () => {
+    const received: ClassTransformOptions[] = [];
+    class Item {
+      @Transform(({ value, options }) => {
+        received.push(options);
+        return value;
+      })
+      price = 1;
+    }
+    const options = { context: 3, version: 2 };
+
+    instanceToPlain(new Item(), options);
+    instanceToPlain(new Item());
+
+    expect(received).toStrictEqual([options, {}]);
+  });
 });

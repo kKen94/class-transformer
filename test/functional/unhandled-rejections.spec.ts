@@ -1,7 +1,7 @@
-import { instanceToPlain, Transform } from '../../src/index';
+import { Expose, instanceToPlain, Transform, Type } from '../../src/index';
 
 // The caller handles the rejections of its own promises: those made from them must bring none that nobody can handle.
-describe('a sync transformation that throws', () => {
+describe('a sync transformation', () => {
   const unhandled = jest.fn();
 
   beforeEach(() => {
@@ -27,7 +27,7 @@ describe('a sync transformation that throws', () => {
   };
   const pause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 5));
 
-  it('leaves no unhandled rejection of the promises that it has made', async () => {
+  it('leaves no unhandled rejection of the promises that it has made when it throws', async () => {
     expect(() => instanceToPlain(makePost())).toThrow('mine');
     await pause();
 
@@ -46,5 +46,29 @@ describe('a sync transformation that throws', () => {
     const { author } = instanceToPlain({ author: makePost().author });
 
     await expect(author).rejects.toThrow('author');
+  });
+
+  it('leaves none of what the toJSON of a model returns, where @Type names a class', async () => {
+    class Model {
+      id = 1;
+      secret = 'x';
+
+      toJSON(): Promise<unknown> {
+        return Promise.reject(new Error('toJSON'));
+      }
+    }
+    class Dto {
+      @Expose()
+      id: number;
+    }
+    class Holder {
+      @Type(() => Dto)
+      model = new Model();
+    }
+
+    expect(instanceToPlain(new Holder())).toEqual({ model: { id: 1 } });
+    await pause();
+
+    expect(unhandled).not.toHaveBeenCalled();
   });
 });

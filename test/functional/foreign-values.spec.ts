@@ -139,6 +139,31 @@ const all: [string, (value: object, options?: ClassTransformOptions) => unknown]
   ]),
 ];
 
+it('a list of another library goes out as its toJSON says where the runtime has no Buffer, as in a browser', () => {
+  const { Buffer: original } = globalThis;
+  let browser: typeof import('../../src/index') | undefined;
+  Reflect.deleteProperty(globalThis, 'Buffer');
+  try {
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      browser = require('../../src/index') as typeof import('../../src/index');
+    });
+  } finally {
+    globalThis.Buffer = original;
+  }
+  class Items {
+    *[Symbol.iterator](): Generator<number> {
+      yield 1;
+    }
+
+    toJSON(): string {
+      return 'one item';
+    }
+  }
+
+  expect(browser?.instanceToPlain({ items: new Items() })).toEqual({ items: 'one item' });
+});
+
 describe.each(toPlain)('%s and the values of other libraries', (_name, run) => {
   it('gives what their toJSON returns, called without arguments', async () => {
     class Order {
@@ -483,6 +508,16 @@ describe.each(toPlain)('%s and the values of other libraries', (_name, run) => {
       }
 
       expect(await write(IdDto, model, { namingPolicy: snakeCaseNaming })).toEqual({ author: { user_id: 2 } });
+    });
+
+    it('leaves out the own properties that its toJSON leaves out under a naming policy too', async () => {
+      const model = Object.assign(new UserDocument(), { passwordHash: 'x', toJSON: () => ({ name: 'Ada' }) });
+      class UserDto {
+        @Expose()
+        name: string;
+      }
+
+      expect(await write(UserDto, model, { namingPolicy: snakeCaseNaming })).toEqual({ author: { name: 'Ada' } });
     });
 
     it('leaves a plain object and an instance of a class with decorators as they are', async () => {

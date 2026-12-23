@@ -109,7 +109,7 @@ export class ForeignValues {
 
   /** Tells the instances that the `keepInstancesOf` option keeps as they are, at every place. */
   isKept(value: object): boolean {
-    return this.#kept.length > 0 && this.#kept.some(cls => value instanceof cls);
+    return this.#kept.some(cls => value instanceof cls);
   }
 
   /** Tells a promise that the transformation reads: one that no option keeps as it is. */
@@ -156,8 +156,7 @@ export class ForeignValues {
     // Whether its place names a class, and another one than its own.
     const isOther = discriminator === undefined ? named !== undefined && !isNamed : !isListed;
     // A class that converts values, such as Date, names those of a list, and says nothing of any other object.
-    const isOfConverted = discriminator === undefined && isConversionTarget(type);
-    const isList = (isOther || isOfConverted) && isIterable(value);
+    const isList = (isOther || isConversionTarget(type)) && isIterable(value);
     if (this.#type === TransformationType.CLASS_TO_PLAIN) {
       if (isList) return 'list';
       if (discriminator !== undefined || !hasToJSON(value) || running.has(value)) return 'walk';

@@ -70,4 +70,30 @@ describe('the targetMaps option', () => {
     expect(customer.address).toBeInstanceOf(Office);
     expect(customer.since).toBeInstanceOf(Date);
   });
+
+  it('takes apart the values of the classes that it names, and writes any other as its toJSON does', () => {
+    class Amount {
+      cents = 100;
+
+      toJSON(): string {
+        return '1.00';
+      }
+    }
+    class Price extends Amount {}
+    class Order {
+      total: Amount = new Amount();
+    }
+    const classes: TargetMap[] = [
+      { target: Order, properties: { total: Amount } },
+      { target: Customer, properties: {} },
+    ];
+    const named: TargetMap[] = [...classes, { target: Amount, properties: {} }];
+
+    expect(instanceToPlain(new Order(), { targetMaps: classes })).toEqual({ total: '1.00' });
+    expect(instanceToPlain(new Order(), { targetMaps: named })).toEqual({ total: { cents: 100 } });
+    // A map speaks of its class only, not of those that extend it.
+    expect(instanceToPlain(Object.assign(new Order(), { total: new Price() }), { targetMaps: named })).toEqual({
+      total: '1.00',
+    });
+  });
 });

@@ -1,12 +1,15 @@
 import { defaultMetadataStorage } from '../../src/metadata/default-metadata-storage';
 import {
+  Discriminator,
   Exclude,
   Expose,
   instanceToInstance,
   instanceToPlain,
   plainToInstance,
   Transform,
+  TransformInstanceToInstance,
   TransformInstanceToPlain,
+  TransformPlainToInstance,
   Type,
 } from '../../src/index';
 
@@ -219,24 +222,35 @@ describe('standard decorators', () => {
     });
 
     it('a compiler without decorator metadata', () => {
-      const context = {
-        kind: 'field',
-        name: 'name',
-        private: false,
-        static: false,
-        metadata: undefined,
-      } as unknown as ClassFieldDecoratorContext;
-      expect(() => Expose()(undefined, context)).toThrow(
-        '@Expose() needs decorator metadata, which this compiler does not provide: use TypeScript 5.2 or later, ' +
-          'or experimentalDecorators.',
-      );
+      const context = (kind: string) =>
+        ({ kind, name: 'name', private: false, static: false, metadata: undefined }) as unknown as DecoratorContext;
+      const needs =
+        'needs decorator metadata, which this compiler does not provide: use TypeScript 5.2 or later, ' +
+        'or experimentalDecorators.';
+
+      expect(() => Expose()(undefined, context('field') as ClassFieldDecoratorContext)).toThrow(`@Expose() ${needs}`);
+      expect(() => {
+        Discriminator({ property: 'kind', subTypes: [] })(class {}, context('class') as ClassDecoratorContext);
+      }).toThrow(`@Discriminator() ${needs}`);
     });
 
-    it('method decorators on fields', () => {
+    it.each([
+      ['TransformPlainToInstance', () => TransformPlainToInstance(Object)],
+      ['TransformInstanceToPlain', TransformInstanceToPlain],
+      ['TransformInstanceToInstance', TransformInstanceToInstance],
+    ])('@%s() on fields', (name, decorate) => {
       const context = { kind: 'field', name: 'name', metadata: {} } as unknown as ClassMethodDecoratorContext;
-      expect(() => TransformInstanceToPlain()(() => undefined, context)).toThrow(
-        '@TransformInstanceToPlain() can decorate methods and getters only.',
-      );
+      expect(() => decorate()(() => undefined, context)).toThrow(`@${name}() can decorate methods and getters only.`);
     });
+  });
+
+  // Babel and esbuild attach the metadata under this registered symbol where the runtime lacks Symbol.metadata.
+  it('attach their metadata where the other compilers look for it', () => {
+    class User {
+      @Expose({ name: 'full_name' })
+      name = 'Ada';
+    }
+
+    expect(Object.hasOwn(User, Symbol.for('Symbol.metadata'))).toBe(true);
   });
 });

@@ -157,6 +157,40 @@ describe('shared data', () => {
     expect(plainToInstance(User, { name: 'Umed' }).name).toBe('Umed>x');
   });
 
+  it('applies the metadata that a class gets after its first use, though its ancestors have none', () => {
+    class Contact {
+      name = 'Umed';
+    }
+    class User extends Contact {}
+    expect(plainToInstance(User, { name: 'Ada' }).name).toBe('Ada');
+
+    setEntries(User, [transformEntry('name', 'x')]);
+
+    expect(plainToInstance(User, { name: 'Ada' }).name).toBe('Ada>x');
+  });
+
+  // The groups of a transformation may come from a request: a class with many of them must not keep a view for each set.
+  it('keeps in memory what a class says for the last few sets of groups only', () => {
+    class Report {}
+    const names = Array.from({ length: 12 }, (_, index) => `g${String(index)}`);
+    for (const name of names) Expose({ groups: [name] })(Report.prototype, name);
+    const report = new Report();
+    const usedMemory = (): number => {
+      collectGarbage();
+      return process.memoryUsage().heapUsed;
+    };
+    const before = usedMemory();
+
+    for (let set = 0; set < 2 ** names.length; set++) {
+      instanceToPlain(report, { groups: names.filter((_, index) => set & (1 << index)) });
+    }
+
+    // What the class says for all the 4096 sets takes some 14 MB.
+    expect(usedMemory() - before).toBeLessThan(5_000_000);
+    // The class is still in use: the garbage collector would take it, and all of that with it.
+    expect(instanceToPlain(report)).toEqual({});
+  });
+
   it('keeps no class alive, though its decorators were read', async () => {
     const makeClass = (): WeakRef<AnyClass> => {
       class Made {
@@ -517,6 +551,14 @@ describe('two copies of the library', () => {
     expect({ name: 'TransformationError' } instanceof copy.TransformationError).toBe(false);
   });
 
+  it('recognize the errors of every release 2, by the name that it gives their classes', () => {
+    const className = Symbol.for('@kken94/class-transformer.class-name.v2');
+    const error: object = Object.create({ [className]: 'DiscriminatorError' }) as object;
+
+    expect(error instanceof DiscriminatorError).toBe(true);
+    expect(error instanceof MaxDepthExceededError).toBe(false);
+  });
+
   it.each([
     ['an earlier version', { version: 1, revision: 0, entries: new WeakMap() }],
     ['a later version', { version: 3, revision: 0, entries: new WeakMap() }],
@@ -525,7 +567,13 @@ describe('two copies of the library', () => {
     ['a value that is not an object', 'storage'],
   ])('refuse to load over %s, and leave it in place', async (_name, value) => {
     await withGlobalValue(value, async () => {
-      await expect(loadCopy()).rejects.toThrow(TypeError);
+      await expect(loadCopy()).rejects.toThrow(
+        new TypeError(
+          'The global object holds a value under Symbol(@kken94/class-transformer.metadata-storage.v2) that this copy ' +
+            'of class-transformer cannot read: only copies of the library, and code that keeps the shape of its shared ' +
+            'data, may write it.',
+        ),
+      );
       expect(Reflect.get(globalThis, KEY)).toBe(value);
     });
   });

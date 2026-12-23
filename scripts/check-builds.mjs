@@ -18,10 +18,10 @@ import { INSTALL_SCRIPTS, installTarball, pack } from './pack.mjs';
 // a decision rather than a surprise: raise a number in the change that needs it, and say why in its pull request.
 const BUDGET = {
   // The browser bundle of each entry with everything it exports, minified and gzipped, by entry of `exports`.
-  bundles: { '.': 17_300 },
+  bundles: { '.': 17_100 },
   // The tarball that npm publish uploads. The two builds of the executor sit side by side in it: it grows by 2 KB more
   // when one reaches the 32 KiB window of gzip, which then no longer reaches back to the other.
-  tarball: 91_500,
+  tarball: 90_600,
 };
 
 const root = fileURLToPath(new URL('..', import.meta.url));

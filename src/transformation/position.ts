@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_DEPTH } from '../constants/default-options.constant.js';
+import { DEFAULT_MAX_DEPTH } from '../constants/default-max-depth.constant.js';
 import type { AnyClass, ClassTransformOptions } from '../interfaces/index.js';
 import { DiscriminatorError } from './discriminator-error.js';
 import { checkMaxDepth, MaxDepthExceededError } from './max-depth-exceeded-error.js';
@@ -25,10 +25,8 @@ export class Position {
   readonly #readsInput: boolean;
   /** How many objects, arrays, Sets and Maps are being walked. */
   #depth = 0;
-  /**
-   * How many of them hold values that were not given to the transformation: all but the arrays and Sets given to it.
-   */
-  #objectDepth = 0;
+  /** The depth of the outermost of them that is no array or `Set` given to the transformation, if there is one. */
+  #objectDepth = Infinity;
   /**
    * The objects, arrays, Sets and Maps being walked, for the `enableCircularCheck` option to find circular references.
    */
@@ -53,7 +51,7 @@ export class Position {
 
   /** Whether the value being transformed was given to the transformation: by itself, or in an array or a `Set`. */
   get isGiven(): boolean {
-    return this.#objectDepth === 0;
+    return this.#objectDepth === Infinity;
   }
 
   /**
@@ -64,17 +62,17 @@ export class Position {
    * @param value - The object.
    * @param isObject - Whether what it holds was not given to the transformation.
    */
-  enter(value: object, isObject: boolean): void {
+  enter(value: object, isObject = true): void {
     if (this.#depth >= this.#maxDepth) throw (this.#error = new MaxDepthExceededError(this.#maxDepth, this.#path()));
+    if (isObject) this.#objectDepth = Math.min(this.#objectDepth, this.#depth);
     this.#keys[this.#depth++] = NO_KEY;
-    if (isObject) this.#objectDepth++;
     this.#walked?.add(value);
   }
 
-  /** Comes back out of an object, given to `enter` with the same `isObject`. */
-  leave(value: object, isObject: boolean): void {
+  /** Comes back out of an object given to `enter`. */
+  leave(value: object): void {
     this.#depth--;
-    if (isObject) this.#objectDepth--;
+    if (this.#depth === this.#objectDepth) this.#objectDepth = Infinity;
     this.#walked?.delete(value);
   }
 

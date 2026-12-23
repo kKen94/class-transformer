@@ -84,8 +84,7 @@ export function namedClassOf(type: ValueType['type'], toClass: boolean): AnyClas
  * object, which cannot turn into a huge sparse array (prevent-array-bomb.spec.ts).
  */
 export function ownClassOf(value: object): AnyClass | undefined {
-  const cls = classOf(value);
-  return cls !== undefined && value instanceof Array ? undefined : cls;
+  return value instanceof Array ? undefined : classOf(value);
 }
 
 /**

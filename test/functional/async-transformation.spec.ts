@@ -158,6 +158,19 @@ describe('async transformation', () => {
       expect(await instanceToPlainAsync(plain)).toEqual({ toString: 'text', now: 'now', constructor: 'made' });
     });
 
+    it('keeps the place of a key of a Map named like one of its members', async () => {
+      const map = new Map<string, unknown>([
+        ['size', after(10, 'large')],
+        ['get', after(5, undefined)],
+        ['now', 'now'],
+      ]);
+
+      expect([...(await instanceToInstanceAsync(map, { exposeUnsetFields: false }))]).toEqual([
+        ['size', 'large'],
+        ['now', 'now'],
+      ]);
+    });
+
     it.each([
       ['an array', [1]],
       ['a Set', new Set([1])],
@@ -640,6 +653,22 @@ describe('the work of an async transformation', () => {
     }
 
     await expect(plainToInstanceAsync(Post, { title: Promise.resolve('Rome'), text: '' })).rejects.toThrow('no');
+    await pause();
+
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('stops when a promise rejects: the functions that wait for another one never run', async () => {
+    const run = jest.fn(({ value }: TransformFnParams) => value);
+    class Post {
+      @Transform(run)
+      title: string;
+
+      text: string;
+    }
+    const plain = { title: after(10, 'Rome'), text: Promise.reject(new Error('no')) };
+
+    await expect(plainToInstanceAsync(Post, plain)).rejects.toThrow('no');
     await pause();
 
     expect(run).not.toHaveBeenCalled();

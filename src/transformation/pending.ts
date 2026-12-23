@@ -63,7 +63,7 @@ export function untilAborted(
       abort();
       return;
     }
-    signal.addEventListener('abort', abort, { once: true });
+    signal.addEventListener('abort', abort);
     work.then(value => {
       signal.removeEventListener('abort', abort);
       resolve(value);

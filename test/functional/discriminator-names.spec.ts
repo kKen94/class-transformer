@@ -487,4 +487,25 @@ describe.each(toCopy)('%s and the instances of a hierarchy with a discriminator'
     );
     expect(await run(admin)).toStrictEqual(admin);
   });
+
+  it('does so where the @Type of the property has the discriminator', async () => {
+    @Exclude()
+    class User {
+      @Expose()
+      email: string;
+    }
+    class Admin extends User {
+      @Expose()
+      token: string;
+    }
+    class Post {
+      @Type(() => Object, { discriminator: { property: 'kind', subTypes: [{ name: 'user', value: User }] } })
+      author: unknown;
+    }
+    const admin = make(Admin, { email: 'ada@example.com', token: 'secret' });
+
+    expect(await run(make(Post, { author: admin }))).toStrictEqual(
+      make(Post, { author: make(Admin, { email: 'ada@example.com' }) }),
+    );
+  });
 });

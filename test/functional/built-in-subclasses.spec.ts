@@ -566,6 +566,27 @@ describe('the copy of an instance of a subclass of Array, Set or Map in instance
     expect((await instanceToInstanceAsync(pending)).title).toBe('2');
   });
 
+  it('waits for the elements or entries of an instance without other properties, in instanceToInstanceAsync', async () => {
+    class Report extends Array<unknown> {}
+    class Sizes extends Map<string, unknown> {}
+
+    const report = await instanceToInstanceAsync(Object.assign(new Report(), ['a', after(10, 'b')]));
+    const sizes = await instanceToInstanceAsync(new Sizes([['a', after(10, 1)]]));
+
+    expect([...report]).toEqual(['a', 'b']);
+    expect([...sizes]).toEqual([['a', 1]]);
+  });
+
+  it('never calls the clear() of a new Map or Set that is empty', () => {
+    class Ledger extends Map<string, number> {
+      override clear(): never {
+        throw new Error('A ledger keeps its entries.');
+      }
+    }
+
+    expect([...instanceToInstance(new Ledger([['vat', 2]]))]).toEqual([['vat', 2]]);
+  });
+
   it('copies the element at an index that @Expose() names once, as an element', async () => {
     class Row extends Array<unknown> {
       @Expose()
@@ -1218,7 +1239,10 @@ describe('the copy of a date or a URL', () => {
         @Type(base)
         value: unknown;
       }
-      const message = `The constructor of ${value.constructor.name} gave the copy of an instance another ${part}`;
+      const message =
+        `The constructor of ${value.constructor.name} gave the copy of an instance another ${part}: it must take the ` +
+        `${part} as its first argument and keep it, as that of ${base().name} does. @Type(() => ${base().name}) on ` +
+        `the property gives a ${base().name} instead.`;
       const own = Object.assign(new Own(), { value });
       const copies: (() => unknown)[] = [
         () => instanceToInstance(value),
