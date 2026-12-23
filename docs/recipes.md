@@ -285,8 +285,8 @@ The `path` of the error has the keys that lead to the wrong value, `[1]` here, a
 there. The message joins the two, but for a value nested too deep, whose path would be long, and says nothing of what
 the value holds.
 
-A `@Transform` function that cannot convert its value throws one too. It gives the keys inside that value, none here,
-and the transformation puts before them those that lead to it:
+A `@Transform` function that cannot convert its value throws one too, and says what the value must be. The error gets
+the keys that lead to the value:
 
 ```typescript
 import { plainToInstance, Transform, TransformationError } from '@kken94/class-transformer';
@@ -294,7 +294,7 @@ import { plainToInstance, Transform, TransformationError } from '@kken94/class-t
 class Trip {
   @Transform(({ value }) => {
     if (typeof value === 'string' && Intl.supportedValuesOf('timeZone').includes(value)) return value;
-    throw new TransformationError([], 'must be a time zone');
+    throw new TransformationError('must be a time zone');
   })
   timeZone!: string;
 }
@@ -302,7 +302,8 @@ class Trip {
 plainToInstance(Trip, [{ timeZone: 'Rome' }]); // throws "[0].timeZone must be a time zone"
 ```
 
-A class of yours that extends `TransformationError` arrives as the `cause` of one. Any other error is a mistake in the
+When something inside the value is wrong, give its keys: `new TransformationError('must be a text', { path: [1] })`. A
+class of yours that extends `TransformationError` arrives as the `cause` of one. Any other error is a mistake in the
 program, or has a cause outside it: let it become a 500.
 
 For NestJS, copy [the pipe](https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md#the-pipe) of

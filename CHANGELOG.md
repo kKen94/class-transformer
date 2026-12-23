@@ -104,12 +104,12 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 
 - `TransformationError`: a server catches it, and [answers 400][wrong-body] with its message, which says nothing of what
   the value holds. Its `path` leads to the value, and its `reason` says what is wrong. A `@Transform` function throws
-  one for a value that it cannot convert.
+  one for a value that it cannot convert: `throw new TransformationError('must be a time zone')`.
 - `DiscriminatorError`, which extends it, with the `names` that are accepted there.
 - `findPlainPlace`, `findDeclaredType` and `findDiscriminator` of `defaultMetadataStorage`, for the libraries that
   describe the plain objects of a class.
 - The types `ClassOnlyDecorator`, `DeclaredType`, `DiscriminatorMetadata`, `DiscriminatorOptions`,
-  `DiscriminatorSubType`, `PlainPlace`, `ResolvedDiscriminator` and `ScopeOptions`.
+  `DiscriminatorSubType`, `PlainPlace`, `ResolvedDiscriminator`, `ScopeOptions` and `TransformationErrorOptions`.
 - A class with a private or protected constructor, such as one that makes its instances in a static method, is accepted
   wherever a class is named, and by the decorators of classes. `AnyClass` includes them, and takes the type of the
   instances as its argument. `AbstractClass` and `ClosedClass` are its two halves.

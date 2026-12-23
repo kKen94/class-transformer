@@ -24,4 +24,5 @@ export type * from './plain-place.interface.js';
 export type * from './resolved-discriminator.interface.js';
 export type * from './shared-data.interface.js';
 export type * from './target-map.interface.js';
+export type * from './transformation-error-options.interface.js';
 export type * from './type-help-options.interface.js';

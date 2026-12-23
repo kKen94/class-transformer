@@ -1,3 +1,4 @@
+import type { TransformationErrorOptions } from '../interfaces/index.js';
 import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js';
 import { TransformationError } from './transformation-error.js';
 
@@ -36,18 +37,11 @@ export class MaxDepthExceededError extends TransformationError {
 
   /**
    * @param maxDepth - The `maxDepth` option of the transformation.
-   * @param path - The keys from the value given to the first object that is too deep.
-   * @param options - The `cause`: the error of another transformation, which a function called for this value.
+   * @param options - The `path`, the keys from the value given to the first object that is too deep, and the `cause`.
    */
-  constructor(
-    maxDepth: number,
-    path: readonly (string | number)[] = [],
-    options?: {
-      /** The error that this one stands for. */
-      cause?: unknown;
-    },
-  ) {
-    super([], `is nested more than ${String(maxDepth)} levels deep, the limit of the maxDepth option.`, options);
+  constructor(maxDepth: number, options: TransformationErrorOptions = {}) {
+    const { path = [], ...others } = options;
+    super(`is nested more than ${String(maxDepth)} levels deep, the limit of the maxDepth option.`, others);
     this.name = 'MaxDepthExceededError';
     this.path = path;
     this.maxDepth = maxDepth;

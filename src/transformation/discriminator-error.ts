@@ -1,3 +1,4 @@
+import type { TransformationErrorOptions } from '../interfaces/index.js';
 import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js';
 import { TransformationError } from './transformation-error.js';
 
@@ -29,19 +30,11 @@ export class DiscriminatorError extends TransformationError {
   readonly names: readonly (string | number)[];
 
   /**
-   * @param path - The keys from the value given to the name.
    * @param names - The names accepted there.
-   * @param options - The `cause`: the error of another `plainToInstance`, which a function called for this value.
+   * @param options - The `path`, the keys from the value given to the name, and the `cause`.
    */
-  constructor(
-    path: readonly (string | number)[],
-    names: readonly (string | number)[],
-    options?: {
-      /** The error that this one stands for. */
-      cause?: unknown;
-    },
-  ) {
-    super(path, `must be one of the following values: ${names.join(', ')}`, options);
+  constructor(names: readonly (string | number)[], options?: TransformationErrorOptions) {
+    super(`must be one of the following values: ${names.join(', ')}`, options);
     this.name = 'DiscriminatorError';
     this.names = names;
   }

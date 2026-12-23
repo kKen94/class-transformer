@@ -1,3 +1,4 @@
+import type { TransformationErrorOptions } from '../interfaces/index.js';
 import { placeText } from '../utils/place.util.js';
 import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js';
 
@@ -11,7 +12,8 @@ import { isSharedInstance, nameSharedClass } from '../utils/shared-class.util.js
  * become an instance of User`, and nothing of what it holds but its keys, each cut at 100 characters: a server can send
  * it to the client that sent the value.
  *
- * A function of `@Transform` can throw one too, to refuse a value: it gets the keys that lead to that value.
+ * A function of `@Transform` can throw one too, to refuse its value: `new TransformationError('must be a time zone')`.
+ * The error that leaves the transformation has the keys that lead to that value.
  */
 export class TransformationError extends Error {
   static {
@@ -39,18 +41,11 @@ export class TransformationError extends Error {
   readonly reason: string;
 
   /**
-   * @param path - The keys from the value given to the one that is wrong: `[]` for the value itself.
-   * @param reason - What is wrong with it, to be read after its place.
-   * @param options - The `cause`: the error of another transformation, which a function called for this value.
+   * @param reason - What is wrong with the value, to be read after its place: `must be a time zone`.
+   * @param options - The `path` to a value inside the one given, and the `cause`.
    */
-  constructor(
-    path: readonly (string | number)[],
-    reason: string,
-    options?: {
-      /** The error that this one stands for. */
-      cause?: unknown;
-    },
-  ) {
+  constructor(reason: string, options: TransformationErrorOptions = {}) {
+    const { path = [] } = options;
     super(`${placeText(path) || 'The value'} ${reason}`, options);
     this.name = 'TransformationError';
     this.path = path;

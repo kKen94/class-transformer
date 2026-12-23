@@ -497,13 +497,13 @@ describe('the errors of another copy of the library', () => {
   });
 
   it('are instances of the class of the same name', () => {
-    const discriminatorError = new other.DiscriminatorError(['kind'], ['circle']);
+    const discriminatorError = new other.DiscriminatorError(['circle'], { path: ['kind'] });
     const depthError = new other.MaxDepthExceededError(3);
 
     expect(other.DiscriminatorError).not.toBe(DiscriminatorError);
     expect(discriminatorError instanceof DiscriminatorError).toBe(true);
     expect(depthError instanceof MaxDepthExceededError).toBe(true);
-    expect(new DiscriminatorError([], []) instanceof other.DiscriminatorError).toBe(true);
+    expect(new DiscriminatorError([]) instanceof other.DiscriminatorError).toBe(true);
     expect(discriminatorError instanceof MaxDepthExceededError).toBe(false);
     expect(depthError instanceof DiscriminatorError).toBe(false);
   });
@@ -512,10 +512,10 @@ describe('the errors of another copy of the library', () => {
     class OwnError extends DiscriminatorError {}
     class OwnDepthError extends MaxDepthExceededError {}
 
-    expect(new OwnError(['kind'], []) instanceof OwnError).toBe(true);
-    expect(new OwnError(['kind'], []) instanceof other.DiscriminatorError).toBe(true);
-    expect(new other.DiscriminatorError(['kind'], []) instanceof OwnError).toBe(false);
-    expect(new DiscriminatorError(['kind'], []) instanceof OwnError).toBe(false);
+    expect(new OwnError([]) instanceof OwnError).toBe(true);
+    expect(new OwnError([]) instanceof other.DiscriminatorError).toBe(true);
+    expect(new other.DiscriminatorError([]) instanceof OwnError).toBe(false);
+    expect(new DiscriminatorError([]) instanceof OwnError).toBe(false);
     expect(new other.MaxDepthExceededError(1) instanceof OwnDepthError).toBe(false);
   });
 
@@ -528,7 +528,7 @@ describe('the errors of another copy of the library', () => {
   );
 
   it('get the keys of the transformation whose function throws them', async () => {
-    const cause = new other.DiscriminatorError(['kind'], ['circle']);
+    const cause = new other.DiscriminatorError(['circle'], { path: ['kind'] });
     class Holder {
       @Transform(() => {
         throw cause;

@@ -94,14 +94,14 @@ describe.each<[string, Run]>([
   });
 
   describe('that a function throws for one of its values', () => {
-    const wrong = new TransformationError([], 'must be a country of the European Union');
+    const wrong = new TransformationError('must be a country of the European Union');
 
     /** Refuses every country, with an error of its own. */
     class Trip {
       @Expose({ name: 'to_country' })
       @Transform(({ value }) => {
         if (value === 'IT') return value as string;
-        throw value === 'CH' ? wrong : new TransformationError(['parts', 1], 'must be a text');
+        throw value === 'CH' ? wrong : new TransformationError('must be a text', { path: ['parts', 1] });
       })
       country: string;
     }
@@ -164,7 +164,7 @@ describe.each<[string, Run]>([
       }
       class Visit {
         @Transform(() => {
-          throw new CountryError([], 'must be a country');
+          throw new CountryError('must be a country');
         })
         country: string;
       }
@@ -186,7 +186,7 @@ it('a promise that resolves to a wrong value fails with the keys that lead to th
 });
 
 it('the functions that read instances leave the errors as they are thrown: their keys are not those of a client', () => {
-  const error = new TransformationError(['a'], 'is wrong');
+  const error = new TransformationError('is wrong', { path: ['a'] });
   class Broken {
     @Transform(() => {
       throw error;
@@ -206,8 +206,9 @@ it('the functions that read instances leave the errors as they are thrown: their
 });
 
 it('new TransformationError() writes the place as the other errors do', () => {
-  const messageAt = (path: (string | number)[]): string => new TransformationError(path, 'is wrong').message;
+  const messageAt = (path: (string | number)[]): string => new TransformationError('is wrong', { path }).message;
 
+  expect(new TransformationError('is wrong')).toMatchObject({ path: [], message: 'The value is wrong' });
   expect(messageAt([])).toBe('The value is wrong');
   expect(messageAt([0])).toBe('[0] is wrong');
   expect(messageAt(['a', 'b c', 1, 'd'])).toBe('a["b c"][1].d is wrong');

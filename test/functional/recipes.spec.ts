@@ -174,7 +174,7 @@ it('a @Transform function refuses a value with a TransformationError, which gets
   class Trip {
     @Transform(({ value }) => {
       if (typeof value === 'string' && Intl.supportedValuesOf('timeZone').includes(value)) return value;
-      throw new TransformationError([], 'must be a time zone');
+      throw new TransformationError('must be a time zone');
     })
     timeZone: string;
   }
