@@ -77,9 +77,9 @@ export function ownKeysOf(object: object): string[] {
   return keys[length - 1] === String(length - 1) ? keys.slice(length) : keys.filter(key => !isArrayIndex(key));
 }
 
-/** The key a value names on an object, as the `[]` operator reads it. */
+/** The key a value names on an object, as the `[]` operator reads it. A number stays one, for the path of an error. */
 export function toPropertyKey(key: unknown): PropertyKey {
-  return typeof key === 'symbol' ? key : String(key);
+  return typeof key === 'symbol' || typeof key === 'number' ? key : String(key);
 }
 
 /**

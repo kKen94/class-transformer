@@ -109,6 +109,21 @@ describe('the maxDepth option', () => {
     });
   });
 
+  it.each([
+    ['a number', 7],
+    ['a text', '7'],
+  ])('names the place in a Map by its key, %s, in a plain object too', (_name, key) => {
+    let error: unknown;
+    try {
+      instanceToPlain({ byId: new Map([[key, nested(1)]]) }, { maxDepth: 2 });
+    } catch (thrown) {
+      error = thrown;
+    }
+
+    expect(error).toBeInstanceOf(MaxDepthExceededError);
+    expect((error as MaxDepthExceededError).path).toStrictEqual(['byId', key]);
+  });
+
   it('has an error that an application can make, which says nothing of a place without its path', () => {
     expect(new MaxDepthExceededError(3).path).toEqual([]);
   });
