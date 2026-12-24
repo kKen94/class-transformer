@@ -455,10 +455,9 @@ describe('the copy of an instance of a subclass of Array, Set or Map in instance
           await instanceToInstanceAsync(Object.assign(make(after(10, 'b')), { owner })),
         ];
 
-        // The properties are transformed at the call, as every value is: a Map then has the key of the entry it waits
-        // for, and an array or a Set has the elements before the one they wait for.
-        const [first] = contents;
-        expect(seen).toEqual([contents, contents, Array.isArray(first) ? [first, ['b', undefined]] : [first]]);
+        // The properties are transformed at the call, as every value is: the copy then has the elements or entries before
+        // the one it waits for.
+        expect(seen).toEqual([contents, contents, contents.slice(0, 1)]);
         for (const result of results) {
           expect([...result]).toEqual(contents);
           expect(result.owner).toBeInstanceOf(Owner);

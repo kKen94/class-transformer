@@ -289,10 +289,19 @@ describe('the keys that an instance did not take', () => {
 
       @Exclude()
       password: string;
+
+      @Exclude({ if: ({ value }) => value === 'root' })
+      nick: string;
     }
     withRules(User, 'name');
+    const plain = { name: 'Ana', password: 'p' };
 
-    expect(pathsOf(await plainToInstanceAsync(User, { name: 'Ana', password: 'p' }))).toEqual(['password']);
+    expect(pathsOf(await plainToInstanceAsync(User, plain))).toEqual(['password']);
+    expect(pathsOf(await plainToInstanceAsync(User, { ...plain, nick: Promise.resolve('root') }))).toEqual([
+      'password',
+      'nick',
+    ]);
+    expect(pathsOf(await plainToInstanceAsync(User, { ...plain, nick: Promise.resolve('ana') }))).toEqual(['password']);
   });
 
   it('are recorded for the classes with rules, their own or inherited, and for plain objects only', () => {

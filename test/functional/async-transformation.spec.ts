@@ -148,6 +148,51 @@ describe('async transformation', () => {
       expect(Object.keys(await instanceToPlainAsync(plain))).toEqual(['late', 'now', 'soon']);
     });
 
+    it('writes the places of paths in the order of the properties, some in an object that a promise gives', async () => {
+      class Order {
+        details: unknown;
+
+        @Expose({ path: ['customer', 'name'] })
+        name: unknown;
+
+        @Expose({ path: ['total', 'amount'] })
+        amount: unknown;
+
+        @Expose({ path: ['customer', 'id'] })
+        id: unknown;
+
+        @Expose({ path: ['details', 'note'] })
+        note: unknown;
+      }
+      const values = { details: { gift: true }, name: 'Ada', amount: 5, id: 7, note: 'none' };
+      const promises = { ...values, details: after(15, values.details), name: after(10, 'Ada'), amount: after(5, 5) };
+
+      const plain = instanceToPlain(Object.assign(new Order(), values));
+
+      expect(plain.details).toEqual({ gift: true, note: 'none' });
+      expect(JSON.stringify(await instanceToPlainAsync(Object.assign(new Order(), promises)))).toBe(
+        JSON.stringify(plain),
+      );
+    });
+
+    it.each<[string, () => { first: unknown; second: unknown }, string]>([
+      ['both', () => ({ first: after(10, 'first'), second: after(5, 'second') }), 'second'],
+      ['the first', () => ({ first: after(5, 'first'), second: 'second' }), 'second'],
+      ['the second', () => ({ first: 'first', second: after(5, 'second') }), 'second'],
+      ['the second, of no value', () => ({ first: 'first', second: after(5, undefined) }), 'first'],
+    ])('gives a name of two properties the last value, with a promise in %s', async (_name, make, value) => {
+      class Pair {
+        @Expose({ name: 'value' })
+        first: unknown;
+
+        @Expose({ name: 'value' })
+        second: unknown;
+      }
+      const pair = Object.assign(new Pair(), make());
+
+      expect(await instanceToPlainAsync(pair, { exposeUnsetFields: false })).toEqual({ value });
+    });
+
     it('keeps the place of a key named like a member of Object.prototype, as the sync functions do', async () => {
       const keys = ['toString', 'now', 'constructor'];
       const plain = { toString: after(10, 'text'), now: 'now', constructor: after(5, 'made') };
@@ -188,7 +233,10 @@ describe('async transformation', () => {
       expect(await instanceToPlainAsync(new Pair())).toEqual({ value: 'last' });
     });
 
-    it('calls the setters in the order of the properties, that of an array included', async () => {
+    it.each([
+      ['an array', [1]],
+      ['a promise', Promise.resolve(1)],
+    ])('calls the setters in the order of the properties, that of %s included', async (_name, items) => {
       class Inbox {
         readonly received: string[] = [];
 
@@ -201,7 +249,7 @@ describe('async transformation', () => {
         }
       }
 
-      const inbox = await plainToInstanceAsync(Inbox, { items: [1], owner: 'Ada' });
+      const inbox = await plainToInstanceAsync(Inbox, { items, owner: 'Ada' });
 
       expect(inbox.received).toEqual(['items', 'owner']);
     });

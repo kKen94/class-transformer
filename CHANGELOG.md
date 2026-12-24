@@ -142,6 +142,9 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 - `enableImplicitConversion` no longer throws for an object given to a property declared as a `bigint` or a `symbol`.
 - An object that refers to itself through settled promises ends with a `MaxDepthExceededError`, as any circular one
   does. In 1.x it filled the memory until the process stopped.
+- The async functions write what promises resolve to in the order of the properties, as the sync functions do. In 1.x
+  the order in which the promises resolved gave the order of the keys of an `@Expose({ path })`, that of the setters,
+  and the value of a name that two properties have.
 - `instanceof MaxDepthExceededError` holds for the errors of the other build of the package.
 - A sync transformation that throws leaves no unhandled rejection of the promises that it has read.
 

@@ -38,13 +38,13 @@ import { getKeyExtrasFinder, type KeyExtrasFinder } from './key-extras-finder.js
 import {
   completed,
   finishWalk,
-  isLeftOut,
   newWalk,
   NO_CLASS,
   refuse,
   SKIPPED,
   type Walk,
   writeAtPath,
+  writeLater,
   writeProperty,
   type WriteRules,
   writeRulesOf,
@@ -338,7 +338,7 @@ export class TransformOperationExecutor {
       // A list is the keys of a path: one that is a key is put in a list of its own.
       this.#position.moveTo(Array.isArray(newKey) ? [newKey] : newKey);
       const item = map === undefined ? (value as AnyObject)[key as string] : map.get(key);
-      this.#write(walk, newKey, this.#transformItem(item, place));
+      writeProperty(walk, newKey, this.#transformItem(item, place));
     }
     const filled = finishWalk(walk);
     const result = isCollectionSubclass(cls) ? this.#completeCollection(value, newValue, cls, filled) : filled;
@@ -359,7 +359,7 @@ export class TransformOperationExecutor {
       // A key named __proto__ would set the prototype of an object: it is left out, as in objects without a class.
       if (key === '__proto__') continue;
       this.#position.moveTo(key);
-      this.#write(walk, key, this.#transformItem(value[key], place));
+      writeProperty(walk, key, this.#transformItem(value[key], place));
     }
     this.#position.leave(value);
     return finishWalk(walk);
@@ -392,8 +392,14 @@ export class TransformOperationExecutor {
     const keys = getPropertyKeys(walk, this.#type, this.#options, this.#keyExtras, this.#foreign);
     this.#transformKeys(walk, keys);
     if (walk.view?.hasPaths) this.#transformPaths(walk, walk.view, keys);
-    if (this.#droppedKeys && walk.view?.isValidated) recordDroppedKeys(this.#droppedKeys, walk, keys, this.#options);
-    return finishWalk(walk);
+    const record = walk.view?.isValidated ? this.#droppedKeys : undefined;
+    return finishWalk(
+      walk,
+      record &&
+        (() => {
+          recordDroppedKeys(record, walk, keys, this.#options);
+        }),
+    );
   }
 
   /** Transforms the properties of an object that have a name in plain objects: each with that name. */
@@ -411,7 +417,7 @@ export class TransformOperationExecutor {
       this.#position.moveTo(key);
       // Read the property once: a getter runs once.
       const read = sent?.has(property) ? sent.get(property) : readProperty(value, key);
-      this.#write(walk, newKey, this.#propertyValue(walk, property, read));
+      writeProperty(walk, newKey, this.#propertyValue(walk, property, read));
     }
   }
 
@@ -425,8 +431,9 @@ export class TransformOperationExecutor {
    */
   #completeCollection(value: object, newValue: object, cls: AnyClass, filled: unknown): unknown {
     if (!this.#isCopy) return completed(filled, this.#rules);
-    const after = filled instanceof Pending ? filled.promise : undefined;
-    const walk = newWalk(value, newValue, this.#classes.ofCopy(cls, NO_TYPE), this.#rules, false, after);
+    const walk = newWalk(value, newValue, this.#classes.ofCopy(cls, NO_TYPE), this.#rules);
+    // The writes of the other properties come after the elements or entries.
+    if (filled instanceof Pending) writeLater(walk, filled, () => undefined);
     return completed(this.#transformProperties(walk), this.#rules);
   }
 
@@ -442,7 +449,7 @@ export class TransformOperationExecutor {
       this.#position.moveTo(path);
       if (writer === undefined) {
         if (!takesKey(walk, property, false)) refuse(walk, property);
-        else this.#write(walk, property, this.#valueAtPath(walk, property, value, path));
+        else writeProperty(walk, property, this.#valueAtPath(walk, property, value, path));
         continue;
       }
       writeAtPath(walk, writer, property, path, this.#propertyValue(walk, property, readProperty(value, property)));
@@ -460,14 +467,6 @@ export class TransformOperationExecutor {
     return this.#parts.later(value as PromiseLike<unknown>, data =>
       this.#valueAtPath(walk, property, isPlainObject(data) ? data : {}, rest),
     );
-  }
-
-  /**
-   * Sets the new value of a property, or of an entry of a `Map` or a record, on the new object, unless it goes without
-   * it.
-   */
-  #write(walk: Walk, newKey: unknown, finalValue: unknown): void {
-    if (!isLeftOut(finalValue, walk.rules)) writeProperty(walk, newKey, finalValue);
   }
 
   /**

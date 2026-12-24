@@ -3,6 +3,7 @@ import * as fc from 'fast-check';
 import {
   Expose,
   instanceToInstance,
+  instanceToInstanceAsync,
   instanceToPlain,
   instanceToPlainAsync,
   MaxDepthExceededError,
@@ -217,6 +218,9 @@ describe('round trips of generated values', () => {
 
     @Type(() => Photo, { collection: Object })
     albums!: Record<string, Photo>;
+
+    @Type(() => Photo, { collection: Set })
+    favorites!: Set<Photo>;
   }
 
   const photo = fc.record({ url: fc.string(), takenAt: rfc3339Date }).map(fields => Object.assign(new Photo(), fields));
@@ -235,36 +239,50 @@ describe('round trips of generated values', () => {
       photos: fc.array(photo, { maxLength: 3 }),
       scores: fc.array(fc.tuple(plainKey, jsonNumber), { maxLength: 3 }).map(entries => new Map(entries)),
       albums: fc.dictionary(plainKey, photo, { maxKeys: 3, noNullPrototype: true }),
+      favorites: fc.array(photo, { maxLength: 3 }).map(photos => new Set(photos)),
     })
     .map(fields => Object.assign(new Person(), fields));
 
-  // instanceToInstance copies a Set into an array, as 0.5 did: the Set sits in a class of its own, which only the round
-  // trips through plain objects use.
-  class Gallery {
-    @Type(() => Photo, { collection: Set })
-    favorites!: Set<Photo>;
-  }
+  /** The number of turns of the event loop that each value of a person comes after, in a promise; none for 0. */
+  const turns = fc.array(fc.nat(6), { minLength: 40, maxLength: 60 });
 
-  const gallery = fc
-    .array(photo, { maxLength: 3 })
-    .map(photos => Object.assign(new Gallery(), { favorites: new Set(photos) }));
+  /** A copy of a value, with promises of some of its values and of theirs, that settle after some turns. */
+  function withPromises(value: unknown, turnsOf: readonly number[]): unknown {
+    let count = 0;
+    const later = async (item: unknown, turnsLeft: number): Promise<unknown> => {
+      for (let turn = 1; turn < turnsLeft; turn++) await Promise.resolve();
+      return item;
+    };
+    const copy = (item: unknown): unknown => {
+      const turnsLeft = turnsOf[count++ % turnsOf.length] ?? 0;
+      const copied = copyOf(item);
+      return turnsLeft === 0 ? copied : later(copied, turnsLeft);
+    };
+    const copyOf = (item: unknown): unknown => {
+      if (Array.isArray(item)) return item.map(copy);
+      if (item instanceof Set) return new Set([...(item as Set<unknown>)].map(copy));
+      if (item instanceof Map)
+        return new Map([...(item as Map<unknown, unknown>)].map(([key, held]) => [key, copy(held)]));
+      if (typeof item !== 'object' || item === null || item instanceof Date) return item;
+      const entries = Object.entries(item).map(([key, held]) => [key, copy(held)] as const);
+      return Object.assign(Object.create(Object.getPrototypeOf(item) as object) as object, Object.fromEntries(entries));
+    };
+    return copy(value);
+  }
 
   it('gives back an equal instance from the plain object that instanceToPlain makes', () => {
     fc.assert(
-      fc.property(person, gallery, (value, set) => {
+      fc.property(person, value => {
         expect(plainToInstance(Person, instanceToPlain(value))).toStrictEqual(value);
-        expect(plainToInstance(Gallery, instanceToPlain(set))).toStrictEqual(set);
       }),
     );
   });
 
   it('gives back an equal instance from the JSON of that plain object', () => {
     fc.assert(
-      fc.property(person, gallery, (value, set) => {
+      fc.property(person, value => {
         const json = JSON.parse(JSON.stringify(instanceToPlain(value))) as object;
         expect(plainToInstance(Person, json)).toStrictEqual(value);
-        const setJson = JSON.parse(JSON.stringify(instanceToPlain(set))) as object;
-        expect(plainToInstance(Gallery, setJson)).toStrictEqual(set);
       }),
     );
   });
@@ -278,6 +296,7 @@ describe('round trips of generated values', () => {
         expect(copy.birthDate).not.toBe(value.birthDate);
         expect(copy.scores).not.toBe(value.scores);
         expect(copy.albums).not.toBe(value.albums);
+        expect(copy.favorites).not.toBe(value.favorites);
         copy.photos.forEach((copied, index) => expect(copied).not.toBe(value.photos[index]));
       }),
     );
@@ -300,12 +319,19 @@ describe('round trips of generated values', () => {
     );
   });
 
-  it('gives the same results in async as in sync', async () => {
+  it('gives the same results in async as in sync, whichever values are promises', async () => {
     await fc.assert(
-      fc.asyncProperty(person, async value => {
+      fc.asyncProperty(person, turns, async (value, turnsOf) => {
         const plain = instanceToPlain(value);
-        expect(await instanceToPlainAsync(value)).toStrictEqual(plain);
-        expect(await plainToInstanceAsync(Person, plain)).toStrictEqual(plainToInstance(Person, plain));
+        const results: [unknown, unknown][] = [
+          [await instanceToPlainAsync(withPromises(value, turnsOf)), plain],
+          [await plainToInstanceAsync(Person, withPromises(plain, turnsOf) as object), plainToInstance(Person, plain)],
+          [await instanceToInstanceAsync(withPromises(value, turnsOf)), instanceToInstance(value)],
+        ];
+        for (const [result, expected] of results) {
+          expect(result).toStrictEqual(expected);
+          expect(Object.keys(result as object)).toEqual(Object.keys(expected as object));
+        }
       }),
     );
   });

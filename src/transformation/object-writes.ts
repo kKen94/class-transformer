@@ -1,8 +1,8 @@
 import type { ClassTransformOptions } from '../interfaces/index.js';
 import type { ClassView, PathKeys } from '../metadata/class-view.js';
-import { type AnyObject, isObject, isPlainObject, ownKeysOf, toPropertyKey } from '../utils/index.js';
+import { type AnyObject, isObject, ownKeysOf, toPropertyKey } from '../utils/index.js';
 import type { PathWriter } from './path-writer.js';
-import { Pending, quiet, settled } from './pending.js';
+import { Pending, settled } from './pending.js';
 
 /** The name of its class that the plain object of an instance holds, where a discriminator tells it from others. */
 export interface SubtypeName {
@@ -52,6 +52,13 @@ export function writeRulesOf(toPlain: boolean, options: ClassTransformOptions): 
   };
 }
 
+/** A write into a new object that waits for its value, or for that of a write before it. */
+interface LaterWrite {
+  /** The value, or in an async transformation a `Pending` of it. */
+  readonly value: unknown;
+  readonly write: (value: unknown) => void;
+}
+
 /** The object, record or `Map` being transformed, and the new object being built. */
 export interface Walk extends ObjectClass {
   readonly value: AnyObject;
@@ -62,15 +69,13 @@ export interface Walk extends ObjectClass {
    * instance of a subclass of `Map` do.
    */
   readonly entries: boolean;
-  /**
-   * What every write waits for in an async transformation: the elements or entries of the copy of an instance of a
-   * subclass of `Array`, `Set` or `Map`, which come before its other own properties.
-   */
-  readonly after: Promise<unknown> | undefined;
   /** The values of the properties that come from the `toJSON` of the object, instead of the object itself. */
   sent: ReadonlyMap<string, unknown> | undefined;
-  /** The writes of the values that an async transformation waits for. */
-  writes: Promise<unknown>[] | undefined;
+  /**
+   * In an async transformation, the writes from the first value that it waits for on. They come once it has them all, in
+   * their order, so that the new object is the one that a sync transformation makes of the same values.
+   */
+  later: LaterWrite[] | undefined;
   /** The properties that `refuse` left out of the new object. */
   refused: Set<string> | undefined;
 }
@@ -83,7 +88,6 @@ export interface Walk extends ObjectClass {
  * @param cls - What the class that applies to the object decides.
  * @param rules - The values that the new object goes without.
  * @param entries - Whether the keys go to the entries of the new object, a `Map`, instead of its properties.
- * @param after - What every write waits for.
  */
 export function newWalk(
   value: object,
@@ -91,9 +95,7 @@ export function newWalk(
   { view, bound, omittedKey, subtype }: ObjectClass,
   rules: WriteRules,
   entries = false,
-  after?: Promise<unknown>,
 ): Walk {
-  const writes = after === undefined ? undefined : [after];
   const [source, target] = [value as AnyObject, newValue as AnyObject];
   return {
     value: source,
@@ -104,9 +106,8 @@ export function newWalk(
     subtype,
     rules,
     entries,
-    after,
     sent: undefined,
-    writes,
+    later: undefined,
     refused: undefined,
   };
 }
@@ -133,7 +134,7 @@ export function unlessSkipped(value: unknown): unknown {
 }
 
 /** Tells a value that a new object goes without. */
-export function isLeftOut(value: unknown, { skipsFunctions, skipsNull, skipsUndefined }: WriteRules): boolean {
+function isLeftOut(value: unknown, { skipsFunctions, skipsNull, skipsUndefined }: WriteRules): boolean {
   if (value === undefined) return skipsUndefined;
   if (value === null) return skipsNull;
   return value === SKIPPED || (skipsFunctions && typeof value === 'function');
@@ -145,56 +146,40 @@ function put({ newValue, entries }: Walk, key: unknown, value: unknown): void {
   else (newValue as AnyObject)[toPropertyKey(key)] = value;
 }
 
-/** Removes a property of the new object of a walk, or an entry of its new `Map`. */
-function removeKey({ newValue, entries }: Walk, key: unknown): void {
-  if (entries) (newValue as Map<unknown, unknown>).delete(key);
-  else Reflect.deleteProperty(newValue, toPropertyKey(key));
-}
-
 /**
- * Tells whether the new object of a walk lacks a key, which a value that an async transformation waits for then holds
- * in its place. A plain object takes any key as its own, even one that it inherits, such as `toString`; an instance of
- * a class keeps the members of its prototype chain, whose setters must not receive a value that is still to come.
+ * Makes a write once the values of the writes before it, and its own, have come; unless the new object goes without the
+ * value.
+ *
+ * @param walk - The object being transformed.
+ * @param value - The new value, or a `Pending` of it.
+ * @param write - The write.
  */
-function lacks({ newValue, entries }: Walk, key: unknown): boolean {
-  if (entries) return !(newValue as Map<unknown, unknown>).has(key);
-  const propertyKey = toPropertyKey(key);
-  return isPlainObject(newValue) ? !Object.hasOwn(newValue, propertyKey) : !(propertyKey in newValue);
+export function writeLater(walk: Walk, value: unknown, write: (value: unknown) => void): void {
+  (walk.later ??= []).push({ value, write });
 }
 
-/** Writes a value that an async transformation waits for once it comes; the new object waits for the write. */
-function writeLater(walk: Walk, value: Pending, write: (data: unknown) => void): void {
-  (walk.writes ??= []).push(quiet(value.promise.then(write)));
+/** Tells whether a write waits: for its value, or for that of a write before it. */
+function isLater(walk: Walk, value: unknown): boolean {
+  return walk.later !== undefined || value instanceof Pending;
 }
 
 /**
- * Writes the new value of a property, or of an entry of a `Map` or a record, in an async transformation. A value that
- * it waits for is written once it comes, unless the new object goes without it, and its key at once, so that the keys
- * keep their order; and so is any value of a walk whose writes wait.
+ * Writes the new value of a property, or of an entry of a `Map` or a record, unless the new object goes without it.
  *
  * @param walk - The object being transformed.
  * @param newKey - The key of the value in the new object.
  * @param value - The new value.
  */
 export function writeProperty(walk: Walk, newKey: unknown, value: unknown): void {
-  const { after, rules } = walk;
-  const written =
-    after === undefined ? value : new Pending(Promise.all([settled(value), after]).then(([data]) => data));
-  if (!(written instanceof Pending)) {
-    put(walk, newKey, written);
-    return;
-  }
-  const added = lacks(walk, newKey);
-  if (added) put(walk, newKey, undefined);
-  writeLater(walk, written, data => {
-    if (!isLeftOut(data, rules)) put(walk, newKey, data);
-    else if (added) removeKey(walk, newKey);
-  });
+  if (isLater(walk, value)) {
+    writeLater(walk, value, data => {
+      put(walk, newKey, data);
+    });
+  } else if (!isLeftOut(value, walk.rules)) put(walk, newKey, value);
 }
 
 /**
- * Writes the new value of a property at its path, unless the new object goes without it: a value that an async
- * transformation waits for once it comes.
+ * Writes the new value of a property at its path, unless the new object goes without it.
  *
  * @param walk - The object being transformed.
  * @param writer - The writer of the paths of the new object.
@@ -203,13 +188,11 @@ export function writeProperty(walk: Walk, newKey: unknown, value: unknown): void
  * @param value - The new value.
  */
 export function writeAtPath(walk: Walk, writer: PathWriter, property: string, path: PathKeys, value: unknown): void {
-  if (value instanceof Pending) {
+  if (isLater(walk, value)) {
     writeLater(walk, value, data => {
-      writeAtPath(walk, writer, property, path, data);
+      writer.write(property, path, data);
     });
-  } else if (!isLeftOut(value, walk.rules)) {
-    writer.write(property, path, value);
-  }
+  } else if (!isLeftOut(value, walk.rules)) writer.write(property, path, value);
 }
 
 /**
@@ -257,21 +240,27 @@ export function completed(made: unknown, { skipsUndefined }: WriteRules): unknow
   return made instanceof Pending ? new Pending(made.promise.then(withoutUnsetFields)) : withoutUnsetFields(made);
 }
 
+/** Completes the new object of a walk once every value is written: with the name of its class, for a plain one. */
+function complete(walk: Walk, onWritten: (() => void) | undefined): unknown {
+  if (walk.subtype !== undefined) writeSubtype(walk, walk.subtype);
+  onWritten?.();
+  return walk.newValue;
+}
+
 /**
- * Ends a walk: once every value is written, writes the name of the class.
+ * Ends a walk: makes the writes that wait, once their values have come, and completes the new object.
  *
+ * @param walk - The object being transformed.
+ * @param onWritten - Called once every value is written.
  * @returns The new object of the walk, or, when an async transformation waits for some values, a `Pending` of it.
  */
-export function finishWalk(walk: Walk): unknown {
-  const { writes, newValue, subtype } = walk;
-  if (writes === undefined) {
-    if (subtype !== undefined) writeSubtype(walk, subtype);
-    return newValue;
-  }
+export function finishWalk(walk: Walk, onWritten?: () => void): unknown {
+  const { later, rules } = walk;
+  if (later === undefined) return complete(walk, onWritten);
   return new Pending(
-    Promise.all(writes).then(() => {
-      if (subtype !== undefined) writeSubtype(walk, subtype);
-      return newValue;
+    Promise.all(later.map(({ value }) => settled(value))).then(values => {
+      for (const [index, { write }] of later.entries()) if (!isLeftOut(values[index], rules)) write(values[index]);
+      return complete(walk, onWritten);
     }),
   );
 }
