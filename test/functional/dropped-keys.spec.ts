@@ -304,6 +304,19 @@ describe('the keys that an instance did not take', () => {
     expect(pathsOf(await plainToInstanceAsync(User, { ...plain, nick: Promise.resolve('ana') }))).toEqual(['password']);
   });
 
+  it('are none for a promise on the way of a path, which plainToInstanceAsync awaits', async () => {
+    class User {
+      @Expose({ path: ['details', 'city'] })
+      city: string;
+    }
+    withRules(User, 'city');
+
+    const user = await plainToInstanceAsync(User, { details: Promise.resolve({ city: 'Rome' }) });
+
+    expect(user.city).toBe('Rome');
+    expect(pathsOf(user)).toEqual([]);
+  });
+
   it('are recorded for the classes with rules, their own or inherited, and for plain objects only', () => {
     class Base {
       @Exclude()
@@ -350,6 +363,17 @@ describe('the keys that an instance did not take', () => {
     withRules(User, 'name');
 
     expect(droppedOf(User, { name: 'Ana', role: null })).toEqual(['role']);
+  });
+
+  it('are none for a null that a condition leaves out, which is no value for the property', () => {
+    class Query {
+      @Exclude({ if: ({ value }) => value === null || value === 'all' })
+      page: number | string | null = 1;
+    }
+    withRules(Query, 'page');
+
+    expect(droppedOf(Query, { page: null })).toEqual([]);
+    expect(droppedOf(Query, { page: 'all' })).toEqual(['page']);
   });
 
   it('are the properties that the class does not expose, of what instanceToPlain wrote', () => {

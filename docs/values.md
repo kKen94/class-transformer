@@ -206,7 +206,8 @@ the elements of arrays and Sets, which keep their place, and the values of recor
 `exposeUnsetFields: false` also leaves out the fields of a new instance that hold `undefined`, whatever the plain object
 has: see [Class fields](#class-fields). To leave out the `null` of one property only, give it a
 [condition](names-and-visibility.md#excluding-a-property-of-some-objects):
-`@Exclude({ if: ({ value }) => value === null })`.
+`@Exclude({ if: ({ value }) => value === null })`. A `null` left out counts as no value: the `forbidNonWhitelisted`
+option of `@kken94/class-validator` does not refuse it.
 
 ## Implicit type conversion
 

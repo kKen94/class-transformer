@@ -1,7 +1,7 @@
 import type { ClassTransformOptions } from '../interfaces/index.js';
 import type { PlainPath } from '../metadata/class-view.js';
 import type { DroppedKeys, KeysTo } from '../metadata/validation-data.js';
-import { type AnyObject, isPlainObject, ownKeysOf, readProperty } from '../utils/index.js';
+import { type AnyObject, isPlainObject, isPromise, ownKeysOf, readProperty } from '../utils/index.js';
 import type { Walk } from './object-writes.js';
 
 /** Keys of a plain object, each with those that are read of the object that it holds: all of them when undefined. */
@@ -32,8 +32,9 @@ function addDropped(
     if (inside === undefined && read.has(name)) continue;
     const value = readProperty(object, name);
     const keys: KeysTo = [...(parents as []), name];
-    // An undefined value is none that somebody sent, and null stands for an object without the values of a path.
-    if (value === undefined || (value === null && inside !== undefined)) continue;
+    // An undefined value is none that somebody sent. On the way of a path, null stands for an object without the values
+    // of the path, and a promise for the object that gave them.
+    if (value === undefined || (inside !== undefined && (value === null || isPromise(value)))) continue;
     if (inside !== undefined && isPlainObject(value)) addDropped(dropped, value, ownKeysOf(value), inside, keys);
     else dropped.push(keys);
   }

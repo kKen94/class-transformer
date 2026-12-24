@@ -505,7 +505,10 @@ export class TransformOperationExecutor {
     if (this.#async && this.#foreign.isAwaited(value)) {
       return this.#parts.later(value, data => this.#toClassValue(walk, property, data));
     }
-    if (isExcluded(this.#call, value, walk.view, property, walk.value)) return refuse(walk, property);
+    // A null that a condition leaves out is no value, as one that exposeNullFields leaves out is none.
+    if (isExcluded(this.#call, value, walk.view, property, walk.value)) {
+      return value === null ? SKIPPED : refuse(walk, property);
+    }
     if (value === undefined && this.#toClass && walk.view !== undefined && !walk.entries) {
       return this.#defaultValue(walk, property);
     }
