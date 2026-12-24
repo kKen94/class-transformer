@@ -1,7 +1,7 @@
 import type { AnyClass } from '../interfaces/index.js';
 import { isArrayIndex } from '../utils/index.js';
 import { SKIPPED } from './object-writes.js';
-import { Pending, settled } from './pending.js';
+import { allSettled, Pending } from './pending.js';
 
 /**
  * The `Buffer` class of Node.js, with the methods the transformer calls.
@@ -273,7 +273,7 @@ export function addTo(collection: unknown[] | Set<unknown>, value: unknown): voi
  */
 export function addOnceSettled(collection: unknown[] | Set<unknown>, items: readonly unknown[]): Pending {
   return new Pending(
-    Promise.all(items.map(settled)).then(values => {
+    allSettled(items).then(values => {
       for (const value of values) if (value !== SKIPPED) addTo(collection, value);
       return collection;
     }),

@@ -2,7 +2,8 @@ import type { ClassTransformOptions } from '../interfaces/index.js';
 import type { ClassView, PathKeys } from '../metadata/class-view.js';
 import { type AnyObject, isObject, ownKeysOf, toPropertyKey } from '../utils/index.js';
 import type { PathWriter } from './path-writer.js';
-import { Pending, settled } from './pending.js';
+import { allSettled, Pending } from './pending.js';
+import type { Position } from './position.js';
 
 /** The name of its class that the plain object of an instance holds, where a discriminator tells it from others. */
 export interface SubtypeName {
@@ -57,10 +58,14 @@ interface LaterWrite {
   /** The value, or in an async transformation a `Pending` of it. */
   readonly value: unknown;
   readonly write: (value: unknown) => void;
+  /** Runs the write where its value was, which the error of a setter then names. */
+  readonly here: (run: () => unknown) => unknown;
 }
 
 /** The object, record or `Map` being transformed, and the new object being built. */
 export interface Walk extends ObjectClass {
+  /** Where the transformation is. */
+  readonly position: Position;
   readonly value: AnyObject;
   readonly newValue: AnyObject | Map<unknown, unknown>;
   readonly rules: WriteRules;
@@ -76,6 +81,11 @@ export interface Walk extends ObjectClass {
    * their order, so that the new object is the one that a sync transformation makes of the same values.
    */
   later: LaterWrite[] | undefined;
+  /**
+   * For each property that `@Transform` functions may give a default, a `Pending` of the writes that waited when its
+   * turn came: the getter of the default reads what they set.
+   */
+  before: Map<string, Pending> | undefined;
   /** The properties that `refuse` left out of the new object. */
   refused: Set<string> | undefined;
 }
@@ -83,6 +93,7 @@ export interface Walk extends ObjectClass {
 /**
  * The walk of the properties of an object into a new object.
  *
+ * @param position - Where the transformation is.
  * @param value - The object being transformed.
  * @param newValue - The new object.
  * @param cls - What the class that applies to the object decides.
@@ -90,6 +101,7 @@ export interface Walk extends ObjectClass {
  * @param entries - Whether the keys go to the entries of the new object, a `Map`, instead of its properties.
  */
 export function newWalk(
+  position: Position,
   value: object,
   newValue: object,
   { view, bound, omittedKey, subtype }: ObjectClass,
@@ -98,6 +110,7 @@ export function newWalk(
 ): Walk {
   const [source, target] = [value as AnyObject, newValue as AnyObject];
   return {
+    position,
     value: source,
     newValue: target,
     view,
@@ -108,6 +121,7 @@ export function newWalk(
     entries,
     sent: undefined,
     later: undefined,
+    before: undefined,
     refused: undefined,
   };
 }
@@ -154,8 +168,41 @@ function put({ newValue, entries }: Walk, key: unknown, value: unknown): void {
  * @param value - The new value, or a `Pending` of it.
  * @param write - The write.
  */
-export function writeLater(walk: Walk, value: unknown, write: (value: unknown) => void): void {
-  (walk.later ??= []).push({ value, write });
+function writeLater(walk: Walk, value: unknown, write: (value: unknown) => void): void {
+  (walk.later ??= []).push({ value, write, here: walk.position.keep() });
+}
+
+/** Makes the writes that wait, in their order, once their values have come; then calls a function, for its result. */
+async function makeWrites<T>(later: readonly LaterWrite[], rules: WriteRules, then: () => T): Promise<T> {
+  const values = await allSettled(later.map(({ value }) => value));
+  for (const [index, { write, here }] of later.entries()) {
+    const value = values[index];
+    if (isLeftOut(value, rules)) continue;
+    here(() => {
+      write(value);
+    });
+  }
+  return then();
+}
+
+/** Makes the writes to come wait for work that is no value of theirs, such as the elements of a collection. */
+export function writeAfter(walk: Walk, work: Pending): void {
+  writeLater(walk, work, () => undefined);
+}
+
+/**
+ * Comes to a property that `@Transform` functions may give a default: the writes that wait are made as soon as their
+ * values have come, without those still to come, so that the default is read after them.
+ *
+ * @param walk - The object being transformed.
+ * @param property - The name of the property in the class.
+ */
+export function awaitWritesBefore(walk: Walk, property: string): void {
+  if (walk.later === undefined || walk.view?.transforms.has(property) !== true) return;
+  const written = new Pending(makeWrites(walk.later, walk.rules, () => undefined));
+  walk.later = undefined;
+  writeAfter(walk, written);
+  (walk.before ??= new Map()).set(property, written);
 }
 
 /** Tells whether a write waits: for its value, or for that of a write before it. */
@@ -257,10 +304,5 @@ function complete(walk: Walk, onWritten: (() => void) | undefined): unknown {
 export function finishWalk(walk: Walk, onWritten?: () => void): unknown {
   const { later, rules } = walk;
   if (later === undefined) return complete(walk, onWritten);
-  return new Pending(
-    Promise.all(later.map(({ value }) => settled(value))).then(values => {
-      for (const [index, { write }] of later.entries()) if (!isLeftOut(values[index], rules)) write(values[index]);
-      return complete(walk, onWritten);
-    }),
-  );
+  return new Pending(makeWrites(later, rules, () => complete(walk, onWritten)));
 }

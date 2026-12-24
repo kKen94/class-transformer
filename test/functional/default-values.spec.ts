@@ -167,6 +167,82 @@ describe.each(toInstance)('the initial value of a property, in %s', (_name, run)
   });
 });
 
+// The getter of a default may need the values set before it, which an async transformation may wait for.
+describe('the initial value that a getter computes, in plainToInstanceAsync', () => {
+  const later = <T>(value: T): Promise<T> => new Promise(resolve => setTimeout(() => resolve(value), 5));
+  const asText = ({ value }: TransformFnParams): string => `<${String(value)}>`;
+
+  class User {
+    @Transform(({ value }) => later(value))
+    firstName: string;
+
+    lastName: string;
+
+    #shown: string | undefined;
+
+    @Expose()
+    @Transform(asText)
+    get shown(): string {
+      return this.#shown ?? `${this.firstName} ${this.lastName}`;
+    }
+
+    set shown(value: string) {
+      this.#shown = value;
+    }
+
+    @Expose({ path: ['settings', 'nick'] })
+    @Transform(asText)
+    get nick(): string {
+      return this.#nick ?? `${this.shown} (${this.firstName})`;
+    }
+
+    set nick(value: string) {
+      this.#nick = value;
+    }
+
+    #nick: string | undefined;
+
+    city: string;
+  }
+
+  it.each([
+    ['promises', { firstName: later('Ada'), lastName: later('Lovelace'), city: later('London') }],
+    ['the promises of functions', { firstName: 'Ada', lastName: 'Lovelace', city: 'London' }],
+    ['a promise of undefined', { firstName: 'Ada', lastName: 'Lovelace', shown: later(undefined), city: 'London' }],
+  ])('is read once the values before it are written, those of %s included', async (_name, plain) => {
+    const user = await plainToInstanceAsync(User, plain);
+
+    expect(user.shown).toBe('<Ada Lovelace>');
+    expect(user.nick).toBe('<<Ada Lovelace> (Ada)>');
+    expect(user.city).toBe('London');
+  });
+
+  it('gives way to a value that comes, which the values after it do not wait for', async () => {
+    const plain = { firstName: 'Ada', shown: later('Countess'), settings: later({ nick: 'ada' }) };
+
+    expect(await plainToInstanceAsync(User, plain)).toMatchObject({ shown: '<Countess>', nick: '<ada>' });
+  });
+
+  it('is not written when a function resolves to it as it is', async () => {
+    const received: unknown[] = [];
+    class Account {
+      @Expose()
+      @Transform(({ value }) => later(value))
+      get city(): string {
+        return 'Rome';
+      }
+
+      set city(value: string) {
+        received.push(value);
+      }
+    }
+
+    await plainToInstanceAsync(Account, {});
+
+    expect(received).toEqual([]);
+  });
+});
+
 // Every place that a property can have in a plain object, and every option that chooses the place, the property or its
 // new value.
 describe('the initial values with each option', () => {

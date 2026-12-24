@@ -257,7 +257,8 @@ Import the classes from this file everywhere else, so that no transformation run
 
 When the data has no name for its classes, the type function can tell them apart. It receives the `value`, the `object`
 that holds the property, the `newObject` being built, the name of the `property` and the
-[`context`](transforms.md#giving-the-functions-a-context) of the transformation:
+[`context`](transforms.md#giving-the-functions-a-context) of the transformation. Read `object` rather than `newObject`:
+it is whole, while the async functions fill the new object only up to the first property that they wait for.
 
 ```typescript
 import { plainToInstance, Type } from '@kken94/class-transformer';

@@ -48,6 +48,18 @@ describe('a sync transformation', () => {
     await expect(author).rejects.toThrow('author');
   });
 
+  it('leaves them to the caller too when an async toJSON() rejects', async () => {
+    class Model {
+      toJSON(): Promise<unknown> {
+        return Promise.reject(new Error('toJSON'));
+      }
+    }
+
+    const { model } = instanceToPlain({ model: Promise.resolve(new Model()) });
+
+    await expect(model).rejects.toThrow('toJSON');
+  });
+
   it('leaves none of what the toJSON of a model returns, where @Type names a class', async () => {
     class Model {
       id = 1;

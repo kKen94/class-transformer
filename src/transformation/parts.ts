@@ -60,13 +60,19 @@ export class Parts {
   later(value: PromiseLike<unknown> | Pending, then: (data: unknown) => unknown): unknown {
     const here = this.#position.keep();
     const { depth } = this.#position;
+    this.#turns.meet(depth);
     const branch = this.#async ? this.#whole : (this.#branch ?? {});
+    // In a sync transformation, the promises that the branch met before its end keep an outcome of their own.
+    const isMetLate = branch.end !== undefined;
     const goOn = (data: unknown): unknown => {
       this.#branch = branch;
       try {
-        if (branch.end !== undefined) throw branch.end.reason;
+        if (branch.end !== undefined && (this.#async || isMetLate)) throw branch.end.reason;
         const result = here(() => this.run(() => settled(then(data))));
-        return this.#async ? result : unlessSkipped(result);
+        if (this.#async) return result;
+        // The promise of a toJSON, which rejects this one too when it leads too deep.
+        if (result instanceof Promise) result.catch(ignoreTooDeep);
+        return unlessSkipped(result);
       } catch (error) {
         // A value nested too deep may lead back to itself through its promises: the parts to come would have no end. Its
         // promises reject for whoever reads them; one that nobody reads is no unhandled rejection of the application.
@@ -76,6 +82,9 @@ export class Parts {
         }
         throw error;
       }
+    };
+    const ignoreTooDeep = (error: unknown): void => {
+      if (error instanceof MaxDepthExceededError) void quiet(promise);
     };
     const promise = Promise.resolve(settled(value)).then(
       data => this.#turns.take(depth, () => goOn(data)),

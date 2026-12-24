@@ -36,6 +36,7 @@ import {
 } from './instances.js';
 import { getKeyExtrasFinder, type KeyExtrasFinder } from './key-extras-finder.js';
 import {
+  awaitWritesBefore,
   completed,
   finishWalk,
   newWalk,
@@ -43,8 +44,8 @@ import {
   refuse,
   SKIPPED,
   type Walk,
+  writeAfter,
   writeAtPath,
-  writeLater,
   writeProperty,
   type WriteRules,
   writeRulesOf,
@@ -268,7 +269,7 @@ export class TransformOperationExecutor {
     const cls = this.#toPlain || !hasOwnState(copy) || !hasOwnState(value) ? undefined : classOf(copy);
     if (cls === undefined) return completed(copy, this.#rules);
     this.#position.enter(value);
-    const walk = newWalk(value, copy, this.#classes.ofCopy(cls, place), this.#rules);
+    const walk = newWalk(this.#position, value, copy, this.#classes.ofCopy(cls, place), this.#rules);
     this.#transformKeys(walk, getStateKeys(cls, walk, this.#options));
     this.#position.leave(value);
     return completed(finishWalk(walk), this.#rules);
@@ -330,7 +331,7 @@ export class TransformOperationExecutor {
     const copyClass = this.#isCopy && map !== undefined ? copyClassOf(map) : undefined;
     const cls = mapClass ?? copyClass;
     const newValue = this.#toPlain ? {} : newCollection(this.#options, cls ?? Map, value);
-    const walk = newWalk(value, newValue, NO_CLASS, this.#rules, !this.#toPlain);
+    const walk = newWalk(this.#position, value, newValue, NO_CLASS, this.#rules, !this.#toPlain);
     for (const key of map === undefined ? Object.keys(value) : [...map.keys()]) {
       const newKey = this.#toPlain ? toPropertyKey(key) : key;
       // A key named __proto__ would set the prototype of the new object: only a Map keeps such an entry.
@@ -354,7 +355,8 @@ export class TransformOperationExecutor {
    */
   #transformRecord(value: AnyObject, place: ValueType): unknown {
     this.#position.enter(value);
-    const walk = newWalk(value, {}, NO_CLASS, { ...this.#rules, skipsNull: false, skipsUndefined: false });
+    const rules = { ...this.#rules, skipsNull: false, skipsUndefined: false };
+    const walk = newWalk(this.#position, value, {}, NO_CLASS, rules);
     for (const key of Object.keys(value)) {
       // A key named __proto__ would set the prototype of an object: it is left out, as in objects without a class.
       if (key === '__proto__') continue;
@@ -379,7 +381,8 @@ export class TransformOperationExecutor {
     const found = this.#classes.find(value, own, named, place);
     const cls = this.#toPlain ? undefined : found.view?.target;
     const newValue = made ?? (cls === undefined ? {} : newInstance(this.#options, cls, value));
-    const result = this.#transformProperties(newWalk(value, newValue, found, this.#rules, newValue instanceof Map));
+    const walk = newWalk(this.#position, value, newValue, found, this.#rules, newValue instanceof Map);
+    const result = this.#transformProperties(walk);
     this.#position.leave(value);
     return cls === undefined ? result : completed(result, this.#rules);
   }
@@ -415,6 +418,7 @@ export class TransformOperationExecutor {
         continue;
       }
       this.#position.moveTo(key);
+      if (this.#toClass) awaitWritesBefore(walk, property);
       // Read the property once: a getter runs once.
       const read = sent?.has(property) ? sent.get(property) : readProperty(value, key);
       writeProperty(walk, newKey, this.#propertyValue(walk, property, read));
@@ -431,9 +435,8 @@ export class TransformOperationExecutor {
    */
   #completeCollection(value: object, newValue: object, cls: AnyClass, filled: unknown): unknown {
     if (!this.#isCopy) return completed(filled, this.#rules);
-    const walk = newWalk(value, newValue, this.#classes.ofCopy(cls, NO_TYPE), this.#rules);
-    // The writes of the other properties come after the elements or entries.
-    if (filled instanceof Pending) writeLater(walk, filled, () => undefined);
+    const walk = newWalk(this.#position, value, newValue, this.#classes.ofCopy(cls, NO_TYPE), this.#rules);
+    if (filled instanceof Pending) writeAfter(walk, filled);
     return completed(this.#transformProperties(walk), this.#rules);
   }
 
@@ -448,6 +451,7 @@ export class TransformOperationExecutor {
       if (typeof path === 'string') continue;
       this.#position.moveTo(path);
       if (writer === undefined) {
+        awaitWritesBefore(walk, property);
         if (!takesKey(walk, property, false)) refuse(walk, property);
         else writeProperty(walk, property, this.#valueAtPath(walk, property, value, path));
         continue;
@@ -510,6 +514,8 @@ export class TransformOperationExecutor {
       return value === null ? SKIPPED : refuse(walk, property);
     }
     if (value === undefined && this.#toClass && walk.view !== undefined && !walk.entries) {
+      const before = walk.before?.get(property);
+      if (before !== undefined) return this.#parts.later(before, () => this.#defaultValue(walk, property));
       return this.#defaultValue(walk, property);
     }
     const typed = this.#typedValue(walk, property, value, false);
@@ -528,8 +534,9 @@ export class TransformOperationExecutor {
     const isThere = property in newValue;
     if (view?.transforms.has(property) !== true) return isThere ? SKIPPED : undefined;
     const value = readProperty(newValue as AnyObject, property);
+    const unlessLeft = (transformed: unknown): unknown => (transformed === value && isThere ? SKIPPED : transformed);
     const transformed = applyCustomTransforms(this.#call, value, view, property, object);
-    return transformed === value && isThere ? SKIPPED : transformed;
+    return transformed instanceof Pending ? this.#parts.later(transformed, unlessLeft) : unlessLeft(transformed);
   }
 
   /**

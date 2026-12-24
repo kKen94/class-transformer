@@ -16,6 +16,14 @@ function textOf(key: unknown): string {
   }
 }
 
+/** The way to an object being walked. No way ever changes, so that a part that waits for a promise can keep its own. */
+interface Way {
+  /** The key that leads to the object in the one that holds it, or the keys of its path. */
+  readonly key: unknown;
+  /** The way to the object that holds it, if one does. */
+  readonly before: Way | undefined;
+}
+
 /**
  * Where one transformation is in the value that it was given: how deep, inside which objects, and under which keys.
  */
@@ -31,10 +39,10 @@ export class Position {
    * The objects, arrays, Sets and Maps being walked, for the `enableCircularCheck` option to find circular references.
    */
   #walked: Set<unknown> | undefined;
-  /**
-   * In each object being walked, the outermost first, the key of the value being transformed, or the keys of its path.
-   */
-  #keys: unknown[] = [];
+  /** The way to the object being walked, if there is one. */
+  #way: Way | undefined;
+  /** The key of the value being transformed in the object being walked, or the keys of its path. */
+  #key: unknown = NO_KEY;
   /** The last error made here, which holds the keys that lead to its value already. */
   #error: TransformationError | undefined;
 
@@ -67,7 +75,9 @@ export class Position {
       throw (this.#error = new MaxDepthExceededError(this.#maxDepth, { path: this.#path() }));
     }
     if (isObject) this.#objectDepth = Math.min(this.#objectDepth, this.#depth);
-    this.#keys[this.#depth++] = NO_KEY;
+    this.#depth++;
+    this.#way = { key: this.#key, before: this.#way };
+    this.#key = NO_KEY;
     this.#walked?.add(value);
   }
 
@@ -75,12 +85,14 @@ export class Position {
   leave(value: object): void {
     this.#depth--;
     if (this.#depth === this.#objectDepth) this.#objectDepth = Infinity;
+    this.#key = this.#way?.key;
+    this.#way = this.#way?.before;
     this.#walked?.delete(value);
   }
 
   /** Goes to a value of the object being walked: under its key, or the keys of its path. */
   moveTo(key: unknown): void {
-    this.#keys[this.#depth - 1] = key;
+    this.#key = key;
   }
 
   /** Tells a circular reference, which `enableCircularCheck` finds: an object being walked. */
@@ -128,14 +140,14 @@ export class Position {
    * The transformation is nowhere then, since nothing else of it runs.
    */
   keep(): (run: () => unknown) => unknown {
-    const [depth, objectDepth] = [this.#depth, this.#objectDepth];
+    const [depth, objectDepth, way, key] = [this.#depth, this.#objectDepth, this.#way, this.#key];
     const walked = this.#walked && new Set(this.#walked);
-    const keys = this.#keys.slice(0, depth);
     return run => {
       this.#depth = depth;
       this.#objectDepth = objectDepth;
+      this.#way = way;
+      this.#key = key;
       this.#walked = walked;
-      this.#keys = keys;
       try {
         return run();
       } catch (error) {
@@ -146,8 +158,10 @@ export class Position {
 
   /** The keys that lead here from the value given: a key that is no number as text. */
   #path(): (string | number)[] {
-    return this.#keys
-      .slice(0, this.#depth)
+    const keys = [this.#key];
+    for (let way = this.#way; way !== undefined; way = way.before) keys.push(way.key);
+    return keys
+      .reverse()
       .flat()
       .filter(key => key !== NO_KEY)
       .map(key => (typeof key === 'number' ? key : textOf(key)));

@@ -64,6 +64,7 @@ look 'toJSON' 'toJSON\('
 look 'Masks' 'ignoreDecorators'
 look 'Copies' '[iI]nstanceToInstance|classToClass'
 look 'Discriminators' 'discriminator:'
+look 'Type functions' 'newObject'
 look 'Names' '@Expose\(\{'
 look 'Errors' 'instanceof (Type|Range)Error'
 look 'Metadata' 'defaultMetadataStorage|MetadataStorage'
@@ -365,12 +366,14 @@ These entries of the guide above hold for 1.x as they are written, the first one
 7. The entries of [Copies and collections](#copies-and-collections) and [Smaller changes](#smaller-changes) that say
    "from 1.x too".
 
-Two more concern 1.x only:
+Three more concern 1.x only:
 
 - **`@Transform` on a property with `@Expose({ path })`** also runs when the path is missing, with the default or
   `undefined` as `value`. Check the value before you use it.
 - **A property declared as `bigint`, with `enableImplicitConversion`**, holds a `bigint`. Before, it held the text or
   the number of the plain object. Check the code that reads it.
+- **`newObject`, in a type function**: in the async functions it holds only what comes before the first property that
+  they wait for. Read `object`, which is whole.
 
 ### Errors from 1.x
 

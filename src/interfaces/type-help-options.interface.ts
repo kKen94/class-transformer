@@ -22,8 +22,8 @@ export interface TypeHelpOptions<V = unknown, C = unknown> {
   value: V;
 
   /**
-   * The object being built, the one that will hold the property. In an async transformation it holds what comes before
-   * the first promise of the source object, and gets the rest once every promise has resolved.
+   * The object being built, the one that will hold the property. In an async transformation it holds only what comes
+   * before the first property that the transformation waits for: read `object`, which is whole.
    */
   newObject: unknown;
 

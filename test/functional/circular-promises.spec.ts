@@ -1,4 +1,5 @@
 import {
+  instanceToInstance,
   instanceToInstanceAsync,
   instanceToPlain,
   instanceToPlainAsync,
@@ -112,6 +113,59 @@ describe('a value that leads back to itself through promises', () => {
   it('leaves no rejection unhandled in the sync functions, when nobody reads the promises', async () => {
     expect(JSON.stringify(instanceToPlain(entity()))).toBe('{"name":"Ada","posts":{}}');
     await new Promise(resolve => setTimeout(resolve, 20));
+  });
+
+  it('leaves alone, in the sync functions, the other promises of an object that a relation leads back to', async () => {
+    class Photo {
+      url: string;
+    }
+    class Profile {
+      @Type(() => Photo)
+      cover: Promise<Photo>;
+
+      @Type(() => User)
+      user: Promise<User>;
+
+      @Type(() => Photo)
+      photo: Promise<Photo>;
+    }
+    class User {
+      @Type(() => Profile)
+      profile: Promise<Profile>;
+    }
+    const user = new User();
+    const cover = new Promise<Photo>(resolve => setTimeout(() => resolve({ url: 'cover.jpg' }), 5));
+    const photo = Promise.resolve({ url: 'photo.jpg' });
+    user.profile = Promise.resolve(Object.assign(new Profile(), { cover, user: Promise.resolve(user), photo }));
+
+    const plain = (await instanceToPlain(user).profile) as Record<string, Promise<unknown>>;
+    const copy = await instanceToInstance(user).profile;
+
+    // One comes after the relation and has settled, the other comes before it and settles after the limit.
+    await expect(plain.photo).resolves.toEqual({ url: 'photo.jpg' });
+    await expect(plain.cover).resolves.toEqual({ url: 'cover.jpg' });
+    await expect(copy.photo).resolves.toBeInstanceOf(Photo);
+    await expect(copy.cover).resolves.toBeInstanceOf(Photo);
+  });
+
+  it('leaves no rejection unhandled in the sync functions when an async toJSON() leads back to its object', async () => {
+    const seen: unknown[] = [];
+    const see = (reason: unknown): void => {
+      seen.push(reason);
+    };
+    class Document {
+      toJSON(): Promise<unknown> {
+        return Promise.resolve({ related: Promise.resolve(this) });
+      }
+    }
+    process.on('unhandledRejection', see);
+
+    const { doc } = instanceToPlain({ doc: new Document() });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    process.off('unhandledRejection', see);
+
+    expect(seen).toEqual([]);
+    expect(await rejections(doc)).toEqual([expect.any(MaxDepthExceededError)]);
   });
 
   it('leaves the other promises of the value alone in the sync functions', async () => {

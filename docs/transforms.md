@@ -250,8 +250,8 @@ const user = new UserController().getUser();
 [the functions without `Async`](options.md), and return a promise of their result. They wait for every promise they
 meet, held by a value or returned by a `@Transform` function, and transform what it resolves to with the type of its
 place: a lazy relation that holds a promise of a `Photo` becomes a `Photo`. They wait for all of them at once, and write
-the values in the order of the properties, whatever the order in which the promises resolve. The first rejection rejects
-the call.
+the values in the order of the properties, whatever the order in which the promises resolve: a setter receives its value
+once those before it have come. The first rejection rejects the call.
 
 ```typescript
 import { plainToInstanceAsync } from '@kken94/class-transformer';

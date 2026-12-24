@@ -309,7 +309,7 @@ the source.
 By default the library does not look for circular references: an object that refers to itself, directly or through other
 objects, arrays, Sets or settled promises, makes the transformation fail with a `MaxDepthExceededError` (see
 [Nesting depth](#nesting-depth)). The functions without `Async` leave promises as promises: one that leads back to its
-object rejects with that error.
+object gives it again, level after level, and the one past the limit rejects with that error.
 
 With the `enableCircularCheck` option, a property or an element that refers to an object, an array or a `Set` being
 transformed is left out. `instanceToInstance` keeps it instead, pointing to the original. The check has a cost, so turn

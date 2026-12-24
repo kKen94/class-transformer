@@ -234,9 +234,9 @@ describe('async transformation', () => {
     });
 
     it.each([
-      ['an array', [1]],
-      ['a promise', Promise.resolve(1)],
-    ])('calls the setters in the order of the properties, that of %s included', async (_name, items) => {
+      ['an array', () => [1]],
+      ['a promise', () => after(5, 1)],
+    ])('calls the setters in the order of the properties, that of %s included', async (_name, makeItems) => {
       class Inbox {
         readonly received: string[] = [];
 
@@ -244,14 +244,19 @@ describe('async transformation', () => {
           this.received.push('items');
         }
 
+        @Transform(({ value }) => value)
         set owner(_value: unknown) {
           this.received.push('owner');
         }
+
+        set color(_value: unknown) {
+          this.received.push('color');
+        }
       }
 
-      const inbox = await plainToInstanceAsync(Inbox, { items, owner: 'Ada' });
+      const inbox = await plainToInstanceAsync(Inbox, { items: makeItems(), owner: 'Ada', color: 'red' });
 
-      expect(inbox.received).toEqual(['items', 'owner']);
+      expect(inbox.received).toEqual(['items', 'owner', 'color']);
     });
 
     it('gives the setter of an instance the value of a promise only, once it resolves', async () => {
@@ -474,6 +479,29 @@ describe('async transformation', () => {
       await expect(plainToInstanceAsync(Broken, { name: after(5, 'x') })).rejects.toThrow('broken');
     });
 
+    it.each<[string, () => { name: unknown; age: unknown }]>([
+      ['after a value', () => ({ name: 'Ada', age: -1 })],
+      ['after a promise', () => ({ name: after(5, 'Ada'), age: -1 })],
+      ['that a promise gives', () => ({ name: 'Ada', age: Promise.resolve(-1) })],
+    ])('rejects with the place of a value that a setter refuses, %s', async (_name, makeUser) => {
+      class User {
+        name: string;
+
+        set age(value: number) {
+          if (value < 0) throw new TransformationError('must not be negative');
+        }
+      }
+      class Page {
+        @Type(() => User)
+        users: User[];
+      }
+
+      await expect(plainToInstanceAsync(Page, { users: [{}, makeUser()] })).rejects.toMatchObject({
+        message: 'users[1].age must not be negative',
+        path: ['users', 1, 'age'],
+      });
+    });
+
     it('rejects with MaxDepthExceededError past maxDepth, counting the levels inside promises', async () => {
       class Tree {
         @Type(() => Tree)
@@ -679,6 +707,45 @@ describe('async transformation', () => {
   });
 });
 
+// The query of a database library runs when somebody awaits it: a transformation that keeps one must not.
+describe('a value with a then() that keepInstancesOf keeps', () => {
+  const run = jest.fn();
+  class Query {
+    then(resolve: (rows: unknown[]) => void): void {
+      run();
+      resolve([]);
+    }
+  }
+  const query = new Query();
+  const options = { keepInstancesOf: [Query] };
+
+  beforeEach(() => {
+    run.mockClear();
+  });
+
+  it.each<[string, (value: { first: Promise<number>; query: Query }) => Promise<object>]>([
+    ['instanceToPlainAsync', value => instanceToPlainAsync(value, options)],
+    ['instanceToInstanceAsync', value => instanceToInstanceAsync(value, options)],
+    ['plainToInstanceAsync', value => plainToInstanceAsync(class Page {}, value, options)],
+  ])('stays as it is after a promise in %s, which does not await it', async (_name, transform) => {
+    expect(Object.values(await transform({ first: after(5, 1), query }))).toStrictEqual([1, query]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('stays as it is in an array, a Set and a Map too', async () => {
+    const list = [after(5, 1), query];
+    const map = new Map<string, unknown>([
+      ['first', after(5, 1)],
+      ['query', query],
+    ]);
+
+    expect(await instanceToPlainAsync(list, options)).toStrictEqual([1, query]);
+    expect([...(await instanceToInstanceAsync(new Set(list), options))]).toStrictEqual([1, query]);
+    expect((await instanceToInstanceAsync(map, options)).get('query')).toBe(query);
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
 describe('the work of an async transformation', () => {
   it('leaves no listener on the signal once it is done', async () => {
     const { signal } = new AbortController();
@@ -704,6 +771,33 @@ describe('the work of an async transformation', () => {
     await pause();
 
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('lets the functions ask a loader for their values in one batch', async () => {
+    const batches: number[][] = [];
+    let batch: number[] | undefined;
+    /** Loads a name with those that are asked for before the queue of microtasks comes to its turn. */
+    const load = (id: number): Promise<string> => {
+      if (batch === undefined) {
+        batch = [];
+        batches.push(batch);
+        queueMicrotask(() => {
+          batch = undefined;
+        });
+      }
+      batch.push(id);
+      return Promise.resolve(`name ${id}`);
+    };
+    class Member {
+      @Transform(({ value }: TransformFnParams<number>) => load(value))
+      name: Promise<number> | string;
+    }
+    const members = [1, 2, 3].map(id => Object.assign(new Member(), { name: Promise.resolve(id) }));
+
+    const plain = await instanceToPlainAsync(members);
+
+    expect(plain).toEqual([{ name: 'name 1' }, { name: 'name 2' }, { name: 'name 3' }]);
+    expect(batches).toEqual([[1, 2, 3]]);
   });
 
   it('stops when a promise rejects: the functions that wait for another one never run', async () => {

@@ -31,6 +31,20 @@ export function settled(value: unknown): unknown {
   return value instanceof Pending ? value.promise : value;
 }
 
+/** What there is to wait for in a value: the promise of a `Pending`. */
+function awaited(value: unknown): unknown {
+  return value instanceof Pending ? value.promise : undefined;
+}
+
+/**
+ * The values of a list, once those that are `Pending` have resolved. The others stay as they are: one with a `then`,
+ * such as a query that the `keepInstancesOf` option keeps, is no promise to wait for.
+ */
+export async function allSettled(values: readonly unknown[]): Promise<unknown[]> {
+  const resolved = await Promise.all(values.map(awaited));
+  return values.map((value, index) => (value instanceof Pending ? resolved[index] : value));
+}
+
 /**
  * The promise of an async transformation: it settles as the work does, or rejects with the reason of the signal as
  * soon as the signal aborts, even while the work goes on.

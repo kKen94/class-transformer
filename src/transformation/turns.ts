@@ -16,6 +16,11 @@ export class Turns {
   readonly #queues: Queue[] = [];
   #isRunning = false;
 
+  /** Makes room for the part that waits for a promise at a depth. */
+  meet(depth: number): void {
+    while (this.#queues.length <= depth) this.#queues.push({ parts: [], next: 0 });
+  }
+
   /**
    * Runs a part when its turn comes.
    *
@@ -25,7 +30,7 @@ export class Turns {
    */
   take(depth: number, part: () => unknown): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      while (this.#queues.length <= depth) this.#queues.push({ parts: [], next: 0 });
+      this.meet(depth);
       this.#queues[depth]?.parts.push(() => {
         try {
           resolve(part());
@@ -41,9 +46,11 @@ export class Turns {
   async #runAll(): Promise<void> {
     this.#isRunning = true;
     for (let part = this.#next(); part !== undefined; part = this.#next()) {
+      const { length } = this.#queues;
       part();
-      // The promises that the part met may have settled already: what waits for them is deeper, and goes first.
-      await Promise.resolve();
+      // The promises that the part met, deeper than itself, may have settled already: what waits for them goes first.
+      // After a part that met none the next one runs at once, so that what they ask of a loader makes one batch.
+      if (this.#queues.length > length) await Promise.resolve();
     }
     this.#isRunning = false;
   }
