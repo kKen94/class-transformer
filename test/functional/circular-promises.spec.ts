@@ -1,4 +1,5 @@
 import {
+  Expose,
   instanceToInstance,
   instanceToInstanceAsync,
   instanceToPlain,
@@ -101,6 +102,29 @@ describe('a value that leads back to itself through promises', () => {
     expect(reads).toBeLessThan(2_000);
   });
 
+  it('ends at the limit too when each relation loads new objects, with work that takes its time', async () => {
+    let loads = 0;
+    /** The query of a lazy relation: far fewer reach the limit than the ways to it, about 3 to the power of 32. */
+    const load = <T>(cls: new () => T, count: number): Promise<T[]> => {
+      if (++loads > 50_000) throw new Error('The transformation loads without end.');
+      return new Promise(resolve => setImmediate(() => resolve(Array.from({ length: count }, () => new cls()))));
+    };
+    class LazyAuthor {
+      @Expose()
+      get posts(): Promise<LazyPost[]> {
+        return load(LazyPost, 3);
+      }
+    }
+    class LazyPost {
+      @Expose()
+      get authors(): Promise<LazyAuthor[]> {
+        return load(LazyAuthor, 1);
+      }
+    }
+
+    await expect(instanceToPlainAsync(new LazyAuthor())).rejects.toThrow(MaxDepthExceededError);
+  });
+
   it('gives promises that end in the sync functions, which reject past the limit', async () => {
     const errors = await rejections(instanceToPlain(entity()));
 
@@ -194,6 +218,31 @@ describe('the values of several promises', () => {
 
     expect(seen).toEqual([1, 2, 3, 4, 0]);
     expect(plain).toEqual([{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+  });
+
+  it('come for a list of any length, through what waits for them', async () => {
+    class Photo {
+      url: string | Promise<string>;
+    }
+    class Album {
+      @Type(() => Photo)
+      @Transform(({ value }: TransformFnParams<Photo>) => value.url)
+      cover: Photo | string;
+    }
+    const plain = Array.from({ length: 1_500 }, (_, id) => ({ cover: { url: Promise.resolve(`${id}.jpg`) } }));
+
+    const albums = await plainToInstanceAsync(Album, plain);
+
+    expect(albums).toHaveLength(1_500);
+    expect(albums.at(-1)).toEqual({ cover: '1499.jpg' });
+  });
+
+  it('come in the sync functions whatever the others do, many that never settle too', async () => {
+    const silent = Array.from({ length: 1_500 }, () => new Promise(() => undefined));
+
+    const { name } = instanceToPlain({ silent, name: Promise.resolve('Ada') });
+
+    await expect(name).resolves.toBe('Ada');
   });
 
   it('come to no function once one has thrown', async () => {

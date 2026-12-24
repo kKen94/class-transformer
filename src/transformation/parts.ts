@@ -60,7 +60,9 @@ export class Parts {
   later(value: PromiseLike<unknown> | Pending, then: (data: unknown) => unknown): unknown {
     const here = this.#position.keep();
     const { depth } = this.#position;
-    this.#turns.meet(depth);
+    // The sync transformations wait for no promise: one that never settles holds nothing but its own value.
+    const isAwaited = this.#async && !(value instanceof Pending);
+    this.#turns.meet(depth, isAwaited);
     const branch = this.#async ? this.#whole : (this.#branch ?? {});
     // In a sync transformation, the promises that the branch met before its end keep an outcome of their own.
     const isMetLate = branch.end !== undefined;
@@ -87,7 +89,7 @@ export class Parts {
       if (error instanceof MaxDepthExceededError) void quiet(promise);
     };
     const promise = Promise.resolve(settled(value)).then(
-      data => this.#turns.take(depth, () => goOn(data)),
+      data => this.#turns.take(depth, isAwaited, () => goOn(data)),
       (error: unknown) => {
         // What a transformed value waits for has given its error the position where it was thrown.
         if (value instanceof Pending) throw error;
