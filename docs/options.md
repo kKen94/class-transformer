@@ -307,8 +307,9 @@ the source.
 ## Circular references
 
 By default the library does not look for circular references: an object that refers to itself, directly or through other
-objects, arrays or Sets, makes the transformation fail with a `MaxDepthExceededError` (see
-[Nesting depth](#nesting-depth)).
+objects, arrays, Sets or settled promises, makes the transformation fail with a `MaxDepthExceededError` (see
+[Nesting depth](#nesting-depth)). The functions without `Async` leave promises as promises: one that leads back to its
+object rejects with that error.
 
 With the `enableCircularCheck` option, a property or an element that refers to an object, an array or a `Set` being
 transformed is left out. `instanceToInstance` keeps it instead, pointing to the original. The check has a cost, so turn
@@ -330,7 +331,8 @@ const user = plainToInstance(User, userJson, { maxDepth: 16 });
 
 The option takes a positive integer or `Infinity`; any other value throws a `RangeError`. `Infinity` removes the check,
 not the limit of the call stack, which a few hundred levels reach: the error is then a `RangeError` of the engine,
-`Maximum call stack size exceeded`.
+`Maximum call stack size exceeded`. Promises take no stack: without the check, one that leads back to its object is
+followed without end.
 
 Each object, array, `Set` and `Map` that the transformation walks is a level, the value itself included. So are an
 instance of a subclass of `Date` or `URL` whose own properties are copied, and a value whose `toJSON()` is called.

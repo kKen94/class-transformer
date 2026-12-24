@@ -37,22 +37,23 @@ export function settled(value: unknown): unknown {
  *
  * @param work - The promise of the work.
  * @param signal - The signal of the transformation.
- * @param stop - Called once the transformation has failed or aborted, so that the work still to come is skipped.
+ * @param stop - Called with the reason once the transformation has failed or aborted, so that the work still to come is
+ * skipped.
  */
 export function untilAborted(
   work: Promise<unknown>,
   signal: AbortSignalLike | undefined,
-  stop: () => void,
+  stop: (reason: unknown) => void,
 ): Promise<unknown> {
   const fail = (reason: unknown): never => {
-    stop();
+    stop(reason);
     throw reason;
   };
   if (signal === undefined) return work.catch(fail);
   return new Promise((resolve, reject) => {
     const rejectWith = (reason: unknown): void => {
       signal.removeEventListener('abort', abort);
-      stop();
+      stop(reason);
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- What the work or the signal gives.
       reject(reason);
     };

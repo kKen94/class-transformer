@@ -82,7 +82,9 @@ const plain = instanceToPlain(author, { enableCircularCheck: true });
 
 Without the option, circular references throw a `MaxDepthExceededError`.
 [`enableCircularCheck`](options.md#circular-references) leaves out a reference to an object that is being written, here
-the `author` of the book. To choose what goes out, make the object of the answer, as in the recipe above.
+the `author` of the book. Lazy relations that load new objects each time never come back to the same one, so the option
+does not find them: leave one side out with `@Exclude()`. To choose what goes out, make the object of the answer, as in
+the recipe above.
 
 ## How do I send a document of MongoDB?
 

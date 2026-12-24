@@ -140,6 +140,8 @@ than before. [The guide from 1.x][from-1x] puts them in order, and has a script 
 - `instanceToPlain` drops an entry of a `Map` whose key becomes the text `__proto__`, which set the prototype.
 - `enableCircularCheck` also finds an object that a `@Transform` function returns.
 - `enableImplicitConversion` no longer throws for an object given to a property declared as a `bigint` or a `symbol`.
+- An object that refers to itself through settled promises ends with a `MaxDepthExceededError`, as any circular one
+  does. In 1.x it filled the memory until the process stopped.
 - `instanceof MaxDepthExceededError` holds for the errors of the other build of the package.
 - A sync transformation that throws leaves no unhandled rejection of the promises that it has read.
 

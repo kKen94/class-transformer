@@ -44,6 +44,11 @@ export class Position {
     this.#readsInput = readsInput;
   }
 
+  /** How many objects, arrays, Sets and Maps the value being transformed is in. */
+  get depth(): number {
+    return this.#depth;
+  }
+
   /** Whether the value being transformed was given to the transformation: by itself, or in an array or a `Set`. */
   get isGiven(): boolean {
     return this.#objectDepth === Infinity;

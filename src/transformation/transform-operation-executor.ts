@@ -43,15 +43,15 @@ import {
   NO_CLASS,
   refuse,
   SKIPPED,
-  unlessSkipped,
   type Walk,
   writeAtPath,
   writeProperty,
   type WriteRules,
   writeRulesOf,
 } from './object-writes.js';
+import { Parts } from './parts.js';
 import { PathWriter, readPath } from './path-writer.js';
-import { Pending, quiet, settled } from './pending.js';
+import { Pending } from './pending.js';
 import { Position } from './position.js';
 import { getPropertyKeys, getStateKeys } from './property-keys.js';
 import { getElementType, getGivenType, getValueType, isRecordSource, NO_TYPE, type ValueType } from './value-types.js';
@@ -87,10 +87,8 @@ export class TransformOperationExecutor {
   readonly #async: boolean;
   /** What the functions of the decorators need from the transformation. */
   readonly #call: TransformCall;
-  /** Set once an async transformation has failed or aborted: the work still to come is then skipped. */
-  #stopped = false;
-  /** The promises that the part of a sync transformation that is running has made. */
-  #made: Promise<unknown>[] = [];
+  /** Runs the transformation, and what waits for the promises that it meets. */
+  readonly #parts: Parts;
   /** The values that the new objects go without. */
   readonly #rules: WriteRules;
   /** Finds what else chooses the keys of the instances of classes, when an option turns it on. */
@@ -124,21 +122,22 @@ export class TransformOperationExecutor {
     this.#classes = new ClassFinder(type, options, this.#position);
     this.#foreign = new ForeignValues(type, options, this.#classes, value, cls);
     this.#async = isAsync;
+    this.#parts = new Parts(this.#position, isAsync);
     this.#call = {
       type,
       options,
       signal: isAsync ? options.signal : undefined,
       foreign: this.#foreign,
-      later: isAsync ? this.#later.bind(this) : undefined,
+      later: isAsync ? this.#parts.later.bind(this.#parts) : undefined,
     };
     this.#rules = writeRulesOf(this.#toPlain, options);
     this.#keyExtras = getKeyExtrasFinder(options);
     this.#droppedKeys = this.#toClass ? getDroppedKeys() : undefined;
   }
 
-  /** Stops an async transformation that has failed or aborted: the work still to come is skipped. */
-  stop(): void {
-    this.#stopped = true;
+  /** Stops an async transformation that has failed or aborted, for a reason: the work still to come is skipped. */
+  stop(reason: unknown): void {
+    this.#parts.stop(reason);
   }
 
   /**
@@ -148,23 +147,9 @@ export class TransformOperationExecutor {
    */
   run(): unknown {
     try {
-      return this.#runPart(() => this.#transformItem(this.#given, this.#givenType));
+      return this.#parts.run(() => this.#transformItem(this.#given, this.#givenType));
     } catch (error) {
       throw this.#position.locate(error);
-    }
-  }
-
-  /**
-   * Runs the transformation, or the part of it that waited for a promise. When it throws, nobody gets the promises that
-   * it has made: a rejection of one of them is no unhandled one, since the promise that it comes from is the caller's.
-   */
-  #runPart(run: () => unknown): unknown {
-    this.#made = [];
-    try {
-      return run();
-    } catch (error) {
-      for (const promise of this.#made) void quiet(promise);
-      throw error;
     }
   }
 
@@ -270,7 +255,7 @@ export class TransformOperationExecutor {
     };
     this.#position.enter(value);
     const json = callToJSON(value);
-    const result = this.#foreign.isAwaited(json) ? this.#later(json, transform) : transform(json);
+    const result = this.#foreign.isAwaited(json) ? this.#parts.later(json, transform) : transform(json);
     this.#position.leave(value);
     return result;
   }
@@ -287,31 +272,6 @@ export class TransformOperationExecutor {
     this.#transformKeys(walk, getStateKeys(cls, walk, this.#options));
     this.#position.leave(value);
     return completed(finishWalk(walk), this.#rules);
-  }
-
-  /**
-   * Calls `then` with the value of a promise once it resolves, where the promise was in the transformation: the sync
-   * transformations leave promises as promises, of the result; the async ones wait for it, as a `Pending` value.
-   */
-  #later(value: PromiseLike<unknown> | Pending, then: (data: unknown) => unknown): unknown {
-    const here = this.#position.keep();
-    const promise = Promise.resolve(settled(value)).then(
-      data => {
-        if (this.#stopped) return undefined;
-        const result = here(() => this.#runPart(() => settled(then(data))));
-        return this.#async ? result : unlessSkipped(result);
-      },
-      (error: unknown) => {
-        // What a transformed value waits for has given its error the position where it was thrown.
-        if (value instanceof Pending) throw error;
-        return here(() => {
-          throw error;
-        });
-      },
-    );
-    if (this.#async) return new Pending(promise);
-    this.#made.push(promise);
-    return promise;
   }
 
   /**
@@ -350,7 +310,7 @@ export class TransformOperationExecutor {
    */
   #transformItem(item: unknown, place: ValueType): unknown {
     if (this.#position.isWalking(item)) return this.#isCopy ? item : SKIPPED;
-    if (this.#foreign.isAwaited(item)) return this.#later(item, data => this.#transformItem(data, place));
+    if (this.#foreign.isAwaited(item)) return this.#parts.later(item, data => this.#transformItem(data, place));
     return this.#transformValue(item, place);
   }
 
@@ -497,7 +457,7 @@ export class TransformOperationExecutor {
     const isAwaited = (value: unknown): value is PromiseLike<unknown> => this.#async && this.#foreign.isAwaited(value);
     const { value, rest } = readPath(object, path, isAwaited);
     if (rest.length === 0) return this.#propertyValue(walk, property, value);
-    return this.#later(value as PromiseLike<unknown>, data =>
+    return this.#parts.later(value as PromiseLike<unknown>, data =>
       this.#valueAtPath(walk, property, isPlainObject(data) ? data : {}, rest),
     );
   }
@@ -525,14 +485,16 @@ export class TransformOperationExecutor {
   #toPlainValue(walk: Walk, property: string, value: unknown): unknown {
     if (this.#position.isWalking(value)) return SKIPPED;
     if (this.#async && this.#foreign.isAwaited(value)) {
-      return this.#later(value, data => this.#toPlainValue(walk, property, data));
+      return this.#parts.later(value, data => this.#toPlainValue(walk, property, data));
     }
     if (isExcluded(this.#call, value, walk.view, property, walk.value)) return SKIPPED;
     const transformed = applyCustomTransforms(this.#call, value, walk.view, property, walk.value);
     // The entries of a Map that a function makes a plain object of are still its entries.
     const isMap = value instanceof Map;
     return transformed instanceof Pending
-      ? this.#later(transformed, data => this.#typedValue(walk, property, callExposed(walk, property, data), isMap))
+      ? this.#parts.later(transformed, data =>
+          this.#typedValue(walk, property, callExposed(walk, property, data), isMap),
+        )
       : this.#typedValue(walk, property, callExposed(walk, property, transformed), isMap);
   }
 
@@ -542,7 +504,7 @@ export class TransformOperationExecutor {
    */
   #toClassValue(walk: Walk, property: string, value: unknown): unknown {
     if (this.#async && this.#foreign.isAwaited(value)) {
-      return this.#later(value, data => this.#toClassValue(walk, property, data));
+      return this.#parts.later(value, data => this.#toClassValue(walk, property, data));
     }
     if (isExcluded(this.#call, value, walk.view, property, walk.value)) return refuse(walk, property);
     if (value === undefined && this.#toClass && walk.view !== undefined && !walk.entries) {
@@ -551,7 +513,7 @@ export class TransformOperationExecutor {
     const typed = this.#typedValue(walk, property, value, false);
     if (typed === SKIPPED) return SKIPPED;
     return typed instanceof Pending
-      ? this.#later(typed, data => applyCustomTransforms(this.#call, data, walk.view, property, walk.value))
+      ? this.#parts.later(typed, data => applyCustomTransforms(this.#call, data, walk.view, property, walk.value))
       : applyCustomTransforms(this.#call, typed, walk.view, property, walk.value);
   }
 
@@ -577,7 +539,7 @@ export class TransformOperationExecutor {
   #typedValue(walk: Walk, property: string, value: unknown, isMap: boolean): unknown {
     if (this.#position.isWalking(value)) return this.#isCopy ? value : SKIPPED;
     if (this.#foreign.isAwaited(value)) {
-      return this.#later(value, data => this.#typedValue(walk, property, data, isMap));
+      return this.#parts.later(value, data => this.#typedValue(walk, property, data, isMap));
     }
     return this.#transformValue(value, getValueType(this.#type, this.#options, walk, property, value, isMap));
   }

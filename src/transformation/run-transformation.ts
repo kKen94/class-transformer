@@ -41,14 +41,14 @@ export async function runTransformationAsync(
   const signal = options?.signal;
   if (signal?.aborted) throw signal.reason;
   const executor = new TransformOperationExecutor(transformationType, { ...options }, value, cls, true);
-  const stop = (): void => {
-    executor.stop();
+  const stop = (reason: unknown): void => {
+    executor.stop(reason);
   };
   let result: unknown;
   try {
     result = executor.run();
   } catch (error) {
-    stop();
+    stop(error);
     throw error;
   }
   // The promise of the transformed value, once every promise in it has resolved.
