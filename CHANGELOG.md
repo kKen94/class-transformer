@@ -13,6 +13,8 @@ and its entry under Fixed says so.
 
 ## [Unreleased]
 
+## [2.0.0][v2.0.0] - 2026-12-24
+
 This version keeps the values of other libraries whole, such as an `ObjectId`, applies each decorator where its options
 say, and keeps the defaults of the classes. It adds `@Discriminator`, conditions for `@Exclude`, a `context` for your
 functions and the conversion of `bigint` values.
@@ -737,6 +739,7 @@ This version has introduced a breaking-change when this library is used with cla
 - Added `constructor-utils` namespace.
 
 [unreleased]: https://github.com/kKen94/class-transformer/commits/develop
+[v2.0.0]: https://github.com/kKen94/class-transformer/releases/tag/v2.0.0
 [v1.1.0]: https://github.com/kKen94/class-transformer/releases/tag/v1.1.0
 [v1.0.0]: https://github.com/kKen94/class-transformer/releases/tag/v1.0.0
 [v0.5.1]: https://github.com/typestack/class-transformer/compare/v0.5.0...v0.5.1
