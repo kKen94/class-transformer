@@ -127,6 +127,45 @@ const sent = Object.keys(changes); // ['phone']
 `exposeUnsetFields: false` leaves out the fields that nobody sent, so `Object.assign(user, changes)` keeps their values,
 while `null` still clears one. Give such a class no initializers: a default would count as sent.
 
+## How do I read an API in Angular?
+
+```typescript
+import { httpResource } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { plainToInstance, Type } from '@kken94/class-transformer';
+
+class Invoice {
+  id!: number;
+
+  @Type(() => Date)
+  dueAt!: Date;
+
+  isLate() {
+    return this.dueAt < new Date();
+  }
+}
+
+export class InvoicePage {
+  readonly id = signal(7);
+  readonly invoice = httpResource(() => `/api/invoices/${this.id()}`, {
+    parse: body => plainToInstance(Invoice, body as object),
+  });
+}
+```
+
+`invoice.value()` is an `Invoice`, with its date and its `isLate()`. What `plainToInstance` throws, such as the error of
+a body nested too deep, is in `invoice.error()`.
+
+- `parse` receives an `unknown`, which `plainToInstance` refuses: write `body as object`, or `body as object[]` for a
+  list.
+- With `HttpClient`, write `http.get<object>(url).pipe(map(body => plainToInstance(Invoice, body)))`.
+- To send an instance, give `HttpClient` what `instanceToPlain` returns for it.
+- If the server shares its classes with the application, add
+  [`direction: 'output'`](options.md#reading-what-instancetoplain-wrote).
+
+Tried with Angular 22.3. In its production build this package adds 15 kB to what the browser downloads, and
+class-transformer 0.5.1 adds 3 kB.
+
 ## How do I make a page of any class?
 
 ```typescript

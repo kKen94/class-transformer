@@ -34,6 +34,15 @@ declare const fromPlainUser: object;
 declare const order: object;
 declare const orders: import('mongodb').Collection;
 declare const UserModel: { findOne(filter: object): Promise<{ toJSON(): object } | null> };
+declare module '@angular/common/http' {
+  export function httpResource<T>(
+    url: () => string,
+    options: { parse: (body: unknown) => T },
+  ): { value(): T | undefined; error(): Error | undefined };
+}
+declare module '@angular/core' {
+  export function signal<T>(value: T): () => T;
+}
 declare module 'mongodb' {
   export class ObjectId {
     constructor(text?: string);

@@ -258,7 +258,7 @@ Use the three at the same major version. The original routing-controllers does n
 | [Transforms][transforms]                     | How do I change a value, pass a context, call methods or wait for promises?                 |
 | [Options][options]                           | Which options are there, for constructors with arguments, circular references or deep data? |
 | [Metadata][metadata]                         | How does my library read what the decorators say?                                           |
-| [Recipes][recipes]                           | How do I send a document of MongoDB, handle a PATCH, or answer 400 to a wrong body?         |
+| [Recipes][recipes]                           | How do I send a MongoDB document, handle a PATCH, answer 400, or read an API in Angular?    |
 
 ## Migrating
 
