@@ -216,7 +216,7 @@ An unknown `kind` throws a `DiscriminatorError`. [Nested objects][nested-objects
 ## With NestJS
 
 The `ValidationPipe` and the `ClassSerializerInterceptor` load the package named `class-transformer`, unless you give
-them another. Tried with NestJS 12:
+them another with [an option of NestJS][nest-options]. Tried with NestJS 12:
 
 ```typescript
 import { ClassSerializerInterceptor, type INestApplication, ValidationPipe } from '@nestjs/common';
@@ -233,8 +233,7 @@ export function useTransformer(app: INestApplication): void {
 ```
 
 - `@kken94/class-validator` is a package of its own. With the original class-validator, leave `validatorPackage` out.
-- The mapped types of NestJS, such as `PartialType`, lose the decorators of this package without an error:
-  [Setup][mapped-types] has what to use instead.
+- NestJS's mapped types, such as `PartialType`, silently lose these decorators: [what to use instead][mapped-types].
 - A body that names an unknown class, or is too deep, throws a `TransformationError`: [this pipe][nestjs] answers 400.
 
 ## With the other two packages
@@ -298,3 +297,4 @@ The original work is by the
 [metadata]: https://github.com/kKen94/class-transformer/blob/main/docs/metadata.md
 [recipes]: https://github.com/kKen94/class-transformer/blob/main/docs/recipes.md
 [nestjs]: https://github.com/kKen94/class-validator/blob/main/docs/nestjs.md
+[nest-options]: https://docs.nestjs.com/application/validation#using-the-built-in-validationpipe
